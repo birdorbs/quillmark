@@ -129,7 +129,7 @@ fn typst_quill(schema: &str, plate: &str) -> tempfile::TempDir {
 fn check_renders_the_empty_document_a_seeded_render_would_miss() {
     let dir = typst_quill(
         "schema:
-  main:
+  document:
     fields:
       title: { type: text }
   note:
@@ -357,8 +357,9 @@ fn check_regions_reports_reach_and_fails_only_on_a_failed_render() {
         example.to_str().unwrap(),
     ]);
     assert!(
-        stdout.contains("unreachable  main.memo_style")
-            && stdout.contains("coarse       main.signature_block[0] ← main.signature_block"),
+        stdout.contains("unreachable  document.memo_style")
+            && stdout
+                .contains("coarse       document.signature_block[0] ← document.signature_block"),
         "{stdout}"
     );
 
@@ -411,7 +412,7 @@ fn a_failed_render_still_names_unclaimed_input() {
 #[test]
 fn render_dates_a_today_field() {
     let dir = typst_quill(
-        "schema:\n  main:\n    fields:\n      issued: { type: date, default: today }\n",
+        "schema:\n  document:\n    fields:\n      issued: { type: date, default: today }\n",
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #assert.eq(qm.data.issued, datetime.today())\n",
     );
@@ -445,7 +446,7 @@ fn render_reads_images_beside_the_document_and_no_further() {
         0x61, 0x03, 0xa7, 0x9d, 0xc3, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
     ];
     let quill = typst_quill(
-        "schema:\n  main:\n    body: {}\n",
+        "schema:\n  document:\n    body: {}\n",
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.at(\"$body\")\n",
     );
     let outside = tempfile::tempdir().expect("tempdir");

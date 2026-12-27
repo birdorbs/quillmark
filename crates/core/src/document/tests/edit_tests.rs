@@ -110,9 +110,9 @@ fn test_document_new_blank_canvas() {
     let mut doc = Document::new(QuillReference::from_str("test_quill").unwrap());
     assert_eq!(doc.quill_reference().to_string(), "test_quill");
     assert!(doc.cards().is_empty());
-    assert_eq!(doc.main().body_markdown(), "");
+    assert_eq!(doc.document_card().body_markdown(), "");
 
-    doc.main_card_mut().store_field("author", "Hello").unwrap();
+    doc.root_mut().store_field("author", "Hello").unwrap();
     let mut card = Card::new("note").unwrap();
     card.store_field("qty", 3).unwrap();
     doc.unchecked().insert_card(None, card).unwrap();
@@ -164,14 +164,14 @@ fn store_ext_charges_the_map_its_own_level() {
         m
     };
 
-    doc.main_mut()
+    doc.document_card_mut()
         .store_ext(map(127))
         .expect("127 levels under a map is exactly the limit");
-    let err = doc.main_mut().store_ext(map(128)).unwrap_err();
+    let err = doc.document_card_mut().store_ext(map(128)).unwrap_err();
     assert_eq!(err, EditError::ValueTooDeep { max: 128 });
     assert_eq!(err.code(), "edit::value_too_deep");
     assert_eq!(
-        doc.main().ext().and_then(|m| m.get("a")),
+        doc.document_card().ext().and_then(|m| m.get("a")),
         Some(&deep_value(127)),
         "the refused map leaves the stored one untouched"
     );
@@ -204,7 +204,7 @@ fn wire_card_rejects_value_past_depth_limit_and_bad_names() {
 
 /// `$quill` and `$seed` bind the document root. Placing a card that carries
 /// either is refused, so the emitted markdown stays parseable — the invariant
-/// `from_main_and_cards` asserts, enforced where a card is placed.
+/// `from_parts` asserts, enforced where a card is placed.
 #[test]
 fn test_insert_card_refuses_root_only_entries() {
     use crate::document::CardWire;
@@ -247,11 +247,11 @@ fn test_insert_card_refuses_root_only_entries() {
         .expect("$ext is allowed on a composable card");
     let _ = Document::parse(&doc.to_markdown()).expect("emit reparses");
 
-    // The same wire is how the main card is read back, so refusing `$quill` at
+    // The same wire is how the document card is read back, so refusing `$quill` at
     // placement must not cost that round trip.
-    let main = CardWire::from(make_doc().main());
-    assert!(main.quill.is_some());
-    Card::try_from(main).expect("the main card still crosses the wire");
+    let document_card = CardWire::from(make_doc().document_card());
+    assert!(document_card.quill.is_some());
+    Card::try_from(document_card).expect("the document card still crosses the wire");
 }
 
 #[test]
@@ -316,7 +316,7 @@ fn storage_dto_refuses_what_the_parser_refuses() {
     let load = |items: serde_json::Value| {
         serde_json::from_value::<crate::document::Document>(serde_json::json!({
             "schema": "quillmark/document@0.129.0",
-            "main": {"payload": {"items": items}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}},
+            "document": {"payload": {"items": items}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}},
             "cards": []
         }))
     };
@@ -329,7 +329,7 @@ fn storage_dto_refuses_what_the_parser_refuses() {
 
     let doc = load(serde_json::json!([quill, field("x", deep_value(50))]))
         .expect("an absent root kind loads");
-    assert_eq!(doc.main().kind(), Some("main"));
+    assert_eq!(doc.document_card().kind(), Some("document"));
     assert_eq!(
         Document::parse(&doc.to_markdown())
             .expect("emit reparses")
@@ -340,19 +340,19 @@ fn storage_dto_refuses_what_the_parser_refuses() {
     for (label, items) in [
         (
             "deep field",
-            serde_json::json!([quill, kind("main"), field("x", deep_value(150))]),
+            serde_json::json!([quill, kind("document"), field("x", deep_value(150))]),
         ),
         (
             "deep $ext",
-            serde_json::json!([quill, kind("main"), {"type": "ext", "value": deep_map}]),
+            serde_json::json!([quill, kind("document"), {"type": "ext", "value": deep_map}]),
         ),
         (
             "bad field name",
-            serde_json::json!([quill, kind("main"), field("bad name", "v".into())]),
+            serde_json::json!([quill, kind("document"), field("bad name", "v".into())]),
         ),
         (
             "multi-line comment",
-            serde_json::json!([quill, kind("main"), {"type": "comment", "text": "hi\ninjected: pwned", "inline": false}]),
+            serde_json::json!([quill, kind("document"), {"type": "comment", "text": "hi\ninjected: pwned", "inline": false}]),
         ),
         (
             "non-main root kind",
@@ -360,11 +360,11 @@ fn storage_dto_refuses_what_the_parser_refuses() {
         ),
         (
             "repeated $quill",
-            serde_json::json!([quill, kind("main"), quill]),
+            serde_json::json!([quill, kind("document"), quill]),
         ),
         (
             "repeated $kind",
-            serde_json::json!([quill, kind("main"), kind("main")]),
+            serde_json::json!([quill, kind("document"), kind("document")]),
         ),
     ] {
         assert!(load(items).is_err(), "{label} loaded");
@@ -384,11 +384,11 @@ fn a_field_write_past_the_count_is_refused_at_the_write() {
     let names: Vec<String> = (0..max).map(|i| format!("f{i}")).collect();
     let mut doc = Document::new(QuillReference::from_str("test_quill").unwrap());
     for n in &names {
-        doc.main_card_mut()
+        doc.root_mut()
             .store_field(n, qv("v"))
             .expect("a card fills exactly to the cap");
     }
-    assert_eq!(doc.main().payload().len(), max);
+    assert_eq!(doc.document_card().payload().len(), max);
 
     doc.unchecked()
         .store_field(None, "f0", qv("replaced"))
@@ -401,12 +401,12 @@ fn a_field_write_past_the_count_is_refused_at_the_write() {
             .unwrap_err(),
     );
     refused.push(
-        doc.main_mut()
+        doc.document_card_mut()
             .revise(crate::document::Target::from("late"), "text", None)
             .unwrap_err(),
     );
     refused.push(
-        doc.main_mut()
+        doc.document_card_mut()
             .overwrite_field("late", Content::empty())
             .unwrap_err(),
     );
@@ -422,8 +422,9 @@ fn a_field_write_past_the_count_is_refused_at_the_write() {
         );
     }
 
-    assert_eq!(doc.main().payload().len(), max);
-    validate_payload(doc.main().payload()).expect("the storage exits take what the writes built");
+    assert_eq!(doc.document_card().payload().len(), max);
+    validate_payload(doc.document_card().payload())
+        .expect("the storage exits take what the writes built");
     let _ = Document::parse(&doc.to_markdown()).expect("the markdown it emits reparses");
 }
 
@@ -489,7 +490,12 @@ fn a_field_write_holds_its_content_as_a_body_write_does() {
         )
         .unwrap();
     assert_eq!(
-        nested.main().payload().get("rows").unwrap().as_json(),
+        nested
+            .document_card()
+            .payload()
+            .get("rows")
+            .unwrap()
+            .as_json(),
         &serde_json::json!([{ "f": canonical }])
     );
 
@@ -530,7 +536,7 @@ fn a_field_write_holds_its_content_as_a_body_write_does() {
     );
     let read = Document::from_stored(&row).unwrap().document;
     assert_eq!(
-        read.main().payload().get("f").unwrap().as_json(),
+        read.document_card().payload().get("f").unwrap().as_json(),
         &bad,
         "a load, which knows no field's type, keeps the value for conform to report"
     );

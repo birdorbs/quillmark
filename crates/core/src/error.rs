@@ -373,13 +373,11 @@ fn block_label(block_index: usize) -> String {
 }
 
 fn kind_in_block_hint(kind: Option<&str>, title: Option<&str>) -> String {
-    let edit = if kind == Some("main") {
+    let edit = if matches!(kind, Some("document" | "main")) {
         let title = title.map_or(String::new(), |title| {
-            format!(" Write the title as `# {title}` above the block.")
+            format!(" Write the title as `# document :: {title}` above the block.")
         });
-        format!(
-            "Remove `$kind: main`: the block at the top of the file is the document's own.{title}"
-        )
+        format!("Remove `$kind`: the block at the top of the file is the document's own.{title}")
     } else {
         format!(
             "Write `{}` on the line above the block, and remove `$kind`{} from it.",
@@ -634,7 +632,7 @@ fn parse_error_samples() -> Vec<ParseError> {
         ParseError::EmptyInput("x".into()),
         ParseError::MissingQuill("x".into()),
         ParseError::BodyImport {
-            path: "main.body".into(),
+            path: "document.body".into(),
             message: "x".into(),
         },
         ParseError::InvalidQuillReference {
@@ -683,20 +681,20 @@ mod args_reference {
 
         for e in [
             ValidationError::TypeMismatch {
-                path: "main.n".into(),
+                path: "document.n".into(),
                 expected: "string".into(),
                 actual: "integer".into(),
                 source_token: "42".into(),
                 default: Some("\"x\"".into()),
             },
             ValidationError::EnumViolation {
-                path: "main.tone".into(),
+                path: "document.tone".into(),
                 value: "loud".into(),
                 allowed: vec!["quiet".into()],
                 open: true,
             },
             ValidationError::OutOfRange {
-                path: "main.rate".into(),
+                path: "document.rate".into(),
                 value: 101.into(),
                 range: crate::quill::NumberRange {
                     min: Some(0.into()),
@@ -704,20 +702,20 @@ mod args_reference {
                 },
             },
             ValidationError::HeldStored {
-                path: "main.quals.dco.held".into(),
+                path: "document.quals.dco.held".into(),
             },
             ValidationError::FormatViolation {
-                path: "main.when".into(),
+                path: "document.when".into(),
                 format: "date".into(),
             },
             ValidationError::NotSingleLine {
-                path: "main.title".into(),
+                path: "document.title".into(),
             },
             ValidationError::NotLines {
-                path: "main.title".into(),
+                path: "document.title".into(),
             },
             ValidationError::NotPlain {
-                path: "main.title".into(),
+                path: "document.title".into(),
             },
         ] {
             add(e.code(), e.args());
@@ -801,7 +799,8 @@ mod args_reference {
                 message: "x".into(),
             },
         ] {
-            let diag = crate::quill::conform::conform_diagnostic(&e, &crate::path::DocPath::main());
+            let diag =
+                crate::quill::conform::conform_diagnostic(&e, &crate::path::DocPath::document());
             add(
                 diag.code
                     .as_deref()
@@ -831,7 +830,7 @@ mod args_reference {
             }
             .args(),
         );
-        let path = crate::path::DocPath::main().field("subject");
+        let path = crate::path::DocPath::document().field("subject");
         add(
             "validation::out_of_variant",
             crate::quill::compose::out_of_variant_warning(&path, "CUI", "UNCLASSIFIED").args,
@@ -882,7 +881,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       title: { type: text, default: "" }
   sig:

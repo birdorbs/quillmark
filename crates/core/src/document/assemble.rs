@@ -21,7 +21,7 @@ use quillmark_content::markdown::{DroppedConstruct, ImportError, ImportWarning, 
 use quillmark_content::model::Content;
 
 /// How a document opens, for a message to show.
-const OPENING: &str = "A document opens with an optional `# <title>` line, then its fields:\n\n\
+const OPENING: &str = "A document opens with an optional `# document :: <title>` line, then its fields:\n\n\
                        ~~~yaml\n$quill: <name>\n~~~";
 
 /// A `MissingQuill` message naming the specific malformation. LLM authors hit a
@@ -62,8 +62,11 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .peekable();
-    let titled = lines
-        .next_if(|(_, line)| line.starts_with("# ") && super::fences::card_line_at(line).is_none());
+    let titled = lines.next_if(|(_, line)| {
+        line.starts_with("# ")
+            && super::fences::card_line_at(line)
+                .is_none_or(|card| card.word == super::fences::DOCUMENT_KIND)
+    });
     let Some((at, first)) = lines.next().or(titled) else {
         return OPENING.to_string();
     };
@@ -99,7 +102,7 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         )
     } else if let Some((below, _)) = lines.find(|(_, line)| names_quill(line)) {
         format!(
-            "Line {line} is text, and only a `# <title>` line may stand above the block that \
+            "Line {line} is text, and only the document's title line may stand above the block that \
              names the quill, at line {}. Move the text below that block.",
             below + 1
         )
@@ -555,7 +558,7 @@ fn refuse_line_keys(parsed: &serde_json::Value, line: usize) -> Result<(), Parse
             line,
             message: format!("`{TITLE_KEY}` is not written in a fields block"),
             hint: "Write a card's title on the `#` line above the block, `# <kind> :: <title>`, \
-                   and the document's on `# <title>`."
+                   and the document's on `# document :: <title>`."
                 .to_string(),
         });
     }
@@ -584,7 +587,7 @@ fn resolve_core_numbers(value: &mut serde_json::Value, spellings: Vec<(Vec<PathS
 
 /// Decompose markdown into a typed [`Document`], its non-fatal warnings (the
 /// scan's, then each card's title-line, YAML-tag and text warnings in card
-/// order) and each card's title and text as markdown, the main card's first,
+/// order) and each card's title and text as markdown, the document card's first,
 /// all read through `import`. Each card holds the `$id` it spells, or none: the
 /// caller settles them.
 pub(super) fn decompose_with_warnings(
@@ -620,7 +623,7 @@ pub(super) fn decompose_with_warnings(
     for (index, section) in scan.sections.into_iter().enumerate() {
         let at = match &section.kind {
             Some(kind) => DocPath::card(Some(kind), index - 1),
-            None => DocPath::main(),
+            None => DocPath::document(),
         };
         let mut payload = Payload::new();
         if let Some(mut block) = section.block {
@@ -634,7 +637,7 @@ pub(super) fn decompose_with_warnings(
                 mapping,
             )?;
         }
-        payload.set_kind(section.kind.as_deref().unwrap_or("main"));
+        payload.set_kind(section.kind.as_deref().unwrap_or("document"));
 
         let line = section.title.as_deref();
         let title = read_title(&mut payload, line, &at, import, &mut warnings)?;
@@ -650,9 +653,16 @@ pub(super) fn decompose_with_warnings(
     }
 
     let mut read = read.into_iter();
-    let main = read.next().expect("the scan holds a root");
+    let document_card = read.next().expect("the scan holds a root");
     let cards = read.collect();
-    Ok((Document { main, cards }, warnings, sources))
+    Ok((
+        Document {
+            document_card,
+            cards,
+        },
+        warnings,
+        sources,
+    ))
 }
 
 /// Refuse a `$` key that does not belong on its card: the root names the quill
@@ -678,7 +688,7 @@ fn check_meta(
         if holds("$id") {
             return Err(ParseError::InvalidStructure(
                 "The document's fields must not declare `$id`: the document is addressed as \
-                 `main`, and only a card carries an id."
+                 `document`, and only a card carries an id."
                     .to_string(),
             ));
         }

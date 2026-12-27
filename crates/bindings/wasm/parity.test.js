@@ -36,8 +36,8 @@ describe('parity.json', () => {
           expect(dropped(imported.warnings)).toStrictEqual(expected(signals, undefined))
 
           const doc = Document.parse(`${FRONTMATTER}\n${markdown}\n`)
-          expect(doc.main.body).toStrictEqual(content)
-          expect(dropped(doc.warnings)).toStrictEqual(expected(signals, 'main.body'))
+          expect(doc.documentCard.body).toStrictEqual(content)
+          expect(dropped(doc.warnings)).toStrictEqual(expected(signals, 'document.body'))
         })
       }
 
@@ -47,9 +47,9 @@ describe('parity.json', () => {
         expect(unblocked(doc.read({}))).toStrictEqual(unblocked(content))
 
         const stored = JSON.parse(doc.toStored())
-        stored.main.body = content
+        stored.documentCard.body = content
         const loaded = Document.fromStored(JSON.stringify(stored))
-        expect(loaded.main.body).toStrictEqual(content)
+        expect(loaded.documentCard.body).toStrictEqual(content)
         expect(Document.fromStored(loaded.toStored()).read({})).toStrictEqual(content)
       })
     })

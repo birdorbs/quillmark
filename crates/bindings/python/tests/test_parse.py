@@ -10,11 +10,11 @@ from conftest import field, has_field
 
 
 def test_projection(status_report_md):
-    """`main` exposes payload fields but not `$` metadata; `body` is the content
+    """`document` exposes payload fields but not `$` metadata; `body` is the content
     dict; `cards` projects each card's kind, title, fields and body."""
     doc = Document.parse(status_report_md)
-    assert "Printer" in field(doc.main, "project")
-    assert not has_field(doc.main, "$quill")
+    assert "Printer" in field(doc.document_card, "project")
+    assert not has_field(doc.document_card, "$quill")
     assert "supply room" in doc.read()["text"]
     assert len(doc.cards) == 1
     card = doc.cards[0]
@@ -40,7 +40,7 @@ def test_json_dto_round_trip(status_report_md):
 def test_json_dto_rejects_invalid_input():
     """from_stored rejects an unknown schema tag and malformed JSON."""
     with pytest.raises(QuillmarkError):
-        Document.from_stored('{"schema":"quillmark/document@9.0.0","main":{}}')
+        Document.from_stored('{"schema":"quillmark/document@9.0.0","document":{}}')
     with pytest.raises(QuillmarkError):
         Document.from_stored("not json at all")
 
@@ -53,7 +53,7 @@ def test_clone_and_copy_isolate_mutations(status_report_md):
     for dup in (doc.clone(), copy.copy(doc), copy.deepcopy(doc)):
         assert dup == doc and dup.equals(doc)
         dup.remove_field("project")
-        assert has_field(doc.main, "project")
+        assert has_field(doc.document_card, "project")
 
 
 def test_diagnostic_str_and_repr():

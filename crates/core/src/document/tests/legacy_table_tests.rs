@@ -6,7 +6,7 @@ use super::parse;
 use crate::document::dto::older_row;
 
 fn summary(row: &mut Value) -> &mut Value {
-    let items = row["main"]["payload"]["items"]
+    let items = row["document"]["payload"]["items"]
         .as_array_mut()
         .expect("payload items");
     let item = items
@@ -37,7 +37,7 @@ fn saved_by_0_130() -> Value {
     });
     body["islands"][0]["props"]["headless"] = json!(true);
     *summary(&mut row) = body.clone();
-    row["main"]["body"] = body;
+    row["document"]["body"] = body;
     row
 }
 
@@ -74,7 +74,7 @@ fn a_headless_table_resaves_as_head_0() {
         Some(STORAGE_V0_155_0)
     );
     let row: Value = serde_json::from_str(&saved).unwrap();
-    let props = table_props(&row["main"]["body"]);
+    let props = table_props(&row["document"]["body"]);
     assert_eq!(
         (&props["head"], &props["headless"]),
         (&json!(0), &Value::Null)

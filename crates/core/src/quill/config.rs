@@ -143,13 +143,13 @@ pub(super) fn lenient_string(value: &serde_json::Value) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct QuillConfig {
     pub name: String,
-    /// `quill.description`: the quill itself, not `main.description`, which
-    /// describes the main card's schema.
+    /// `quill.description`: the quill itself, not `document.description`, which
+    /// describes the document card's schema.
     pub description: String,
-    /// The entry-point card schema: the `schema:` block's `main`.
-    pub main: CardSchema,
+    /// The entry-point card schema: the `schema:` block's `document`.
+    pub document: CardSchema,
     /// Named, composable card-kind schemas: every entry of the `schema:`
-    /// block but `main`.
+    /// block but `document`.
     pub card_kinds: Vec<CardSchema>,
     /// Names the backend that renders this quill: a registered
     /// [`Backend::id`](crate::backend::Backend::id).
@@ -183,11 +183,11 @@ impl QuillConfig {
     /// config built here can hold shapes the parser refuses. Loading a quill
     /// goes through that path; this one is for a caller assembling a schema in
     /// memory.
-    pub fn new(name: String, backend: String, version: String, main: CardSchema) -> Self {
+    pub fn new(name: String, backend: String, version: String, document: CardSchema) -> Self {
         Self {
             name,
             description: String::new(),
-            main,
+            document,
             card_kinds: Vec::new(),
             backend,
             version,
@@ -291,7 +291,7 @@ impl CoercionError {
 
 /// The sections of a `Quill.yaml`, as its author and the loader spell them. A
 /// quill's backend section is named by its backend id, so none is an id.
-const SECTION_NAMES: &[&str] = &["quill", "schema", "main", "card_kinds"];
+const SECTION_NAMES: &[&str] = &["quill", "schema", "document", "card_kinds"];
 
 /// The keys the `quill:` section reads.
 pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
@@ -365,7 +365,7 @@ impl QuillConfig {
     /// both backends bind by (`prose/INVARIANTS.md` § "One address grammar, two
     /// implementations").
     ///
-    /// The root segment resolves in `main.fields`, or is the reserved `$cards`:
+    /// The root segment resolves in `document.fields`, or is the reserved `$cards`:
     /// `$cards.<kind>.<i>.<field>…` addresses a card field. An absolute index
     /// (`$cards.<i>.…`) is rejected, since only the kind names which schema
     /// field the slot binds.
@@ -390,7 +390,7 @@ impl QuillConfig {
             let card_field = parts.next().ok_or(idx)?;
             card.plate_cell(card_field).ok_or(card_field)?.1
         } else {
-            self.main.plate_cell(root).ok_or(root)?.1
+            self.document.plate_cell(root).ok_or(root)?.1
         };
 
         let mut member = false;
@@ -425,16 +425,16 @@ impl QuillConfig {
         }
     }
 
-    /// The declaration view, shaped as the `schema:` block is: `main` and each
+    /// The declaration view, shaped as the `schema:` block is: `document` and each
     /// card kind as peers, `ui` hints included. The quill reference and the
     /// card-kind discriminators are document-level metadata, not fields, so
     /// they do not appear.
     ///
-    /// Key order is the ordering contract: `main` first, then card kinds,
+    /// Key order is the ordering contract: `document` first, then card kinds,
     /// fields and nested properties in declaration order, so a consumer walking
     /// the maps in key order renders the authored layout.
     pub fn schema(&self) -> serde_json::Value {
-        std::iter::once(&self.main)
+        std::iter::once(&self.document)
             .chain(&self.card_kinds)
             .map(|card| {
                 let value = serde_json::to_value(card).expect("CardSchema is always serializable");
@@ -444,12 +444,12 @@ impl QuillConfig {
             .into()
     }
 
-    /// Coerce the main card's user fields.
+    /// Coerce the document card's user fields.
     pub fn coerce_payload(
         &self,
         payload: &IndexMap<String, QuillValue>,
     ) -> Result<IndexMap<String, QuillValue>, CoercionError> {
-        Self::coerce_fields(&self.main, None, payload)
+        Self::coerce_fields(&self.document, None, payload)
     }
 
     /// Coerce one card's user fields, returning the input unchanged when the
@@ -467,7 +467,7 @@ impl QuillConfig {
 
     /// Coerce every field the schema declares and copy the rest through. A
     /// `card_kind` anchors the error path under `card_kinds.<kind>.`; `None` is
-    /// the main card, whose fields are named bare.
+    /// the document card, whose fields are named bare.
     fn coerce_fields(
         schema: &CardSchema,
         card_kind: Option<&str>,
@@ -1669,7 +1669,7 @@ impl QuillConfig {
 
     /// Refuse a field named `title` that is not one line of text, since it holds
     /// the card's title, and a kind that declares its title twice, as the card's and as a
-    /// field: the two would share one address (`main.title`,
+    /// field: the two would share one address (`document.title`,
     /// `cards.<kind>[i].title`).
     fn validate_one_title(label: &str, card: &CardSchema, errors: &mut Vec<Diagnostic>) {
         let Some(field) = card.fields.get(crate::document::TITLE_FIELD) else {
@@ -2192,7 +2192,7 @@ impl QuillConfig {
         }
     }
 
-    /// Parse an optional typed sub-section (`quill.ui`, `main.ui`, `main.body`).
+    /// Parse an optional typed sub-section (`quill.ui`, `document.ui`, `document.body`).
     /// Absent is `None`; present-but-malformed is `None` plus a diagnostic, so a
     /// typo in the block is reported rather than silently dropping it.
     fn parse_section<T: serde::de::DeserializeOwned>(
@@ -2471,7 +2471,7 @@ impl QuillConfig {
         crate::document::SeedOverlay::from_json(&seed)
     }
 
-    /// Parse fields from a JSON map into `FieldSchema`s (both `main.fields` and
+    /// Parse fields from a JSON map into `FieldSchema`s (both `document.fields` and
     /// a card kind's `fields`), in declaration order: the source map preserves
     /// key order and the returned `IndexMap` keeps insertion order, so no
     /// ordering pass runs. `card` is the address of the card declaring them,
@@ -2508,7 +2508,7 @@ impl QuillConfig {
                         format!(
                             "Invalid {context} 'body': the name is the card body's, so a \
                              field so named and the body would share one address \
-                             (`main.body`, `cards.<kind>[i].body`)."
+                             (`document.body`, `cards.<kind>[i].body`)."
                         ),
                     )
                     .with_code("quill::reserved_field_name".to_string())
@@ -2737,14 +2737,18 @@ impl QuillConfig {
         Ok(())
     }
 
-    /// Read the `schema:` block, whose entries are `main` and each card kind as
-    /// peers, into the `main` and `card_kinds` sections the rest of the load
+    /// Read the `schema:` block, whose entries are `document` and each card kind as
+    /// peers, into the `document` and `card_kinds` sections the rest of the load
     /// reads.
     fn lift_schema(quill_yaml_val: &mut serde_json::Value, errors: &mut Vec<Diagnostic>) {
         let Some(top) = quill_yaml_val.as_object_mut() else {
             return;
         };
-        for (key, moved) in [("main", "schema.main"), ("card_kinds", "schema.<kind>")] {
+        for (key, moved) in [
+            ("main", "schema.document"),
+            ("document", "schema.document"),
+            ("card_kinds", "schema.<kind>"),
+        ] {
             if top.shift_remove(key).is_some() {
                 errors.push(
                     Diagnostic::new(
@@ -2769,7 +2773,7 @@ impl QuillConfig {
                 errors.push(
                     Diagnostic::new(
                         Severity::Error,
-                        "The `schema:` block must be a mapping of `main` and each card kind \
+                        "The `schema:` block must be a mapping of `document` and each card kind \
                          to its card schema."
                             .to_string(),
                     )
@@ -2780,7 +2784,7 @@ impl QuillConfig {
         };
         let mut card_kinds = serde_json::Map::new();
         for (name, card) in entries {
-            if name == "main" {
+            if name == "document" {
                 top.insert(name, card);
             } else if SCHEMA_CARD_KEYS.contains(&name.as_str())
                 && (name != "label" || card.is_string())
@@ -2794,8 +2798,8 @@ impl QuillConfig {
                     Diagnostic::new(Severity::Error, message + ".")
                         .with_code("quill::invalid_card_name".to_string())
                         .with_hint(format!(
-                            "Move it onto the card it describes, `schema.main.{name}` for the \
-                         document's main card."
+                            "Move it onto the card it describes, `schema.document.{name}` for the \
+                         document card."
                         )),
                 );
             } else {
@@ -2838,7 +2842,7 @@ impl QuillConfig {
 
         Self::lift_schema(&mut quill_yaml_val, &mut errors);
         let section = |kind: &str| format!("schema.{kind}");
-        let main_label = section("main");
+        let document_label = section("document");
 
         // Everything below reads this section, so its absence is fatal here.
         let quill_section = match quill_yaml_val.get("quill") {
@@ -3034,7 +3038,7 @@ impl QuillConfig {
         let ui_section = Self::parse_card_ui(
             quill_section.get("ui"),
             "quill.ui",
-            &main_label,
+            &document_label,
             &mut errors,
         );
 
@@ -3067,7 +3071,7 @@ impl QuillConfig {
         if let Some(top_obj) = quill_yaml_val.as_object() {
             for key in top_obj.keys() {
                 let is_known = key == "quill"
-                    || key == "main"
+                    || key == "document"
                     || key == "card_kinds"
                     || (!backend.is_empty() && key == &backend);
                 if is_known {
@@ -3082,7 +3086,7 @@ impl QuillConfig {
 
                 diag = if key == "fields" {
                     diag.with_hint(
-                        "A field is declared on a card: move `fields` under `schema.main`."
+                        "A field is declared on a card: move `fields` under `schema.document`."
                             .to_string(),
                     )
                 } else {
@@ -3100,37 +3104,39 @@ impl QuillConfig {
             }
         }
 
-        let mut main_def = quill_yaml_val
-            .get("main")
-            .and_then(|main_val| Self::parse_card_schema_def(main_val, &main_label, &mut errors))
+        let mut document_def = quill_yaml_val
+            .get("document")
+            .and_then(|document_val| {
+                Self::parse_card_schema_def(document_val, &document_label, &mut errors)
+            })
             .unwrap_or_default();
 
-        let main_fields = Self::parse_fields(
-            &main_def.fields.take().unwrap_or_default(),
-            &main_label,
+        let document_fields = Self::parse_fields(
+            &document_def.fields.take().unwrap_or_default(),
+            &document_label,
             "field schema",
             &mut errors,
         );
 
-        let main_ui = Self::parse_card_ui(
-            main_def.ui.as_ref(),
-            &format!("{main_label}.ui"),
-            &main_label,
+        let document_ui = Self::parse_card_ui(
+            document_def.ui.as_ref(),
+            &format!("{document_label}.ui"),
+            &document_label,
             &mut errors,
         );
 
-        let main_body = Self::parse_body(
-            main_def.body.as_ref(),
-            &format!("{main_label}.body"),
+        let document_body = Self::parse_body(
+            document_def.body.as_ref(),
+            &format!("{document_label}.body"),
             &body_hint,
             &mut errors,
         );
 
-        if main_def.seed.is_some() {
+        if document_def.seed.is_some() {
             errors.push(
                 Diagnostic::new(
                     Severity::Error,
-                    format!("Invalid '{main_label}' block: `main` declares no `seed`."),
+                    format!("Invalid '{document_label}' block: `document` declares no `seed`."),
                 )
                 .with_code("quill::invalid_card_schema".to_string())
                 .with_hint(
@@ -3141,17 +3147,17 @@ impl QuillConfig {
             );
         }
 
-        let (main_name, main_title) =
-            Self::parse_card_title(&mut main_def, &main_label, &mut errors);
-        let main_description = main_def.description;
-        let mut main = CardSchema {
-            name: "main".to_string(),
-            label: main_name,
-            description: main_description,
-            fields: main_fields,
-            ui: main_ui.or(ui_section),
-            title: main_title,
-            body: main_body,
+        let (document_name, document_title) =
+            Self::parse_card_title(&mut document_def, &document_label, &mut errors);
+        let document_description = document_def.description;
+        let mut document = CardSchema {
+            name: "document".to_string(),
+            label: document_name,
+            description: document_description,
+            fields: document_fields,
+            ui: document_ui.or(ui_section),
+            title: document_title,
+            body: document_body,
             seed: None,
         };
 
@@ -3188,14 +3194,15 @@ impl QuillConfig {
                             errors.push(
                                 Diagnostic::new(
                                     Severity::Error,
-                                    "Invalid card-kind name 'main': `main` is reserved for the \
-                                     document root, so no card can be of kind `main`."
+                                    "Invalid card-kind name 'main': the document card is \
+                                     declared as `document`, and no card can be of kind `main`."
                                         .to_string(),
                                 )
                                 .with_code("quill::invalid_card_name".to_string())
                                 .with_hint(
-                                    "Rename the card kind, or declare its fields under \
-                                     `schema.main`."
+                                    "Write `schema.main` as `schema.document`, and set \
+                                     `quill.requires` to `\">=0.156\"`: an earlier release \
+                                     reads `document` as an ordinary card kind."
                                         .to_string(),
                                 ),
                             );
@@ -3261,7 +3268,7 @@ impl QuillConfig {
         // Every card the read-only checks below walk, under the label each names
         // it by. The checks stay one loop apiece: a diagnostic's position in the
         // vector is check-major, not card-major.
-        let labeled: Vec<(String, &CardSchema)> = std::iter::once(&main)
+        let labeled: Vec<(String, &CardSchema)> = std::iter::once(&document)
             .chain(&card_kinds)
             .map(|card| (section(&card.name), card))
             .collect();
@@ -3271,7 +3278,7 @@ impl QuillConfig {
         // the row's spelling. A warning and not a refusal: the loader sees the proxy, not
         // the fact — whether a kind interleaves among other kinds is a property
         // of documents and the plate, and a bodiless positional kind is a card
-        // by the doctrine's first clause. `main` keeps the key unwarned: a form
+        // by the doctrine's first clause. `document` keeps the key unwarned: a form
         // has no root prose.
         for card in &card_kinds {
             if card.body_enabled() {
@@ -3304,7 +3311,7 @@ impl QuillConfig {
         }
 
         // An acroform quill prints into a fixed set of boxes: every box from
-        // the main card, and every value as typed text, so no answer is one
+        // the document card, and every value as typed text, so no answer is one
         // the form cannot show.
         if backend == "acroform" {
             if let Some(card) = card_kinds.first() {
@@ -3313,24 +3320,24 @@ impl QuillConfig {
                         Severity::Error,
                         format!(
                             "Card kind `{name}` is declared, but the acroform backend fills \
-                             one fixed form from the main card's fields.",
+                             one fixed form from the document card's fields.",
                             name = card.name
                         ),
                     )
                     .with_code("quill::card_kinds_unsupported".to_string())
                     .with_hint(
-                        "Declare the fields under `main`, one per box, or render the quill \
+                        "Declare the fields under `document`, one per box, or render the quill \
                          with the typst backend."
                             .to_string(),
                     ),
                 );
             }
-            if main.body_enabled() {
+            if document.body_enabled() {
                 errors.push(
                     Diagnostic::new(
                         Severity::Error,
                         format!(
-                            "'{main_label}' declares `body:`, but the acroform backend fills a \
+                            "'{document_label}' declares `body:`, but the acroform backend fills a \
                              fixed form, which has no box for prose."
                         ),
                     )
@@ -3341,13 +3348,13 @@ impl QuillConfig {
                     ),
                 );
             }
-            if main.title.is_some() {
+            if document.title.is_some() {
                 errors.push(
                     Diagnostic::new(
                         Severity::Error,
                         format!(
-                            "'{main_label}' declares `title:`, but the acroform backend fills a \
-                             fixed form from the main card's fields."
+                            "'{document_label}' declares `title:`, but the acroform backend fills a \
+                             fixed form from the document card's fields."
                         ),
                     )
                     .with_code("quill::title_unsupported".to_string())
@@ -3358,7 +3365,7 @@ impl QuillConfig {
                     ),
                 );
             }
-            if let Some((owner, declared)) = main
+            if let Some((owner, declared)) = document
                 .fields
                 .iter()
                 .find_map(|(name, field)| untypable_path(field, name))
@@ -3367,7 +3374,7 @@ impl QuillConfig {
                     Diagnostic::new(
                         Severity::Error,
                         format!(
-                            "Field '{owner}' on '{main_label}' declares {declared}, but the \
+                            "Field '{owner}' on '{document_label}' declares {declared}, but the \
                              acroform backend fills a box with typed text, which holds no \
                              such value."
                         ),
@@ -3452,7 +3459,7 @@ impl QuillConfig {
         // companion, a pure function of the Quill.yaml bytes and never
         // serialized, which the render floor reads instead of re-importing the
         // markdown per document.
-        populate_card_content(&mut main, &main_label, &mut errors);
+        populate_card_content(&mut document, &document_label, &mut errors);
         for card in &mut card_kinds {
             let label = section(&card.name);
             populate_card_content(card, &label, &mut errors);
@@ -3469,11 +3476,11 @@ impl QuillConfig {
             return Err(errors);
         }
 
-        order_groups(&mut main);
+        order_groups(&mut document);
         for card in &mut card_kinds {
             order_groups(card);
         }
-        warnings.extend(Self::field_after_object(&main_label, &main));
+        warnings.extend(Self::field_after_object(&document_label, &document));
         for card in &card_kinds {
             warnings.extend(Self::field_after_object(&section(&card.name), card));
         }
@@ -3482,7 +3489,7 @@ impl QuillConfig {
             QuillConfig {
                 name,
                 description,
-                main,
+                document,
                 card_kinds,
                 backend,
                 version,

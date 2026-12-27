@@ -75,7 +75,7 @@ const BLOCK_NAMES: [&str; 62] = [
     "legend",
     "li",
     "link",
-    "main",
+    "document",
     "menu",
     "menuitem",
     "nav",

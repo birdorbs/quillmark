@@ -17,7 +17,7 @@ const PLATE: &str = r#"
 
 fn quill() -> Quill {
     common::quill_with_plate(
-        &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+        &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
         PLATE,
     )
 }

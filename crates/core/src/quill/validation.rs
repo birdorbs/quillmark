@@ -411,8 +411,12 @@ pub(crate) fn validate_document_values(
     doc: &Document,
     drops: &mut Vec<Diagnostic>,
 ) -> Vec<ValidationError> {
-    let mut errors =
-        validate_fields_for_card(&config.main, doc.main().payload(), &DocPath::main(), drops);
+    let mut errors = validate_fields_for_card(
+        &config.document,
+        doc.document_card().payload(),
+        &DocPath::document(),
+        drops,
+    );
 
     // A card no declared kind claims has no field to judge, and a body on a kind
     // declaring no `body:` no place to fill: both render without the input
@@ -1011,9 +1015,9 @@ mod tests {
         block.lines().map(|line| format!("  {line}\n")).collect()
     }
 
-    /// `main_fields` are fields at a four-space indent, and `cards` card kinds
+    /// `document_fields` are fields at a four-space indent, and `cards` card kinds
     /// at none.
-    fn config_with(main_fields: &str, cards: &str) -> QuillConfig {
+    fn config_with(document_fields: &str, cards: &str) -> QuillConfig {
         let yaml = format!(
             r#"
 quill:
@@ -1022,12 +1026,12 @@ quill:
   description: Native validator tests
   version: 1.0.0
 schema:
-  main:
+  document:
     fields:
-{main_fields}
+{document_fields}
 {cards}
 "#,
-            main_fields = indent(main_fields),
+            document_fields = indent(document_fields),
             cards = indent(cards),
         );
         let (config, warnings) = QuillConfig::from_yaml_with_warnings(&yaml).unwrap();
@@ -1056,9 +1060,9 @@ schema:
         }
         let mut p = Payload::from_index_map(payload);
         p.set_quill("test_quill".parse().unwrap());
-        p.set_kind("main");
-        let main = Card::from_parts(p, quillmark_content::model::Content::empty());
-        Document::from_main_and_cards(main, cards)
+        p.set_kind("document");
+        let document_card = Card::from_parts(p, quillmark_content::model::Content::empty());
+        Document::from_parts(document_card, cards)
     }
 
     fn has_error<F>(errors: &[ValidationError], predicate: F) -> bool
@@ -1100,7 +1104,7 @@ schema:
             };
             assert_eq!(
                 (&**path, &**declared, &**found, &**source_token),
-                ("main.f", expected, actual, token)
+                ("document.f", expected, actual, token)
             );
         }
     }
@@ -1129,7 +1133,7 @@ schema:
         let errors = config.validate_document(&doc("one\n\ntwo")).unwrap_err();
         assert!(has_error(&errors, |e| matches!(
             e,
-            ValidationError::NotSingleLine { path, .. } if path == "main.tag"
+            ValidationError::NotSingleLine { path, .. } if path == "document.tag"
         )));
     }
 }

@@ -9,7 +9,7 @@ use crate::document::Document;
 use crate::quill::{Quill, QuillConfig, quill_from_yaml, test_date};
 use serde_json::json;
 
-use super::{codes_of, main_section, text};
+use super::{codes_of, document_section, text};
 
 /// A quill whose `classification` enum brings a `CUI` field set into play:
 /// `controlled_by` with no `default:`, `category` defaulted.
@@ -25,7 +25,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       classification:
         type: enum
@@ -73,7 +73,7 @@ fn load(fields: &str) -> Result<QuillConfig, String> {
     QuillConfig::from_yaml(&format!(
         "quill:\n  name: probe\n  version: \"0.1.0\"\n  backend: typst\n  description: probe\n\
          {}",
-        main_section(&format!("  fields:\n{fields}\n"))
+        document_section(&format!("  fields:\n{fields}\n"))
     ))
 }
 
@@ -294,13 +294,13 @@ fn a_stranded_value_is_kept_and_warned_never_gated() {
     assert_eq!(stranded.severity, crate::error::Severity::Warning);
     assert_eq!(
         stranded.path.as_deref(),
-        Some("main.classification.controlled_by")
+        Some("document.classification.controlled_by")
     );
     assert_eq!(stranded.args["variant"], json!("CUI"));
     // Kept in the document…
     assert_eq!(
         document
-            .main()
+            .document_card()
             .payload()
             .get("classification")
             .unwrap()
@@ -322,7 +322,7 @@ fn only_the_live_worlds_fields_are_type_checked() {
         bad_live
             .iter()
             .any(|(code, path)| code == "validation::type_mismatch"
-                && path == "main.classification.controlled_by")
+                && path == "document.classification.controlled_by")
     );
 
     let bad_dormant = codes(&doc(
@@ -367,7 +367,7 @@ fn a_container_shaped_schema_literal_is_a_load_error() {
         "  backend: typst\n",
         "  description: probe\n",
         "schema:\n",
-        "  main:\n",
+        "  document:\n",
         "    fields:\n",
         "      classification:\n",
         "        type: enum\n",

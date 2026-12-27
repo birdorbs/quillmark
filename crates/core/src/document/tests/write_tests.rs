@@ -19,17 +19,20 @@ fn split_at(at: usize, id: &str) -> Change {
 #[test]
 fn apply_lands_a_change_and_answers_its_inverse() {
     let mut doc = parse(SOURCE);
-    let before = doc.main().read(Target::Body).unwrap();
-    let base = doc.main().hash_of(Target::Body).unwrap();
+    let before = doc.document_card().read(Target::Body).unwrap();
+    let base = doc.document_card().hash_of(Target::Body).unwrap();
     let receipt = doc
-        .main_mut()
+        .document_card_mut()
         .apply(Target::Body, &split_at(12, "b9"), Some(base.as_str()))
         .unwrap();
-    let body = doc.main().body();
+    let body = doc.document_card().body();
     assert_eq!(body.text, "Revenue grew\n12%.\nShip v2");
     let ids: Vec<&str> = body.blocks.iter().map(|b| b.id.as_str()).collect();
     assert_eq!(ids, ["b0", "b9", "b1"]);
-    assert_eq!(receipt.hash, doc.main().hash_of(Target::Body).unwrap());
+    assert_eq!(
+        receipt.hash,
+        doc.document_card().hash_of(Target::Body).unwrap()
+    );
 
     let undo = invert(&receipt.applied, &before).unwrap();
     assert_eq!(apply(body, &undo).unwrap().content, before);
@@ -41,27 +44,27 @@ fn apply_lands_a_change_and_answers_its_inverse() {
 #[test]
 fn a_stale_base_or_a_refused_change_writes_nothing() {
     let mut doc = parse(SOURCE);
-    let base = doc.main().hash_of(Target::Body).unwrap();
-    doc.main_mut()
+    let base = doc.document_card().hash_of(Target::Body).unwrap();
+    doc.document_card_mut()
         .apply(Target::Body, &split_at(12, "b9"), None)
         .unwrap();
     let held = doc.clone();
-    let now = doc.main().hash_of(Target::Body).unwrap();
+    let now = doc.document_card().hash_of(Target::Body).unwrap();
     let mine = quillmark_content::markdown::from_markdown("Revenue grew 14%.\n\nShip v2")
         .unwrap()
         .content;
     let errs = [
-        doc.main_mut()
+        doc.document_card_mut()
             .apply(Target::Body, &split_at(7, "b8"), Some(base.as_str()))
             .unwrap_err(),
-        doc.main_mut()
+        doc.document_card_mut()
             .revise(
                 Target::Body,
                 "Revenue grew 14%.\n\nShip v2",
                 Some(base.as_str()),
             )
             .unwrap_err(),
-        doc.main_mut()
+        doc.document_card_mut()
             .replace(Target::Body, &mine, Some(base.as_str()))
             .unwrap_err(),
     ];
@@ -70,15 +73,18 @@ fn a_stale_base_or_a_refused_change_writes_nothing() {
         assert_eq!(err.args()["current"], serde_json::json!(now));
     }
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .apply(Target::Body, &split_at(2, "b8"), None)
         .unwrap_err();
     assert!(matches!(err, EditError::Change(_)), "{err:?}");
     assert_eq!(doc, held);
-    doc.main_mut()
+    doc.document_card_mut()
         .apply(Target::Body, &split_at(7, "b8"), Some(now.as_str()))
         .unwrap();
-    assert_eq!(doc.main().body().text, "Revenue\ngrew\n12%.\nShip v2");
+    assert_eq!(
+        doc.document_card().body().text,
+        "Revenue\ngrew\n12%.\nShip v2"
+    );
 }
 
 /// A replace carries each anchor the new value does not name onto the text
@@ -86,14 +92,19 @@ fn a_stale_base_or_a_refused_change_writes_nothing() {
 #[test]
 fn replace_carries_the_anchors_it_does_not_name() {
     let mut doc = parse(SOURCE);
-    let mut body = doc.main().read(Target::Body).unwrap();
+    let mut body = doc.document_card().read(Target::Body).unwrap();
     body.anchors.push(Anchor::new("kept".to_string(), 0, 7));
     body.anchors.push(Anchor::new("gone".to_string(), 23, 25));
-    doc.main_mut().replace(Target::Body, &body, None).unwrap();
+    doc.document_card_mut()
+        .replace(Target::Body, &body, None)
+        .unwrap();
     let fresh = quillmark_content::markdown::from_markdown("Revenue grew 12%.\n\nShip")
         .unwrap()
         .content;
-    let receipt = doc.main_mut().replace(Target::Body, &fresh, None).unwrap();
+    let receipt = doc
+        .document_card_mut()
+        .replace(Target::Body, &fresh, None)
+        .unwrap();
     let dropped: Vec<&str> = receipt
         .dropped_anchors
         .iter()
@@ -101,7 +112,7 @@ fn replace_carries_the_anchors_it_does_not_name() {
         .collect();
     assert_eq!(dropped, ["gone"]);
     assert_eq!(
-        doc.main().body().anchors,
+        doc.document_card().body().anchors,
         [Anchor::new("kept".to_string(), 0, 7)]
     );
 }
@@ -123,11 +134,13 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
         island,
         block: None,
     })]);
-    doc.main_mut().apply(Target::Body, &insert, None).unwrap();
+    doc.document_card_mut()
+        .apply(Target::Body, &insert, None)
+        .unwrap();
     let held = doc.clone();
-    let plain = quillmark_content::markdown::to_markdown(doc.main().body());
+    let plain = quillmark_content::markdown::to_markdown(doc.document_card().body());
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .revise(Target::Body, &plain, None)
         .unwrap_err();
     assert_eq!(err.code(), "edit::drops_ext_island");
@@ -135,7 +148,7 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
         .unwrap()
         .content;
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .replace(Target::Body, &without, None)
         .unwrap_err();
     assert_eq!(
@@ -144,14 +157,20 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
     );
     assert_eq!(doc, held);
 
-    let removed = invert(&insert, &parse(SOURCE).main().read(Target::Body).unwrap()).unwrap();
-    doc.main_mut().apply(Target::Body, &removed, None).unwrap();
-    assert!(doc.main().body().islands.is_empty());
+    let removed = invert(
+        &insert,
+        &parse(SOURCE).document_card().read(Target::Body).unwrap(),
+    )
+    .unwrap();
+    doc.document_card_mut()
+        .apply(Target::Body, &removed, None)
+        .unwrap();
+    assert!(doc.document_card().body().islands.is_empty());
 }
 
 fn anchored(body: &str, anchors: &[(&str, &str)]) -> crate::document::Document {
     let mut doc = parse(&format!("~~~yaml\n$quill: q\n~~~\n\n{body}"));
-    let text = doc.main().body().text.clone();
+    let text = doc.document_card().body().text.clone();
     let steps = anchors
         .iter()
         .map(|(id, quote)| {
@@ -162,14 +181,14 @@ fn anchored(body: &str, anchors: &[(&str, &str)]) -> crate::document::Document {
             })
         })
         .collect();
-    doc.main_mut()
+    doc.document_card_mut()
         .apply(Target::Body, &Change::new(steps), None)
         .unwrap();
     doc
 }
 
 fn quote_of(doc: &crate::document::Document, id: &str) -> Option<String> {
-    let body = doc.main().body();
+    let body = doc.document_card().body();
     let chars: Vec<char> = body.text.chars().collect();
     body.anchors
         .iter()
@@ -188,10 +207,13 @@ fn a_revise_and_a_replace_carry_an_anchor_through_one_word_diff() {
     );
     let md = "The quick brown wolf jumps over the lazy dog!";
     let mut revised = doc.clone();
-    let receipt = revised.main_mut().revise(Target::Body, md, None).unwrap();
+    let receipt = revised
+        .document_card_mut()
+        .revise(Target::Body, md, None)
+        .unwrap();
     let mut replaced = doc.clone();
     replaced
-        .main_mut()
+        .document_card_mut()
         .replace(
             Target::Body,
             &quillmark_content::markdown::from_markdown(md)
@@ -203,8 +225,8 @@ fn a_revise_and_a_replace_carry_an_anchor_through_one_word_diff() {
     assert_eq!(quote_of(&revised, "c1").as_deref(), Some("brown "));
     assert_eq!(quote_of(&revised, "c2").as_deref(), Some("dog"));
     assert_eq!(
-        revised.main().body().anchors,
-        replaced.main().body().anchors
+        revised.document_card().body().anchors,
+        replaced.document_card().body().anchors
     );
     let moved: Vec<_> = receipt
         .moved_anchors
@@ -223,10 +245,12 @@ fn an_inserted_look_alike_paragraph_takes_no_id_or_anchor_from_the_edited_one() 
         "Intro.\n\nThe meeting is on Monday at noon.\n\nOther text here.\n",
         &[("c1", "The meeting")],
     );
-    let edited = doc.main().body().blocks[1].id.clone();
+    let edited = doc.document_card().body().blocks[1].id.clone();
     let md = "Intro.\n\nThe meeting room is on floor three.\n\nThe meeting is on Tuesday at noon.\n\nOther text here.";
-    doc.main_mut().revise(Target::Body, md, None).unwrap();
-    let body = doc.main().body();
+    doc.document_card_mut()
+        .revise(Target::Body, md, None)
+        .unwrap();
+    let body = doc.document_card().body();
     assert_eq!(body.blocks[2].id, edited, "{:?}", body.blocks);
     assert_eq!(body.block_at(body.anchors[0].start), 2);
 }
@@ -240,14 +264,14 @@ fn a_write_past_an_input_bound_refuses_under_its_code() {
     let held = doc.clone();
     let huge = "a".repeat(quillmark_content::MAX_MARKDOWN_SIZE + 1);
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .revise(Target::Body, &huge, None)
         .unwrap_err();
     assert_eq!(err.code(), "edit::input_too_large");
     let steps = (0..=crate::document::MAX_CHANGE_STEPS)
         .map(|_| Step::Splice(Splice::new(0, String::new(), "x".to_string())));
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .apply(Target::Body, &Change::new(steps.collect()), None)
         .unwrap_err();
     assert_eq!(err.code(), "edit::too_many_steps");
@@ -264,7 +288,7 @@ fn a_remembered_hash_is_the_values_own() {
     let notes = Target::Field("notes");
     for target in [Target::Body, notes] {
         let receipt = doc
-            .main_mut()
+            .document_card_mut()
             .apply(
                 target,
                 &Change::new(vec![Step::Splice(Splice::new(
@@ -277,7 +301,7 @@ fn a_remembered_hash_is_the_values_own() {
             .unwrap();
         assert_eq!(
             receipt.hash,
-            content_hash(&doc.main().read(target).unwrap())
+            content_hash(&doc.document_card().read(target).unwrap())
         );
     }
     doc.unchecked()
@@ -287,13 +311,13 @@ fn a_remembered_hash_is_the_values_own() {
             crate::value::QuillValue::from_json(serde_json::json!("plain")),
         )
         .unwrap();
-    doc.main_mut()
+    doc.document_card_mut()
         .revise(crate::document::Target::Body, "Fresh body.", None)
         .unwrap();
     for target in [Target::Body, notes] {
         assert_eq!(
-            doc.main().hash_of(target).unwrap(),
-            content_hash(&doc.main().read(target).unwrap())
+            doc.document_card().hash_of(target).unwrap(),
+            content_hash(&doc.document_card().read(target).unwrap())
         );
     }
 }
@@ -306,27 +330,27 @@ fn a_remembered_hash_is_the_values_own() {
 fn structural_edits_and_placeholders_mint_past_the_value() {
     use quillmark_content::structural::Wrap;
     let mut doc = parse("~~~yaml\n$quill: q\n~~~\n\nalpha\n\nbravo\n\ncharlie\n");
-    let base = doc.main().hash_of(Target::Body).unwrap();
+    let base = doc.document_card().hash_of(Target::Body).unwrap();
     let quoted = doc
-        .main_mut()
+        .document_card_mut()
         .wrap(Target::Body, "b0", "b1", Wrap::Quote, Some(base.as_str()))
         .unwrap();
     assert_eq!(quoted.minted.get("?0").map(String::as_str), Some("q0"));
     let held = doc.clone();
     let err = doc
-        .main_mut()
+        .document_card_mut()
         .split_block(Target::Body, 14, None, Some(base.as_str()))
         .unwrap_err();
     assert_eq!(err.code(), "edit::stale_base");
     assert_eq!(doc, held);
     let split = doc
-        .main_mut()
+        .document_card_mut()
         .split_block(Target::Body, 14, None, Some(quoted.hash.as_str()))
         .unwrap();
     let right = split.minted["?0"].clone();
     assert!(right.starts_with('b') && right[1..].parse::<u64>().is_err());
     let listed = doc
-        .main_mut()
+        .document_card_mut()
         .wrap(
             Target::Body,
             "b2",
@@ -346,11 +370,11 @@ fn structural_edits_and_placeholders_mint_past_the_value() {
             .collect::<Vec<_>>(),
         ["l0", "i0"]
     );
-    let body = doc.main().body();
+    let body = doc.document_card().body();
     let ids: Vec<&str> = body.blocks.iter().map(|b| b.id.as_str()).collect();
     assert_eq!(ids, ["b0", "b1", "b2", right.as_str()]);
     assert_eq!(body.blocks[2].path, ["l0", "i0"]);
-    let located = doc.main().block_at(Target::Body, 7).unwrap();
+    let located = doc.document_card().block_at(Target::Body, 7).unwrap();
     assert_eq!(
         (located.id.as_str(), located.index, located.path.as_slice()),
         ("b1", 1, &["q0".to_string()][..])
@@ -369,12 +393,12 @@ fn structural_edits_and_placeholders_mint_past_the_value() {
         }),
     ]);
     let filled = doc
-        .main_mut()
+        .document_card_mut()
         .apply(Target::Body, &insert, Some(listed.hash.as_str()))
         .unwrap();
     let new = filled.minted["?p"].clone();
     assert!(
-        doc.main()
+        doc.document_card()
             .body()
             .blocks
             .iter()

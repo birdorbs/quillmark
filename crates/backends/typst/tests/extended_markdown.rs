@@ -15,7 +15,7 @@ const PAGE: &str = r#"
 
 fn quill() -> Quill {
     common::quill_with_plate(
-        &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+        &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
         PAGE,
     )
 }
@@ -46,7 +46,7 @@ fn a_note_cited_again_is_of_the_print_it_stands_in() {
             "#set footnote(numbering: n => \"x\" * n)\n#set page",
         );
         let quill = |plate: &str| {
-            let yaml = common::yaml("schema:\n  main:\n    body:\n    fields: {}\n");
+            let yaml = common::yaml("schema:\n  document:\n    body:\n    fields: {}\n");
             common::quill_with_plate(&yaml, plate)
         };
         let markdown = "Text.[^1] More.[^1]\n\n[^1]: The note.";
@@ -105,6 +105,6 @@ fn an_unknown_command_draws_its_name_and_warns() {
         "{}",
         warnings[0].message
     );
-    assert_eq!(warnings[0].path.as_deref(), Some("main.body"));
+    assert_eq!(warnings[0].path.as_deref(), Some("document.body"));
     assert!(glyphs(&svg) > "foo+baz".len());
 }

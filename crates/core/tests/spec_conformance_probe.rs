@@ -32,7 +32,7 @@ fn per_block_field_count_cap() {
     let at_cap = Document::parse(&block(MAX_FIELD_COUNT))
         .expect("a block at the cap parses")
         .document;
-    assert_eq!(at_cap.main().payload().len(), MAX_FIELD_COUNT);
+    assert_eq!(at_cap.document_card().payload().len(), MAX_FIELD_COUNT);
 
     let s = block(MAX_FIELD_COUNT + 1);
     let diag = Document::parse(&s).unwrap_err().to_diagnostic();

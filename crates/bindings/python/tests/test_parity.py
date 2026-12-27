@@ -28,13 +28,13 @@ def test_a_spelling_parses_to_its_content_warning_at_the_body(entry):
     assert doc.read() == entry["content"]
     dropped = [{"construct": w.args["construct"], "count": w.args["count"]} for w in doc.warnings]
     assert dropped == entry["signals"]["import"]
-    assert {(w.code, w.path) for w in doc.warnings} <= {("parse::dropped_construct", "main.body")}
+    assert {(w.code, w.path) for w in doc.warnings} <= {("parse::dropped_construct", "document.body")}
 
 
 @pytest.mark.parametrize("entry", CORPUS, ids=name)
 def test_stored_content_reads_back(entry):
     stored = json.loads(parse("").to_stored())
-    stored["main"]["body"] = entry["content"]
+    stored["document"]["body"] = entry["content"]
     doc = Document.from_stored(json.dumps(stored))
     assert doc.read() == entry["content"]
     assert Document.from_stored(doc.to_stored()).read() == entry["content"]

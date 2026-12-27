@@ -11,7 +11,7 @@ use common::quill;
 fn a_workspace_lays_out_packages_by_spec_and_carries_the_fallback_fonts() {
     let q = quill(
         "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
-         schema:\n  main:\n    fields:\n      title: { type: text }\n",
+         schema:\n  document:\n    fields:\n      title: { type: text }\n",
         &[
             ("plate.typ", b"#import \"@preview/p:1.2.0\": x\n"),
             (
@@ -233,7 +233,7 @@ fn a_workspace_carries_each_package_file_below_its_directory() {
 fn a_workspace_carries_the_attachments_a_render_draws() {
     let q = quill(
         "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
-         schema:\n  main:\n    fields:\n      photo: { type: image }\n      logo: { type: image }\n",
+         schema:\n  document:\n    fields:\n      photo: { type: image }\n      logo: { type: image }\n",
         &[(
             "plate.typ",
             b"#import \"@local/quillmark-helper:0.2.0\" as qm\n\

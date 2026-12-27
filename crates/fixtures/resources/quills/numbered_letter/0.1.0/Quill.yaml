@@ -8,7 +8,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       from:
         description: Who the letter is from

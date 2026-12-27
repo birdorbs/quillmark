@@ -10,7 +10,7 @@ mod common;
 fn compile(plate: &str) -> Result<LiveSession, quillmark_core::error::RenderError> {
     let source = common::quill_with_plate(
         &common::yaml(
-            "schema:\n  main:\n    fields:\n      classification: { type: text }\n      subject: { type: text }\n",
+            "schema:\n  document:\n    fields:\n      classification: { type: text }\n      subject: { type: text }\n",
         ),
         plate,
     );
@@ -110,7 +110,7 @@ fn a_claim_around_a_content_field_moves_none_of_its_regions() {
     let open_body = |print: &str, body: &serde_json::Value| {
         let source = common::quill_with_plate(
             &common::yaml(
-                "schema:\n  main:\n    fields:\n      subject: { type: text }\n      prose: { type: richtext, shape: blocks }\n",
+                "schema:\n  document:\n    fields:\n      subject: { type: text }\n      prose: { type: richtext, shape: blocks }\n",
             ),
             &format!(
                 "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
@@ -277,8 +277,8 @@ fn a_plate_warns_at_the_field_it_names_once_for_each_message() {
     assert_eq!(
         raised,
         [
-            ("main.classification", "too wide"),
-            ("main.classification", "all capitals"),
+            ("document.classification", "too wide"),
+            ("document.classification", "all capitals"),
         ]
     );
 }
@@ -298,7 +298,7 @@ fn a_warning_at_no_schema_address_is_refused() {
 fn a_described_title_prints_and_routes_as_the_body_does() {
     let quill = common::quill_with_plate(
         &common::yaml(
-            "schema:\n  main:\n    title:\n    fields: {}\n  chapter:\n    title: { description: What happens. }\n    fields: {}\n",
+            "schema:\n  document:\n    title:\n    fields: {}\n  chapter:\n    title: { description: What happens. }\n    fields: {}\n",
         ),
         r#"
 #import "@local/quillmark-helper:0.2.0" as qm
@@ -326,7 +326,7 @@ fn a_described_title_prints_and_routes_as_the_body_does() {
     assert_eq!(warned, [("cards.chapter[0].title", "read")]);
 
     let kinds = [Some("chapter")];
-    for path in ["main.title", "cards.chapter[0].title"] {
+    for path in ["document.title", "cards.chapter[0].title"] {
         let plate = session
             .plate_addr(&path.parse().unwrap(), &kinds)
             .expect("a title is an address");

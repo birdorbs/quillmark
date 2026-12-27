@@ -221,7 +221,7 @@ fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
             .iter()
             .map(|(path, _)| path.as_str())
             .collect::<Vec<_>>(),
-        ["main.full_name", "main.comments"]
+        ["document.full_name", "document.comments"]
     );
     assert!(warned[0].1.starts_with("2 character(s)"), "{}", warned[0].1);
 
@@ -248,10 +248,10 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
     let named =
         |repeats: usize| FILLED.replace("Dwight Space", "Sample name ".repeat(repeats).trim());
 
-    assert_eq!(overflowing(&named(40)), ["main.full_name"], "cut off");
+    assert_eq!(overflowing(&named(40)), ["document.full_name"], "cut off");
     assert_eq!(
         overflowing(&named(11)),
-        ["main.full_name"],
+        ["document.full_name"],
         "shrunk below 6 pt"
     );
     assert!(

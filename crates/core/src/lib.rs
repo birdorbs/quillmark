@@ -13,7 +13,7 @@
 //!
 //! let markdown = "# Example\n\n~~~yaml\n$quill: my_quill\n~~~\n\n## Content";
 //! let doc = Document::parse(markdown).unwrap().document;
-//! assert_eq!(doc.main().title_markdown().as_deref(), Some("Example"));
+//! assert_eq!(doc.document_card().title_markdown().as_deref(), Some("Example"));
 //! ```
 
 pub mod attachment;

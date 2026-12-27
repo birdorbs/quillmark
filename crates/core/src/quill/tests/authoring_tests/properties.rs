@@ -50,11 +50,11 @@ proptest! {
 
     #[test]
     fn export_after_import_is_a_fixed_point(
-        main in arb_card(&["main"]),
+        document_card in arb_card(&["document"]),
         cards in prop::collection::vec(arb_card(&["indorsement", "stamp", "unknown"]), 0..=3),
     ) {
         let quill = quill();
-        let mut value = main;
+        let mut value = document_card;
         value.as_object_mut().unwrap().remove("kind");
         value["cards"] = cards.into();
         let Ok(first) = quill.from_authoring(&value) else {
@@ -65,7 +65,7 @@ proptest! {
         // A body mark markdown cannot write back is a named loss: the export
         // drops it, and the fixed point holds from the second import on.
         let doc = &first.document;
-        let losses: Vec<_> = std::iter::once(doc.main())
+        let losses: Vec<_> = std::iter::once(doc.document_card())
             .chain(doc.cards())
             .flat_map(|card| quillmark_content::markdown::to_markdown_checked(card.body()).losses)
             .collect();

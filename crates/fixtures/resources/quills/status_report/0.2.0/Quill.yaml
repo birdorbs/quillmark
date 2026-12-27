@@ -8,7 +8,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     description: One period's report on one project.
     body:
       example: The new printer arrived on Monday and does not fit through the supply room door. The old printer has begun working again, which has weakened support for the project. Installation holds its date if head office approves the wider door frame by the rehearsal.

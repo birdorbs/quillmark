@@ -15,7 +15,7 @@ const HEAD: &str = r#"
 "#;
 
 const SCHEMA: &str =
-    "schema:\n  main:\n    body:\n    fields:\n      references: { type: bibliography }\n";
+    "schema:\n  document:\n    body:\n    fields:\n      references: { type: bibliography }\n";
 
 const REFS: &str = "@article{lee, author={Lee, Ann}, title={One}, journal={J}, year={2020}}\n\
      @article{kim, author={Kim, Bo}, title={Two}, journal={J}, year={2021}}\n";

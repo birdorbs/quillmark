@@ -494,7 +494,7 @@ quill:
   version: 1.0.0
   description: Session test quill
 schema:
-  main:
+  document:
     fields:
       subject:
         type: text

@@ -686,7 +686,7 @@ pub use write::{
 /// surfaced verbatim to LLM/MCP consumers and to the bindings. The single
 /// source of truth: bindings call in rather than re-stating the rules.
 pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
-\u{2022} A document opens with an optional title line, `# <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
+\u{2022} A document opens with an optional title line, `# document :: <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
 \u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF. Write `<card_kind>` exactly as the quill declares it, in lowercase.
 \u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`. Never put `---` around fields.
 \u{2022} Headings in a body or a richtext value run from `#`, the largest, to `######`. Only a `#` line with `<card_kind> ::` opens a card: any other is a heading, and what follows it stays in the card it stands in. In a title, and in a heading that is not a card, write `::` as `\\::`.
@@ -714,7 +714,7 @@ pub struct Parsed {
 }
 
 /// A parse ahead of a revise: the [`Parsed`] document, its cards unsettled,
-/// and each card's title and text as markdown, the main card's first.
+/// and each card's title and text as markdown, the document card's first.
 #[derive(Debug)]
 pub(crate) struct Revising {
     pub parsed: Parsed,
@@ -783,7 +783,7 @@ impl Card {
 
     /// A composable card's `$id`: a [card id](card_id::is_card_id) no other
     /// card of its document holds, minted where none was given. `None` on the
-    /// main card, and on a card not yet placed that spells none.
+    /// document card, and on a card not yet placed that spells none.
     pub fn id(&self) -> Option<&str> {
         self.payload.id()
     }
@@ -886,7 +886,7 @@ impl Card {
 
 /// A parsed, per-kind **seed overlay**: the sparse fields (and optional body) a
 /// newly-added card of a given kind starts with. Built from a `$seed[<kind>]`
-/// entry of the main card's [`Card::seed`] map, or a kind's `seed:` in
+/// entry of the document card's [`Card::seed`] map, or a kind's `seed:` in
 /// `Quill.yaml`, via [`SeedOverlay::from_json`], and committed by
 /// [`crate::quill::Quill::seed_card`], a document's overlay replacing its
 /// kind's seed whole.
@@ -909,7 +909,7 @@ pub struct SeedOverlay {
 impl SeedOverlay {
     /// Parse an overlay from a `$seed[<kind>]` JSON value, `None` when it is not
     /// a mapping:
-    /// `doc.main().seed().and_then(|m| m.get(kind)).and_then(SeedOverlay::from_json)`.
+    /// `doc.document_card().seed().and_then(|m| m.get(kind)).and_then(SeedOverlay::from_json)`.
     pub fn from_json(value: &serde_json::Value) -> Option<Self> {
         value.as_object().map(Self::from_json_map)
     }
@@ -979,16 +979,16 @@ impl Serialize for SeedOverlay {
 ///
 /// Parse-time warnings are *not* document state: they ride out-of-band on
 /// [`Parsed`] from [`Document::parse`], the single owner. Equality and the
-/// storage DTO therefore cover only structural content (`main` and `cards`).
+/// storage DTO therefore cover only structural content (`document` and `cards`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(into = "StoredDocument", try_from = "StoredDocument")]
 pub struct Document {
-    main: Card,
+    document_card: Card,
     cards: Vec<Card>,
 }
 
 impl Document {
-    /// Create a blank document: a main card carrying only `$quill`, an empty
+    /// Create a blank document: a document card carrying only `$quill`, an empty
     /// body, and no composable cards. The programmatic blank canvas: every
     /// schema field is absent and resolves at render time (`default`, else
     /// the field's blank), so nothing the caller did not set reaches the
@@ -996,17 +996,17 @@ impl Document {
     pub fn new(quill: QuillReference) -> Self {
         let mut payload = Payload::new();
         payload.set_quill(quill);
-        // Parsed main cards always carry the kind `main` (the parser sets
+        // Parsed main cards always carry the kind `document` (the parser sets
         // it); match that shape so a blank document round-trips equal.
-        payload.set_kind("main");
+        payload.set_kind("document");
         Self {
-            main: Card::from_parts(payload, Content::empty()),
+            document_card: Card::from_parts(payload, Content::empty()),
             cards: Vec::new(),
         }
     }
 
-    /// Create a `Document` from a pre-built main card and composable cards.
-    /// `main` must carry `$quill`; composable cards must carry a kind and must
+    /// Create a `Document` from a pre-built document card and composable cards.
+    /// The document card must carry `$quill`; composable cards must carry a kind and must
     /// not carry `$quill` or `$seed`.
     ///
     /// The invariants are `debug_assert`s because no caller can break them.
@@ -1016,8 +1016,11 @@ impl Document {
     /// `TryFrom<StoredDocument>` for external data, which checks all three and
     /// returns `StorageError::Malformed`), and a placed card is reachable only
     /// as a [`CardMut`], which carries no whole-card assignment.
-    pub(crate) fn from_main_and_cards(main: Card, mut cards: Vec<Card>) -> Self {
-        debug_assert!(main.quill().is_some(), "main card must carry `$quill`");
+    pub(crate) fn from_parts(document_card: Card, mut cards: Vec<Card>) -> Self {
+        debug_assert!(
+            document_card.quill().is_some(),
+            "document card must carry `$quill`"
+        );
         debug_assert!(
             cards.iter().all(|c| c.kind().is_some()),
             "composable cards must carry a kind"
@@ -1031,7 +1034,10 @@ impl Document {
             "composable cards must not carry `$seed`"
         );
         card_id::settle(&mut cards);
-        Self { main, cards }
+        Self {
+            document_card,
+            cards,
+        }
     }
 
     /// Read a stored row ([`StoredDocument`] JSON) into a [`Parsed`]: the
@@ -1079,17 +1085,17 @@ impl Document {
         })
     }
 
-    pub fn main(&self) -> &Card {
-        &self.main
+    pub fn document_card(&self) -> &Card {
+        &self.document_card
     }
 
-    pub fn main_mut(&mut self) -> CardMut<'_> {
-        CardMut::new(&mut self.main)
+    pub fn document_card_mut(&mut self) -> CardMut<'_> {
+        CardMut::new(&mut self.document_card)
     }
 
     /// The root block's `$quill` reference, which parse validates present.
     pub fn quill_reference(&self) -> QuillReference {
-        self.main
+        self.document_card
             .quill()
             .cloned()
             .expect("root block's $quill is validated at parse time")
@@ -1115,8 +1121,8 @@ impl Document {
         self.card_index(id).map(|index| &self.cards[index])
     }
 
-    pub(crate) fn main_card_mut(&mut self) -> &mut Card {
-        &mut self.main
+    pub(crate) fn root_mut(&mut self) -> &mut Card {
+        &mut self.document_card
     }
 
     pub(crate) fn cards_vec_mut(&mut self) -> &mut Vec<Card> {
@@ -1145,7 +1151,7 @@ impl Document {
     /// never `$`-prefixed (they match `[A-Za-z_][A-Za-z0-9_]*`).
     ///
     /// Body presence is the caller's decision: the root carries `$body` iff
-    /// `main_body`, and card *i* iff `card_bodies` is `None` (all present) or
+    /// `document_body`, and card *i* iff `card_bodies` is `None` (all present) or
     /// `card_bodies[i]` holds. The schema-gated render plate
     /// (`QuillConfig::compile_data`) passes the body-enabled bit it already
     /// resolved per card, so a card whose kind enables no body carries no
@@ -1153,7 +1159,7 @@ impl Document {
     /// `Document` stays schema-free: it receives the decision, not a schema.
     pub(crate) fn to_plate_json_gated(
         &self,
-        main_body: bool,
+        document_body: bool,
         card_bodies: Option<&[bool]>,
     ) -> serde_json::Value {
         let mut map = serde_json::Map::new();
@@ -1166,8 +1172,8 @@ impl Document {
         // The seam carries the body as canonical Content-JSON: a nested content
         // object, byte-identical to `to_canonical_json`, never a lossy markdown
         // string. The markdown projection is `body_markdown`.
-        if main_body {
-            map.insert("$body".to_string(), self.main.body().to_value());
+        if document_body {
+            map.insert("$body".to_string(), self.document_card.body().to_value());
         }
 
         let cards_array: Vec<serde_json::Value> = self
@@ -1195,7 +1201,7 @@ impl Document {
 
         map.insert("$cards".to_string(), serde_json::Value::Array(cards_array));
 
-        for (key, value) in self.main.payload.iter() {
+        for (key, value) in self.document_card.payload.iter() {
             map.insert(key.clone(), value.as_json().clone());
         }
 

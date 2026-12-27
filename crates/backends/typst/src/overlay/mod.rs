@@ -92,7 +92,7 @@ pub(crate) fn build_field_specs(
 /// backend. The helper has already rejected an unknown address.
 fn description_at<'a>(config: &'a QuillConfig, path: &str) -> Option<&'a str> {
     let card = match path.strip_suffix("$body") {
-        Some("") => &config.main,
+        Some("") => &config.document,
         Some(prefix) => {
             let mut parts = prefix.trim_end_matches('.').split('.');
             match (parts.next(), parts.next()) {

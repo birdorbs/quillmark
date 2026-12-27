@@ -29,7 +29,7 @@ fn content(markdown: &str) -> Content {
     from_markdown(markdown).unwrap().content
 }
 
-/// A stored anchor `c1` in the main body, and with `transient` a `~w1` beside
+/// A stored anchor `c1` in the document-card body, and with `transient` a `~w1` beside
 /// it, a `~w2` in the note's richtext `summary` and a `~w3` in a value inside
 /// its `items` list.
 fn document(transient: bool) -> Document {
@@ -38,9 +38,11 @@ fn document(transient: bool) -> Document {
         false => c,
     };
     let mut doc = parse(SOURCE);
-    let body = anchored(doc.main().body(), "met on Monday", "c1");
+    let body = anchored(doc.document_card().body(), "met on Monday", "c1");
     let body = mark(body, "roads budget", "~w1");
-    doc.main_mut().replace(Target::Body, &body, None).unwrap();
+    doc.document_card_mut()
+        .replace(Target::Body, &body, None)
+        .unwrap();
     let summary = mark(content("A summary worth a flag"), "worth a flag", "~w2");
     let item = mark(content("an item to check"), "to check", "~w3");
     let mut unchecked = doc.unchecked();
@@ -75,8 +77,8 @@ fn storage_and_every_hash_leave_out_a_transient_anchor() {
 
     assert_eq!(doc.hash(), plain.hash());
     assert_eq!(
-        doc.main().hash_of(Target::Body).unwrap(),
-        plain.main().hash_of(Target::Body).unwrap()
+        doc.document_card().hash_of(Target::Body).unwrap(),
+        plain.document_card().hash_of(Target::Body).unwrap()
     );
     assert_eq!(
         doc.cards()[0].hash_of(Target::Field("summary")).unwrap(),
@@ -93,8 +95,8 @@ fn the_annotated_read_neither_spells_nor_lists_a_transient_anchor() {
     assert_eq!(ids, ["c1"]);
     assert_eq!(read, plain.to_markdown_annotated());
     assert_eq!(
-        doc.main().annotated(Target::Body).unwrap(),
-        plain.main().annotated(Target::Body).unwrap()
+        doc.document_card().annotated(Target::Body).unwrap(),
+        plain.document_card().annotated(Target::Body).unwrap()
     );
     assert_eq!(
         doc.cards()[0].annotated(Target::Field("summary")).unwrap(),
@@ -110,10 +112,10 @@ fn the_annotated_read_neither_spells_nor_lists_a_transient_anchor() {
 #[test]
 fn a_transient_anchor_lands_without_staling_a_base() {
     let mut doc = document(false);
-    let base = doc.main().hash_of(Target::Body).unwrap();
-    let change = place(doc.main().body(), "roads budget", "~w1");
+    let base = doc.document_card().hash_of(Target::Body).unwrap();
+    let change = place(doc.document_card().body(), "roads budget", "~w1");
     let placed = doc
-        .main_mut()
+        .document_card_mut()
         .apply(Target::Body, &change, Some(base.as_str()))
         .unwrap();
     assert_eq!(placed.hash, base);
@@ -133,7 +135,7 @@ fn a_transient_anchor_lands_without_staling_a_base() {
     assert_eq!(placed.hash, field_base);
     assert_eq!(quote(&doc, "~w2").as_deref(), Some("worth a flag"));
 
-    doc.main_mut()
+    doc.document_card_mut()
         .revise(
             Target::Body,
             "Last week the committee met on Monday to plan the roads budget for spring.",

@@ -152,7 +152,7 @@ async function instantiateCore(source) {
 /**
  * @type {import('../core/wasm.js').CardAddr}
  */
-export const MAIN_CARD_ADDR = Object.freeze({});
+export const DOCUMENT_CARD_ADDR = Object.freeze({});
 
 /**
  * @type {'value'}
@@ -709,7 +709,7 @@ export class DocumentWriter {
 	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	setAll(fields) {
-		return this.#doc._commitFields(this.#quill, MAIN_CARD_ADDR, fields);
+		return this.#doc._commitFields(this.#quill, DOCUMENT_CARD_ADDR, fields);
 	}
 	/**
 	 * @param {import('../core/wasm.js').Addr | string} addr
@@ -776,12 +776,12 @@ export class CardWriter {
 	 */
 	constructor(quill, doc, card) {
 		requireLocalBind(quill, doc, 'writer.card(card)');
-		// An address with no card is the main card's.
+		// An address with no card is the document card's.
 		if (card === undefined || card === null) {
 			throw quillmarkError(
 				'runtime::not_an_index',
 				`writer.card(card): expected a card's index or \`$id\`, got ${card}.`,
-				'`writer.set` writes the main card.'
+				'`writer.set` writes the document card.'
 			);
 		}
 		if (typeof card !== 'string' && !(Number.isInteger(card) && card >= 0 && card <= 0xffffffff)) {

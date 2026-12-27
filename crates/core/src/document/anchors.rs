@@ -25,7 +25,7 @@ pub struct AnchorSelector {
     pub path: DocPath,
     /// The `$id` of the composable card `path` names, which
     /// [`reattach`](Document::reattach) resolves the card by; `None` on the
-    /// main card, or for a path alone.
+    /// document card, or for a path alone.
     pub card_id: Option<String>,
     /// The anchored text as stored, island slots and line breaks included;
     /// empty for a point.
@@ -235,7 +235,7 @@ impl Document {
     /// content: what a [whole](AnchorSelector::is_whole) selector attaches to.
     fn holds_whole(&self, path: &DocPath) -> bool {
         let card = match path.segs().first() {
-            Some(DocSeg::Main) => &self.main,
+            Some(DocSeg::Document) => &self.document_card,
             Some(DocSeg::Card { kind, index }) => match self.cards.get(*index) {
                 Some(card) if card.kind() == kind.as_deref() => card,
                 _ => return false,
@@ -261,7 +261,7 @@ impl Document {
         leaf.is_some_and(|leaf| !leaf.is_null() && content_of(leaf).is_none())
     }
 
-    /// The `$id` of the composable card `path` names, `None` on the main card
+    /// The `$id` of the composable card `path` names, `None` on the document card
     /// or a path naming no card.
     pub(crate) fn card_id_at(&self, path: &DocPath) -> Option<&str> {
         match path.segs().first()? {
@@ -298,7 +298,7 @@ impl Document {
         f: impl FnOnce(&mut Content) -> R,
     ) -> Option<R> {
         let (card, rest) = match path.segs() {
-            [DocSeg::Main, rest @ ..] => (&mut self.main, rest),
+            [DocSeg::Document, rest @ ..] => (&mut self.document_card, rest),
             [DocSeg::Card { kind, index }, rest @ ..] => {
                 let card = self.cards.get_mut(*index)?;
                 if card.kind() != kind.as_deref() {
@@ -354,7 +354,7 @@ impl Document {
     /// `visit` each body and content value with its path, in the order
     /// [`anchor_contexts`](Self::anchor_contexts) lists them.
     fn each_content(&self, visit: &mut Visit<'_>) {
-        let roots = std::iter::once((DocPath::main(), &self.main)).chain(
+        let roots = std::iter::once((DocPath::document(), &self.document_card)).chain(
             self.cards
                 .iter()
                 .enumerate()

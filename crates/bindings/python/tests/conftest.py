@@ -66,7 +66,7 @@ def _latest_version(quill_dir: Path) -> Path:
 
 
 def status_report_quill():
-    """The status_report fixture quill (main text, date and enum fields; a `milestone` card kind)."""
+    """The status_report fixture quill (document-card text, date and enum fields; a `milestone` card kind)."""
     return Quill.from_path(str(_latest_version(QUILLS_PATH / "status_report")))
 
 

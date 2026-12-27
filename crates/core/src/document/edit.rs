@@ -88,7 +88,9 @@ pub enum EditError {
     #[error("invalid card kind '{0}': must match [a-z_][a-z0-9_]*")]
     InvalidKindName(String),
 
-    #[error("card kind 'main' is reserved for the document root")]
+    #[error(
+        "the kinds 'document' and 'main' are reserved: a document has one document card, its first"
+    )]
     ReservedKind,
 
     /// A card placed as a composable card carries a `$` entry that binds the
@@ -414,7 +416,7 @@ impl EditError {
     /// before placement.
     ///
     /// - A field-named variant: its field under `base`, extended by the
-    ///   variant's `at` path, so an element read anchors at `main.<field>[<i>]`.
+    ///   variant's `at` path, so an element read anchors at `document.<field>[<i>]`.
     /// - [`IndexOutOfRange`](Self::IndexOutOfRange): the document-array slot
     ///   `cards[index]`, base-independent — a structural op names a slot.
     /// - The rest: `base` when it names a card, else no anchor.
@@ -826,12 +828,12 @@ pub(crate) fn committed_text(
 /// `&mut self` verb [`Card`] carries, forwarded, and no way to replace the card
 /// itself. Reads arrive through [`Deref`](std::ops::Deref).
 ///
-/// Placement is positional — the main card carries `$quill` and `$seed`, a
+/// Placement is positional — the document card carries `$quill` and `$seed`, a
 /// composable card carries neither — and the gates that police it
 /// ([`Unchecked::insert_card`],
 /// [`Card::store_seed_overlay`]) run when a card is placed or edited, not when
 /// one is assigned over another. Handing out a `&mut Card` would make
-/// `*doc.card_mut(0).unwrap() = doc.main().clone()` a legal write past all of
+/// `*doc.card_mut(0).unwrap() = doc.document_card().clone()` a legal write past all of
 /// them, and [`Document::quill_reference`] reads the root's `$quill` without
 /// re-checking. A card built before placement is an ordinary `Card`, so the
 /// verbs stay there and this only withholds the assignment.
@@ -1043,7 +1045,7 @@ impl std::ops::Deref for CardMut<'_> {
 
 impl Document {
     pub fn set_quill_ref(&mut self, reference: QuillReference) {
-        self.main_card_mut().payload_mut().set_quill(reference);
+        self.root_mut().payload_mut().set_quill(reference);
     }
 
     pub fn card_mut(&mut self, index: usize) -> Option<CardMut<'_>> {
@@ -1106,7 +1108,7 @@ impl Document {
     /// card with no kind is rejected as an invalid (empty) name.
     ///
     /// Positional, so it lives here rather than in `TryFrom<CardWire>`: a
-    /// [`CardWire`](crate::document::CardWire) is equally how the *main* card
+    /// [`CardWire`](crate::document::CardWire) is equally how the document card
     /// is read back and rewritten, and carries no signal of which it is.
     fn check_composable_placement(card: &Card) -> Result<(), EditError> {
         check_kind(card.kind().unwrap_or(""))?;
@@ -1159,7 +1161,7 @@ impl Document {
 pub struct Unchecked<'a>(&'a mut Document);
 
 impl Unchecked<'_> {
-    /// [`Card::store_field`] on the main card (`card: None`) or the composable
+    /// [`Card::store_field`] on the document card (`card: None`) or the composable
     /// card at `card`, [`EditError::IndexOutOfRange`] where none is.
     pub fn store_field(
         &mut self,
@@ -1169,7 +1171,7 @@ impl Unchecked<'_> {
     ) -> Result<(), EditError> {
         let len = self.0.cards().len();
         let card = match card {
-            None => self.0.main_card_mut(),
+            None => self.0.root_mut(),
             Some(index) => self
                 .0
                 .cards_vec_mut()
@@ -1304,7 +1306,7 @@ impl Card {
 
     /// The raw `$seed` map (keyed by card-kind), or `None`. For a parsed,
     /// per-kind overlay, index this map by kind and pass the entry to
-    /// [`crate::document::SeedOverlay::from_json`]. Only the main card carries
+    /// [`crate::document::SeedOverlay::from_json`]. Only the document card carries
     /// `$seed`.
     pub fn seed(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
         self.payload().seed()
@@ -1330,12 +1332,12 @@ impl Card {
         self.merge_meta_namespace(MetaKey::Seed, card_kind, value)
     }
 
-    /// Refuse a root-only write on a card that is not the root. The kind `main`
+    /// Refuse a root-only write on a card that is not the root. The kind `document`
     /// is the root's own marker: the parser normalizes it in, the DTO
     /// synthesizes it, and placement refuses it as reserved, so a card answers
     /// this about itself.
     fn check_carries_root_only(&self, key: MetaKey) -> Result<(), EditError> {
-        if self.kind() == Some("main") {
+        if self.kind() == Some("document") {
             return Ok(());
         }
         Err(EditError::RootOnlyEntry {
@@ -1587,17 +1589,17 @@ mod tests {
 
     #[test]
     fn field_error_anchors_under_the_card_base() {
-        let main = DocPath::main();
+        let document_card = DocPath::document();
         assert_eq!(
             EditError::FieldCoercionFailed {
                 field: "font_size".into(),
                 target: "integer".into(),
                 message: "x".into(),
             }
-            .doc_path(&main)
+            .doc_path(&document_card)
             .unwrap()
             .to_string(),
-            "main.font_size"
+            "document.font_size"
         );
         let card = DocPath::card(Some("indorsement"), 1);
         assert_eq!(
@@ -1611,7 +1613,7 @@ mod tests {
 
     #[test]
     fn index_out_of_range_anchors_at_the_array_slot() {
-        for base in [DocPath::main(), DocPath::card(Some("note"), 0)] {
+        for base in [DocPath::document(), DocPath::card(Some("note"), 0)] {
             assert_eq!(
                 EditError::IndexOutOfRange { index: 4, len: 2 }
                     .doc_path(&base)
@@ -1647,10 +1649,10 @@ mod tests {
         );
         assert_eq!(
             EditError::ValueTooDeep { max: 8 }
-                .doc_path(&DocPath::main())
+                .doc_path(&DocPath::document())
                 .unwrap()
                 .to_string(),
-            "main"
+            "document"
         );
     }
 }

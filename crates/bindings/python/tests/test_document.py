@@ -88,7 +88,7 @@ def test_a_composable_card_carries_its_id():
         "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nA note.\n"
     )
     card_id = doc.cards[0]["id"]
-    assert "id" not in doc.main
+    assert "id" not in doc.document_card
     assert f"$id: {card_id}\n" in doc.to_markdown()
     assert Document.parse(doc.to_markdown()).cards[0]["id"] == card_id
 
@@ -159,7 +159,7 @@ def test_a_date_and_a_datetime_are_written_as_their_field_reads_them(tmp_path):
     (tmp_path / "Quill.yaml").write_text(
         "quill: { name: dated, version: 1.0.0, backend: typst, description: d }\n"
         "schema:\n"
-        "  main:\n"
+        "  document:\n"
         "    fields:\n"
         "      day: { type: date, description: d }\n"
         "      at: { type: datetime, description: d }\n"
@@ -168,8 +168,8 @@ def test_a_date_and_a_datetime_are_written_as_their_field_reads_them(tmp_path):
     writer = Quill.from_path(tmp_path).writer(doc)
     at = datetime.datetime(2026, 8, 30, 0, 0, 5, 250)
     writer.set_all({"day": datetime.date(2026, 8, 30), "at": at})
-    assert field(doc.main, "day") == "2026-08-30"
-    assert field(doc.main, "at") == "2026-08-30T00:00:05"
+    assert field(doc.document_card, "day") == "2026-08-30"
+    assert field(doc.document_card, "at") == "2026-08-30T00:00:05"
     with pytest.raises(ValueError, match="tzinfo"):
         writer.set("at", at.replace(tzinfo=datetime.timezone.utc))
 
@@ -184,7 +184,7 @@ def test_ext_mutators_on_main_and_card():
     assert doc.remove_ext(card=0) == {"agent": {"note": "y"}}
     assert doc.cards[0]["ext"] is None
     assert doc.remove_ext() == {"agent": {"n": 1}}
-    assert doc.main["ext"] is None
+    assert doc.document_card["ext"] is None
     assert doc.remove_ext() is None
     with raises_edit_code("edit::index_out_of_range"):
         doc.remove_ext(card=5)

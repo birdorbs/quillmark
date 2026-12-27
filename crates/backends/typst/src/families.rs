@@ -245,7 +245,7 @@ mod tests {
             "one warning for the field, none of Typst's own: {codes:?}"
         );
         assert_eq!(codes[0].0, "typst::unknown_font_family");
-        assert_eq!(warnings[0].path.as_deref(), Some("main.prose"));
+        assert_eq!(warnings[0].path.as_deref(), Some("document.prose"));
         assert_eq!(
             warnings[0].args.get("family"),
             Some(&serde_json::json!("Nope"))

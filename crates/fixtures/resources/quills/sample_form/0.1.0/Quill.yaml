@@ -5,7 +5,7 @@ quill:
   description: "A new hire form: a PDF filled by the Typst-free acroform backend, over every field type it binds."
 
 schema:
-  main:
+  document:
     fields:
       full_name:
         type: text

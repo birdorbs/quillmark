@@ -467,7 +467,7 @@ mod tests {
     use quillmark_core::quill::{CalendarDate, Quill};
 
     fn quill() -> Quill {
-        let schema = "schema:\n  main:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
+        let schema = "schema:\n  document:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
         crate::test_support::quill(schema, "", &[])
     }
 
@@ -522,12 +522,12 @@ mod tests {
         assert_eq!(
             warnings(references, &body),
             vec![
-                at("bibliography::duplicate_key", "main.references", "dup"),
-                at("bibliography::invalid_entry", "main.references", "bad"),
-                at("bibliography::invalid_field", "main.references", "dup"),
-                at("label::duplicate", "main.body", "fig:a"),
-                at("ref::unresolved", "main.body", "none"),
-                at("ref::ambiguous", "main.body", "dup"),
+                at("bibliography::duplicate_key", "document.references", "dup"),
+                at("bibliography::invalid_entry", "document.references", "bad"),
+                at("bibliography::invalid_field", "document.references", "dup"),
+                at("label::duplicate", "document.body", "fig:a"),
+                at("ref::unresolved", "document.body", "none"),
+                at("ref::ambiguous", "document.body", "dup"),
             ]
         );
     }
@@ -537,7 +537,7 @@ mod tests {
         let body = "```\na\n```\n\n: {#fig:a}\n\n```\nb\n```\n\n: {placement=top}\n\n@fig:a";
         assert_eq!(
             warnings("", body),
-            vec![at("caption::missing", "main.body", "fig:a")]
+            vec![at("caption::missing", "document.body", "fig:a")]
         );
     }
 
@@ -549,9 +549,9 @@ mod tests {
         assert_eq!(
             warnings("@book{smith, title={A}}", &body),
             vec![
-                at("caption::unread", "main.body", ""),
-                at("ref::unread", "main.body", "smith"),
-                at("label::unread", "main.body", "sec:x"),
+                at("caption::unread", "document.body", ""),
+                at("ref::unread", "document.body", "smith"),
+                at("label::unread", "document.body", "sec:x"),
             ]
         );
     }

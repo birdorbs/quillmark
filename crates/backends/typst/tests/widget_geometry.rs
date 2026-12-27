@@ -33,7 +33,7 @@ fn open() -> LiveSession {
     common::open(
         &quill(
             &yaml(
-                "schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n",
+                "schema:\n  document:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n",
             ),
             PLATE,
         ),

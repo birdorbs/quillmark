@@ -68,21 +68,25 @@ fn the_schema_names_every_key_the_loader_reads() {
     assert_eq!(keys(&schema, "card_title"), set(TITLE_CARD_SCHEMA_KEYS));
     assert_eq!(keys(&schema, "card_ui"), set(UI_CARD_SCHEMA_KEYS));
 
-    let card = serde_expected(&format!("{HEADER}schema:\n  main:\n    zz: 1\n"));
+    let card = serde_expected(&format!("{HEADER}schema:\n  document:\n    zz: 1\n"));
     assert_eq!(keys(&schema, "card_kind"), card);
-    let main: BTreeSet<String> = card.into_iter().filter(|k| k != "seed").collect();
-    assert_eq!(keys(&schema, "main"), main, "`main` declares no `seed`");
+    let document_card: BTreeSet<String> = card.into_iter().filter(|k| k != "seed").collect();
+    assert_eq!(
+        keys(&schema, "document"),
+        document_card,
+        "`document` declares no `seed`"
+    );
 
     assert_eq!(
         keys(&schema, "field"),
         serde_expected(&format!(
-            "{HEADER}schema:\n  main:\n    fields:\n      f: {{ type: text, zz: 1 }}\n"
+            "{HEADER}schema:\n  document:\n    fields:\n      f: {{ type: text, zz: 1 }}\n"
         ))
     );
     assert_eq!(
         keys(&schema, "field_ui"),
         serde_expected(&format!(
-            "{HEADER}schema:\n  main:\n    fields:\n      f: {{ type: text, ui: {{ zz: 1 }} }}\n"
+            "{HEADER}schema:\n  document:\n    fields:\n      f: {{ type: text, ui: {{ zz: 1 }} }}\n"
         ))
     );
     let layouts: BTreeSet<String> =
@@ -95,7 +99,7 @@ fn the_schema_names_every_key_the_loader_reads() {
     assert_eq!(
         layouts,
         serde_expected(&format!(
-            "{HEADER}schema:\n  main:\n    fields:\n      f: {{ type: text, ui: {{ layout: zz }} }}\n"
+            "{HEADER}schema:\n  document:\n    fields:\n      f: {{ type: text, ui: {{ layout: zz }} }}\n"
         ))
     );
 
@@ -188,7 +192,7 @@ fn every_guide_example_naming_the_schema_loads_and_validates() {
 fn the_schema_refuses_the_shape_errors_the_loader_refuses() {
     let validator = validator();
     let field =
-        |spec: &str| format!("{HEADER}schema:\n  main:\n    fields:\n      f: {{ {spec} }}\n");
+        |spec: &str| format!("{HEADER}schema:\n  document:\n    fields:\n      f: {{ {spec} }}\n");
     let cases = [
         field("type: Date"),
         field("type: string"),
@@ -216,24 +220,25 @@ fn the_schema_refuses_the_shape_errors_the_loader_refuses() {
         field("type: text, min: 3"),
         field("type: text, members: { a: A }"),
         field("type: enum, values: [a], open: true"),
-        format!("{HEADER}schema:\n  main:\n    fields:\n      Subject: {{ type: text }}\n"),
-        format!("{HEADER}schema:\n  main:\n    fields:\n      body: {{ type: text }}\n"),
-        format!("{HEADER}schema:\n  main:\n    seed: {{}}\n"),
-        format!("{HEADER}schema:\n  main:\n    body: {{ hidden: true }}\n"),
-        format!("{HEADER}schema:\n  main:\n    ui: {{ title: Memo }}\n"),
-        format!("{HEADER}schema:\n  main:\n    title: {{ label: Memo }}\n"),
-        format!("{HEADER}schema:\n  main:\n    title: {{ max: many }}\n"),
-        format!("{HEADER}schema:\n  main:\n    title: [Memo]\n"),
-        format!("{HEADER}schema:\n  main:\n    label: {{}}\n"),
+        format!("{HEADER}schema:\n  document:\n    fields:\n      Subject: {{ type: text }}\n"),
+        format!("{HEADER}schema:\n  document:\n    fields:\n      body: {{ type: text }}\n"),
+        format!("{HEADER}schema:\n  document:\n    seed: {{}}\n"),
+        format!("{HEADER}schema:\n  document:\n    body: {{ hidden: true }}\n"),
+        format!("{HEADER}schema:\n  document:\n    ui: {{ title: Memo }}\n"),
+        format!("{HEADER}schema:\n  document:\n    title: {{ label: Memo }}\n"),
+        format!("{HEADER}schema:\n  document:\n    title: {{ max: many }}\n"),
+        format!("{HEADER}schema:\n  document:\n    title: [Memo]\n"),
+        format!("{HEADER}schema:\n  document:\n    label: {{}}\n"),
         format!("{HEADER}schema:\n  label: Memo\n"),
-        format!("{HEADER}schema:\n  main:\n    label: Memo\n    title: Memo\n"),
+        format!("{HEADER}schema:\n  document:\n    label: Memo\n    title: Memo\n"),
         format!(
-            "{HEADER}schema:\n  main:\n    title:\n    fields:\n      title: {{ type: text }}\n"
+            "{HEADER}schema:\n  document:\n    title:\n    fields:\n      title: {{ type: text }}\n"
         ),
-        HEADER.replace("backend: typst", "backend: acroform") + "schema:\n  main:\n    title:\n",
+        HEADER.replace("backend: typst", "backend: acroform")
+            + "schema:\n  document:\n    title:\n",
         format!("{HEADER}schema:\n  fields: {{}}\n"),
-        format!("{HEADER}schema:\n  main: {{}}\nmain: {{}}\n"),
-        format!("{HEADER}schema:\n  main: {{}}\ncard_kinds: {{}}\n"),
+        format!("{HEADER}schema:\n  document: {{}}\nmain: {{}}\n"),
+        format!("{HEADER}schema:\n  document: {{}}\ncard_kinds: {{}}\n"),
         format!("{HEADER}schema: []\n"),
         format!("{HEADER}schema:\n  Note: {{}}\n"),
         format!("{HEADER}fields: {{}}\n"),
@@ -267,7 +272,7 @@ fn the_loader_refuses_a_blank_key_wherever_the_schema_does() {
         "{HEADER}  ui: {{ groups: {{ letterhead: {{}} }} }}
 typst: {{}}
 schema:
-  main:
+  document:
     ui: {{ groups: {{ letterhead: {{}} }} }}
     body: {{}}
     fields:
@@ -302,27 +307,30 @@ schema:
         ("/definitions/quill", "/quill"),
         (card_ui, "/quill/ui"),
         (group, "/quill/ui/groups/letterhead"),
-        ("/definitions/main", "/schema/main"),
-        (card_ui, "/schema/main/ui"),
-        (group, "/schema/main/ui/groups/letterhead"),
-        ("/definitions/body", "/schema/main/body"),
-        (fields, "/schema/main/fields"),
-        (text, "/schema/main/fields/subject"),
-        (field_ui, "/schema/main/fields/subject/ui"),
-        (text, "/schema/main/fields/copies/items"),
-        (field_ui, "/schema/main/fields/copies/items/ui"),
-        (text, "/schema/main/fields/copies"),
-        (text, "/schema/main/fields/signer"),
-        (text, "/schema/main/fields/marking"),
-        (text, "/schema/main/fields/training"),
-        (members, "/schema/main/fields/training/members"),
-        (fields, "/schema/main/fields/signer/properties"),
-        (text, "/schema/main/fields/signer/properties/rank"),
-        (field_ui, "/schema/main/fields/signer/properties/rank/ui"),
-        (fields, "/schema/main/fields/marking/variants/cui"),
+        ("/definitions/document", "/schema/document"),
+        (card_ui, "/schema/document/ui"),
+        (group, "/schema/document/ui/groups/letterhead"),
+        ("/definitions/body", "/schema/document/body"),
+        (fields, "/schema/document/fields"),
+        (text, "/schema/document/fields/subject"),
+        (field_ui, "/schema/document/fields/subject/ui"),
+        (text, "/schema/document/fields/copies/items"),
+        (field_ui, "/schema/document/fields/copies/items/ui"),
+        (text, "/schema/document/fields/copies"),
+        (text, "/schema/document/fields/signer"),
+        (text, "/schema/document/fields/marking"),
+        (text, "/schema/document/fields/training"),
+        (members, "/schema/document/fields/training/members"),
+        (fields, "/schema/document/fields/signer/properties"),
+        (text, "/schema/document/fields/signer/properties/rank"),
+        (
+            field_ui,
+            "/schema/document/fields/signer/properties/rank/ui",
+        ),
+        (fields, "/schema/document/fields/marking/variants/cui"),
         (
             text,
-            "/schema/main/fields/marking/variants/cui/controlled_by",
+            "/schema/document/fields/marking/variants/cui/controlled_by",
         ),
         ("/definitions/card_kind", "/schema/note"),
         (card_ui, "/schema/note/ui"),

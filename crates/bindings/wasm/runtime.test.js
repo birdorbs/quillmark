@@ -141,7 +141,7 @@ describe('@quillmark/wasm: DocumentWriter / CardWriter (bind the quill once)', (
   description: Typed writer sugar test
 
 schema:
-  main:
+  document:
     body:
     fields:
       subject:
@@ -161,23 +161,23 @@ schema:
     Quill.fromTree(makeQuill({ name: 'editor_test', plate: TEST_PLATE, quillYaml: EDITOR_QUILL_YAML }))
   const blankDoc = () => Document.parse('~~~yaml\n$quill: editor_test\n~~~\n\nBody.')
 
-  it('set / setAll bind the quill once and strict-commit main-card fields', () => {
+  it('set / setAll bind the quill once and strict-commit document-card fields', () => {
     const doc = blankDoc()
     const ed = buildQuill().writer(doc)
     expect(ed.set('qty', '3')).toEqual({ droppedAnchors: [], warnings: [] }) // schema field → strict coerce
-    expect(fieldOf(doc.main, 'qty')).toBe(3)
+    expect(fieldOf(doc.documentCard, 'qty')).toBe(3)
 
     expect(ed.setAll({ subject: 'Q3 **results**', qty: '5' }).warnings).toEqual([])
-    expect(fieldOf(doc.main, 'qty')).toBe(5)
+    expect(fieldOf(doc.documentCard, 'qty')).toBe(5)
   })
 
   it('set / setAll return what a richtext string drops, at its path', () => {
     const ed = buildQuill().writer(blankDoc())
     expect(ed.set('subject', 'Q3 <kbd>x</kbd>').warnings.map((w) => [w.code, w.path])).toEqual([
-      ['parse::dropped_construct', 'main.subject'],
+      ['parse::dropped_construct', 'document.subject'],
     ])
     expect(ed.setAll({ qty: '5', subject: 'Q3 <span>x</span>' }).warnings.map((w) => [w.code, w.path])).toEqual([
-      ['parse::dropped_construct', 'main.subject'],
+      ['parse::dropped_construct', 'document.subject'],
     ])
   })
 
@@ -191,7 +191,7 @@ schema:
     expect(doc.toMarkdown({})).toBe('New **body**.')
     const { warnings } = ed.revise('subject', 'Q3 <kbd>**results**</kbd>')
     expect(warnings.map((w) => [w.code, w.path])).toEqual([
-      ['parse::dropped_construct', 'main.subject'],
+      ['parse::dropped_construct', 'document.subject'],
     ])
     expect(quill.reader(doc).get('subject')).toBe('Q3 **results**')
   })
@@ -212,7 +212,7 @@ schema:
     const [selector] = doc.anchorContexts()
     expect(ed.revise({}, '😀 alpha beta').droppedAnchors.map((a) => a.id)).toEqual(['g'])
     const back = ed.revise({}, '😀 alpha beta gamma')
-    expect(doc.reattach([selector], { 'main.body': back.applied }).reattached.map((a) => a.id)).toEqual(['g'])
+    expect(doc.reattach([selector], { 'document.body': back.applied }).reattached.map((a) => a.id)).toEqual(['g'])
   })
 
   it('a revise or a document revise lands under the hash now and refuses a stale one', () => {
@@ -296,7 +296,7 @@ schema:
     doc.storeExt({}, held)
     doc.unchecked.insertCard({ kind: 'note', body: '', ext: held })
     expect(doc.getExt({})).toEqual(held)
-    expect(doc.main.ext).toEqual(held)
+    expect(doc.documentCard.ext).toEqual(held)
     expect(doc.toStored()).toContain(`"account":${wide}`)
 
     const copy = Document.fromStored(doc.toStored())
@@ -308,7 +308,7 @@ schema:
   it('reviseDocument revises the whole document, then conforms it, clearing the load warnings', () => {
     const quill = buildQuill()
     const doc = quill.parse('~~~yaml\n$quill: editor_test\n~~~\n\n<span>Body.</span>\n\n# note ::\n\n~~~yaml\nprose: kept\n~~~\n')
-    expect(doc.warnings.map((w) => [w.code, w.path])).toEqual([['parse::dropped_construct', 'main.body']])
+    expect(doc.warnings.map((w) => [w.code, w.path])).toEqual([['parse::dropped_construct', 'document.body']])
     const ed = quill.writer(doc)
     const receipt = ed.reviseDocument(
       '~~~yaml\n$quill: editor_test\nsubject: Q3 **results**\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\nprose: fresh\n~~~\n\n# note ::\n\n~~~yaml\nprose: kept\n~~~\n',
@@ -318,7 +318,7 @@ schema:
     expect(receipt.droppedAnchors).toEqual([])
     expect(receipt.warnings).toEqual([])
     expect(doc.warnings).toEqual([])
-    expect(fieldOf(doc.main, 'subject')).toHaveProperty('text', 'Q3 results')
+    expect(fieldOf(doc.documentCard, 'subject')).toHaveProperty('text', 'Q3 results')
     expect(() => ed.reviseDocument('~~~yaml\n$quill: other\n~~~\n')).toThrow()
     expect(quill.reader(doc).get('subject')).toBe('Q3 **results**')
   })
@@ -327,7 +327,7 @@ schema:
     const doc = blankDoc()
     const ed = buildQuill().writer(doc)
     expectEditCode(() => ed.set('stray', 'x'), 'edit::unknown_field')
-    expect(fieldOf(doc.main, 'stray')).toBeUndefined()
+    expect(fieldOf(doc.documentCard, 'stray')).toBeUndefined()
     expectEditCode(() => ed.set('qty', 'not-a-number'), 'edit::field_coercion_failed')
     expectEditCode(() => ed.set('subject', 'line one\n\nline two'), 'edit::field_not_single_line')
   })
@@ -338,8 +338,8 @@ schema:
     )
     const ed = buildQuill().writer(doc)
     const pathOf = (fn) => caughtFrom(fn)?.diagnostics[0].path
-    // A main field conform error anchors at the rooted main field DocPath…
-    expect(pathOf(() => ed.set('qty', 'not-a-number'))).toBe('main.qty')
+    // A document-card field conform error anchors at the rooted DocPath…
+    expect(pathOf(() => ed.set('qty', 'not-a-number'))).toBe('document.qty')
     // …a card field is kind-qualified with its absolute index…
     expect(pathOf(() => ed.card(0).set('stray', 'x'))).toBe('cards.note[0].stray')
     // …and a structural out-of-range op anchors at the array slot.
@@ -364,7 +364,7 @@ describe('@quillmark/wasm: DocumentReader (the schema-plane read)', () => {
   description: Typed reader sugar test
 
 schema:
-  main:
+  document:
     body:
     fields:
       subject:
@@ -502,7 +502,7 @@ describe('@quillmark/wasm: reader.resolve (the resolved-value view)', () => {
   description: Resolved-field view coverage
 
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -551,13 +551,13 @@ Note body.
 `)
       )
     )
-    const f = resolved.main.fields
+    const f = resolved.documentCard.fields
     expect(f.map((r) => r.name)).toEqual(['title', 'status', 'notes', 'count', 'author'])
     expect(byName(f, 'title')).toMatchObject({ name: 'title', value: { text: 'Hello' }, source: 'authored' })
     expect(byName(f, 'status').source).toBe('default')
     expect(byName(f, 'notes').source).toBe('blank')
-    expect(resolved.main.body.source).toBe('blank')
-    expect(resolved.main.title).toBeNull()
+    expect(resolved.documentCard.body.source).toBe('blank')
+    expect(resolved.documentCard.title).toBeNull()
 
     const card = resolved.cards[0]
     expect(card.kind).toBe('note')
@@ -574,7 +574,7 @@ describe('A card\'s title', () => {
 quill: { name: titled, version: "1.0.0", backend: typst, description: d }
 typst: { plate_file: plate.typ }
 schema:
-  main: { title: { default: Untitled }, fields: {} }
+  document: { title: { default: Untitled }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
   formula: { fields: { title: { type: text } } }
 `,
@@ -596,9 +596,9 @@ schema:
     writer.revise(at, 'The *Longest* Night', { baseHash })
     expectEditCode(() => writer.revise(at, 'Dawn', { baseHash }), 'edit::stale_base')
     writer.set('title', null)
-    expect(doc.main.title).toBeUndefined()
-    const { main, cards } = quill.reader(doc).resolve()
-    expect(main.title).toMatchObject({ value: { text: 'Untitled' }, source: 'default' })
+    expect(doc.documentCard.title).toBeUndefined()
+    const { documentCard, cards } = quill.reader(doc).resolve()
+    expect(documentCard.title).toMatchObject({ value: { text: 'Untitled' }, source: 'default' })
     expect(cards[0].title).toMatchObject({ value: { text: 'The Longest Night' }, source: 'authored' })
 
     doc.unchecked.insertCard(quill.seedCard('chapter', { $title: 'Dawn' }))
@@ -809,9 +809,9 @@ A single line of body ink.`
       expect(session.render({ format: 'svg' }).artifacts.length).toBeGreaterThan(0)
 
       // regions: the body markdown content field auto-tags one region, keyed
-      // by the canonical DocPath `main.body`.
+      // by the canonical DocPath `document.body`.
       const regions = session.regions()
-      const body = regions.find((r) => r.field === 'main.body')
+      const body = regions.find((r) => r.field === 'document.body')
       expect(body).toBeDefined()
 
       // pageSize.
@@ -824,28 +824,28 @@ A single line of body ink.`
       // corner is off any field's ink and answers undefined.
       const [x0, y0, x1, y1] = body.rect
       const hit = session.fieldAt(body.page, (x0 + x1) / 2, (y0 + y1) / 2)
-      expect(hit).toBe('main.body')
+      expect(hit).toBe('document.body')
       expect(session.fieldAt(body.page, 1, 1)).toBeUndefined()
 
       // fieldBoxes: the whole-field union helper. A single-line body has one
       // span-bearing segment, so its box unions to one rect covering that line.
-      const boxes = session.fieldBoxes('main.body')
+      const boxes = session.fieldBoxes('document.body')
       expect(boxes.length).toBe(1)
-      expect(boxes[0].field).toBe('main.body')
+      expect(boxes[0].field).toBe('document.body')
       expect(boxes[0].span).toBeDefined()
       // A field with no span-bearing region has no derived content box.
       expect(session.fieldBoxes('does_not_exist')).toEqual([])
 
       // coverage: each filled address and the region reaching it, by DocPath.
       expect(session.coverage()).toEqual([
-        { field: 'main.title', coveredBy: 'main.title' },
-        { field: 'main.body', coveredBy: 'main.body' },
+        { field: 'document.title', coveredBy: 'document.title' },
+        { field: 'document.body', coveredBy: 'document.body' },
       ])
 
       // positionAt: the fine-grained click direction, carrying the granularity
       // signal. A hit on the single line's ink is cluster-exact.
       const chit = session.positionAt(body.page, (x0 + x1) / 2, (y0 + y1) / 2)
-      expect(chit.field).toBe('main.body')
+      expect(chit.field).toBe('document.body')
       expect(chit.granularity).toBe('cluster')
 
       // The tolerance is an argument, and a wrapper forwarding the method while
@@ -856,10 +856,10 @@ A single line of body ink.`
       const clear = (y1 - y0) * 2
       expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
       expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2).field).toBe(
-        'main.body'
+        'document.body'
       )
       expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2)).toBe('main.body')
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2)).toBe('document.body')
 
       // paint.
       const ctx = new CanvasRenderingContext2D()
@@ -883,7 +883,7 @@ A single line of body ink.`
   backend: doesnotexist
   description: no backend registered
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -1238,7 +1238,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     body:
     fields:
       issued: { type: date, default: today }
@@ -1249,7 +1249,7 @@ schema:
 
   const quill = () => Quill.fromTree(makeQuill({ name: 'dated', plate: PLATE, quillYaml: QUILL_YAML }))
   const doc = () => Document.parse('~~~yaml\n$quill: dated\n~~~\n')
-  const issued = (resolved) => resolved.main.fields.find((r) => r.name === 'issued')
+  const issued = (resolved) => resolved.documentCard.fields.find((r) => r.name === 'issued')
 
   it('resolves `today` as the given date, else the local one', () => {
     expect(issued(quill().reader(doc()).resolve('2026-03-14'))).toMatchObject({
@@ -1353,7 +1353,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     body:
     fields:
       logo:
@@ -1372,7 +1372,7 @@ schema:
     const engine = new Engine()
     const session = await engine.open(quill, doc, '2026-03-14', new Map([['logo.png', PNG]]))
     try {
-      expect(codes(session.warnings)).toEqual([['image::missing', 'main.body']])
+      expect(codes(session.warnings)).toEqual([['image::missing', 'document.body']])
       for (const slip of [undefined, PNG.buffer, 'x']) {
         expect(() => session.attach('dot.png', slip)).toThrow("attachment 'dot.png' is not a Uint8Array")
       }
@@ -1416,7 +1416,7 @@ schema:
     const engine = new Engine()
     const session = await engine.open(quill, doc, '2026-03-14', { 'logo.png': PNG })
     try {
-      expect(codes(session.warnings)).toEqual([['image::invalid_key', 'main.body']])
+      expect(codes(session.warnings)).toEqual([['image::invalid_key', 'document.body']])
       expect(session.warnings[0].args.scheme).toBe('https')
       expect(() => session.attach('/dot.png', PNG)).toThrow(/not an attachment key/)
     } finally {

@@ -6,7 +6,7 @@ use serde_json::json;
 
 fn load_error(field: &str) -> String {
     let yaml = with_header(&format!(
-        "schema:\n  main:\n    fields:\n      f: {field}\n"
+        "schema:\n  document:\n    fields:\n      f: {field}\n"
     ));
     let errors = QuillConfig::from_yaml_with_warnings(&yaml).expect_err(field);
     assert_eq!(errors.len(), 1, "{field}: {errors:?}");
@@ -19,7 +19,7 @@ fn load_error(field: &str) -> String {
 fn a_number_outside_its_bounds_is_refused_at_its_own_path() {
     let quill = quill_from_yaml(&with_header(
         r#"schema:
-  main:
+  document:
     fields:
       rate: { type: number, min: 0, max: 100 }
       low: { type: number, min: 0 }
@@ -73,14 +73,17 @@ fn a_number_outside_its_bounds_is_refused_at_its_own_path() {
     };
     let expected = [
         (
-            "main.big",
+            "document.big",
             json!({ "value": 9007199254740993_i64, "max": 9007199254740992_i64 }),
         ),
-        ("main.low", json!({ "value": -50, "min": 0 })),
-        ("main.quoted", json!({ "value": 6, "max": 5 })),
-        ("main.rate", json!({ "value": 100.5, "min": 0, "max": 100 })),
-        ("main.rows[1].quantity", json!({ "value": 0, "min": 1 })),
-        ("main.status.amount", json!({ "value": -1, "min": 0 })),
+        ("document.low", json!({ "value": -50, "min": 0 })),
+        ("document.quoted", json!({ "value": 6, "max": 5 })),
+        (
+            "document.rate",
+            json!({ "value": 100.5, "min": 0, "max": 100 }),
+        ),
+        ("document.rows[1].quantity", json!({ "value": 0, "min": 1 })),
+        ("document.status.amount", json!({ "value": -1, "min": 0 })),
     ]
     .map(|(path, args)| (path.to_string(), args));
     assert_eq!(refused(&quill.validate(&outside)), expected);

@@ -16,7 +16,7 @@ quill:
   description: Optional probe
 
 schema:
-  main:
+  document:
     fields:
       quorum: { type: integer? }
       confidential: { type: boolean? }
@@ -68,7 +68,7 @@ fn an_unanswered_optional_cell_renders_none_at_every_depth() {
     let resolved = quill.resolve(&doc, test_date());
     let row = |name: &str| {
         resolved
-            .main
+            .document_card
             .fields
             .iter()
             .find(|f| f.name == name)
@@ -87,19 +87,22 @@ fn every_projection_carries_the_question_mark() {
 
     let declared = config.schema();
     assert_eq!(
-        declared["main"]["fields"]["quorum"]["type"],
+        declared["document"]["fields"]["quorum"]["type"],
         json!("integer?")
     );
     assert_eq!(
-        declared["main"]["fields"]["tally"]["properties"]["votes_for"]["type"],
+        declared["document"]["fields"]["tally"]["properties"]["votes_for"]["type"],
         json!("integer?")
     );
     let reloaded = QuillConfig::from_yaml(&QUILL_YAML.replace(
         "quorum: { type: integer? }",
-        &format!("quorum: {}", declared["main"]["fields"]["quorum"]),
+        &format!("quorum: {}", declared["document"]["fields"]["quorum"]),
     ))
     .expect("the declaration view reloads");
-    assert_eq!(reloaded.main.fields["quorum"], config.main.fields["quorum"]);
+    assert_eq!(
+        reloaded.document.fields["quorum"],
+        config.document.fields["quorum"]
+    );
 
     let wire = build_transform_schema(&config, crate::quill::SchemaCodec::Content);
     let props = &wire.as_json()["properties"];
@@ -130,7 +133,7 @@ fn a_question_mark_refuses_a_default_and_a_namespace() {
     ] {
         let yaml = format!(
             "quill:\n  name: q\n  version: \"1.0.0\"\n  backend: typst\n  description: q\n\
-             schema:\n  main:\n    fields:\n      f: {field}\n"
+             schema:\n  document:\n    fields:\n      f: {field}\n"
         );
         let err = QuillConfig::from_yaml(&yaml).expect_err(field);
         assert!(err.to_string().contains(code), "{field}: {err}");

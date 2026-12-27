@@ -43,7 +43,7 @@ def test_engine_render_regions_sidecar(engine, status_report_md):
         assert isinstance(r["page"], int)
         assert isinstance(r["rect"], list) and len(r["rect"]) == 4
         assert r["span"] is None or (isinstance(r["span"], list) and len(r["span"]) == 2)
-    body_segments = [r for r in regions if r["field"] == "main.body"]
+    body_segments = [r for r in regions if r["field"] == "document.body"]
     assert any(r["span"] is not None for r in body_segments)
 
 
@@ -57,7 +57,7 @@ def test_render_dates_a_today_field(engine, tmp_path):
             "quill:\n  name: dated\n  version: 0.1.0\n  backend: typst\n"
             "  description: A field dated by the day it renders\n"
             "typst:\n  plate_file: plate.typ\n"
-            "schema:\n  main:\n    fields:\n      issued: { type: date, default: today }\n"
+            "schema:\n  document:\n    fields:\n      issued: { type: date, default: today }\n"
         )
         (root / "plate.typ").write_text(
             '#import "@local/quillmark-helper:0.2.0" as qm\n'
@@ -118,7 +118,7 @@ def test_a_render_draws_the_attachments_a_document_references(engine, tmp_path):
     (tmp_path / "Quill.yaml").write_text(
         "quill:\n  name: images\n  version: 1.0.0\n  backend: typst\n  description: images\n"
         "typst:\n  plate_file: plate.typ\n"
-        "schema:\n  main:\n    body:\n    fields:\n      logo:\n        type: image\n"
+        "schema:\n  document:\n    body:\n    fields:\n      logo:\n        type: image\n"
     )
     (tmp_path / "plate.typ").write_text(
         '#import "@local/quillmark-helper:0.2.0" as qm\n'
@@ -131,7 +131,7 @@ def test_a_render_draws_the_attachments_a_document_references(engine, tmp_path):
     assert quill.references(doc) == ["logo.png", "dot.png"]
 
     missing = engine.render(quill, doc, OutputFormat.SVG, attachments={"logo.png": PNG})
-    assert [(d.code, d.path) for d in missing.warnings] == [("image::missing", "main.body")]
+    assert [(d.code, d.path) for d in missing.warnings] == [("image::missing", "document.body")]
 
     drawn = engine.render(
         quill, doc, OutputFormat.SVG, attachments={"logo.png": PNG, "dot.png": PNG}

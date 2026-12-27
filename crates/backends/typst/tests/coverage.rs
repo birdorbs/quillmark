@@ -5,7 +5,7 @@ mod common;
 
 const SCHEMA: &str = r#"
 schema:
-  main:
+  document:
     fields:
       name: { type: enum, values: [Pam, Jim] }
       heading: { type: enum, values: [Roster, Register] }

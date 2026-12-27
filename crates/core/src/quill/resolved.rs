@@ -55,7 +55,7 @@ impl FieldSource {
 /// the [`FieldSource`] that value came from. A row carries its own name, so
 /// declaration order is structural: an ordered array, not JSON key order. The
 /// title a kind describes and the card body are siblings of the rows
-/// ([`ResolvedMain::title`], [`ResolvedMain::body`]), never one of them.
+/// ([`ResolvedDocumentCard::title`], [`ResolvedDocumentCard::body`]), never one of them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResolvedField {
     pub name: String,
@@ -63,10 +63,10 @@ pub struct ResolvedField {
     pub source: FieldSource,
 }
 
-/// The main card's resolved rows in declaration order, plus its title row when
-/// the main describes a title and its body row when it enables a body.
+/// The document card's resolved rows in declaration order, plus its title row when
+/// the document card describes a title and its body row when it enables a body.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ResolvedMain {
+pub struct ResolvedDocumentCard {
     pub title: Option<ResolvedField>,
     pub fields: Vec<ResolvedField>,
     pub body: Option<ResolvedField>,
@@ -85,10 +85,11 @@ pub struct ResolvedCard {
     pub body: Option<ResolvedField>,
 }
 
-/// The whole resolved-value view: the main card and every composable card.
+/// The whole resolved-value view: the document card and every composable card.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Resolved {
-    pub main: ResolvedMain,
+    #[serde(rename = "documentCard")]
+    pub document_card: ResolvedDocumentCard,
     pub cards: Vec<ResolvedCard>,
 }
 
@@ -116,8 +117,8 @@ pub(crate) fn resolve_document(
     doc: &Document,
     today: CalendarDate,
 ) -> Resolved {
-    let (title, fields, body) = resolve_card_fields(&config.main, doc.main(), today);
-    let main = ResolvedMain {
+    let (title, fields, body) = resolve_card_fields(&config.document, doc.document_card(), today);
+    let document_card = ResolvedDocumentCard {
         title,
         fields,
         body,
@@ -128,10 +129,13 @@ pub(crate) fn resolve_document(
         .enumerate()
         .map(|(index, card)| card_states(config, card, index, today))
         .collect();
-    Resolved { main, cards }
+    Resolved {
+        document_card: document_card,
+        cards,
+    }
 }
 
-/// Resolve one card (main or a schema-declared kind) into its ordered
+/// Resolve one card (document card or a schema-declared kind) into its ordered
 /// [`ResolvedField`] rows, its title row (present iff the kind describes a
 /// title) and its body row (present iff the kind enables a body). A title the
 /// kind neither describes nor declares as a field has no row, since the plate
@@ -287,7 +291,7 @@ quill:
   backend: typst
   description: Field-state tests
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -329,14 +333,14 @@ schema:
                 ("status", FieldSource::Default, "draft"),
                 ("notes", FieldSource::Blank, ""),
             ] {
-                let r = row(&states.main.fields, name);
+                let r = row(&states.document_card.fields, name);
                 assert_eq!(r.source, source, "{name}");
                 assert_eq!(r.value.as_json(), &text(value), "{name}");
             }
 
             // A richtext default is its content, as the plate carries it, not
             // the markdown it was declared as.
-            let intro = row(&states.main.fields, "intro");
+            let intro = row(&states.document_card.fields, "intro");
             let plate = quill.compile_data(&doc, test_date()).expect("compile");
             assert_eq!(intro.source, FieldSource::Default);
             assert!(intro.value.as_json().is_object());
@@ -360,16 +364,16 @@ schema:
         let states = quill.resolve(&doc, test_date());
         let plate = quill.compile_data(&doc, test_date()).expect("compile");
 
-        // Every declared main row equals its plate field; the body equals plate `$body`.
+        // Every declared document-card row equals its plate field; the body equals plate `$body`.
         for name in ["title", "status", "notes", "intro", "recipients"] {
             assert_eq!(
-                row(&states.main.fields, name).value.as_json(),
+                row(&states.document_card.fields, name).value.as_json(),
                 &plate[name],
                 "main row `{name}` must be byte-for-byte with the plate"
             );
         }
         assert_eq!(
-            states.main.body.as_ref().unwrap().value.as_json(),
+            states.document_card.body.as_ref().unwrap().value.as_json(),
             &plate["$body"]
         );
 

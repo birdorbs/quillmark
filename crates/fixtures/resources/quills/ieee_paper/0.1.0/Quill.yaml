@@ -7,7 +7,7 @@ quill:
   license: MIT-0
   homepage: https://typst.app/universe/package/charged-ieee
 schema:
-  main:
+  document:
     title: Paper
     body:
       description: >-

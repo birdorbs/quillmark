@@ -43,7 +43,7 @@ export interface QuillGroupUi {
     title?: string;
 }
 
-/** UI layout hints for a card (main or named card kind). */
+/** UI layout hints for a card (the document card or a named card kind). */
 export interface QuillCardUi {
     /** The card's groups keyed by id, each holding at least one field, which
      * names it in its `ui.group`. Key order is the display-order contract, as
@@ -133,7 +133,7 @@ export interface QuillCardTitle {
     max?: number;
 }
 
-/** Schema entry for the main card or a named card kind. */
+/** Schema entry for the document card or a named card kind. */
 export interface QuillCardSchema {
     /** The kind's label, a literal. Absent, the consumer humanizes the kind
      *  name. An instance is labelled by its title. */
@@ -147,18 +147,18 @@ export interface QuillCardSchema {
     /** What `seedCard` writes into a new card of this kind where the
      *  document's `$seed` carries no entry for it: the `$seed[kind]` shape, fields plus
      *  an optional `$title` and `$body`. The title is under `$title` alone;
-     *  a `title` key names a field. Never present on `main`. */
+     *  a `title` key names a field. Never present on `document`. */
     seed?: Record<string, unknown>;
 }
 
 /**
  * Document schema returned by `Quill.schema`, shaped as the `schema:` block
- * of `Quill.yaml` is: `main` and each card kind as peers keyed by kind name,
- * `main` first and the kinds in declaration order. The user-fillable fields
+ * of `Quill.yaml` is: `document` and each card kind as peers keyed by kind name,
+ * `document` first and the kinds in declaration order. The user-fillable fields
  * only: the quill reference (`${metadata.name}@${metadata.version}`) and
  * card-kind discriminators are document-level metadata, not schema fields.
  */
-export type QuillSchema = { main: QuillCardSchema } & Record<string, QuillCardSchema>;
+export type QuillSchema = { document: QuillCardSchema } & Record<string, QuillCardSchema>;
 
 /**
  * One card of an `AuthoringDocument`: its kind, its title as Markdown, its
@@ -174,7 +174,7 @@ export interface AuthoringCard {
 
 /**
  * The JSON a model reads and writes, described by `Quill.authoringSchema`:
- * the main card's title, fields and body, and the composable cards in order.
+ * the document card's title, fields and body, and the composable cards in order.
  */
 export interface AuthoringDocument {
     title?: string | null;
@@ -226,8 +226,8 @@ export type PayloadItem =
  *
  * `$` system entries are hoisted to named fields: `kind`,
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
- * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
- * per-kind overlay map, main card only). `title` is the card's title, one line of
+ * `name@version`, document card only), `ext` (`$ext`), and `seed` (the `$seed`
+ * per-kind overlay map, document card only). `title` is the card's title, one line of
  * `Content`, absent where it has none. `payloadItems` carries user fields and
  * comments in order.
  */
@@ -288,11 +288,11 @@ export interface CardInput {
 
 /**
  * A write address: one navigation concept for the whole `Document` surface. An
- * absent `field` targets the card body; an absent `card` targets the main card.
+ * absent `field` targets the card body; an absent `card` targets the document card.
  * A composable card is named by its `$id` (`card.id`) or by its index: `{}` is
- * the main-card body; `{ card: "c3xk7p" }` the body of the card holding that
+ * the document-card body; `{ card: "c3xk7p" }` the body of the card holding that
  * id, wherever it sits; `{ card: 2 }` the body of the card at index 2;
- * `{ field: "intro" }` the main card's `intro` field; `{ card: "c3xk7p",
+ * `{ field: "intro" }` the document card's `intro` field; `{ card: "c3xk7p",
  * field: "intro" }` a card field. The field `title` is the card's title. An id
  * no card holds throws `edit::unknown_card_id`.
  *
@@ -319,7 +319,7 @@ export interface Addr {
 }
 
 /**
- * A card-only address, taken by the card-scoped verbs (`storeExt`, `getExt`, `commitFields`, …). An absent `card` targets the main
+ * A card-only address, taken by the card-scoped verbs (`storeExt`, `getExt`, `commitFields`, …). An absent `card` targets the document card
  * card, a string the card holding that `$id`, a number the card at that
  * index; a present `field` throws.
  */
@@ -417,7 +417,7 @@ export interface AnnotatedExport {
 export interface DocumentAnchor {
     id: string;
     path: string;
-    /** The `$id` of the card `path` names; absent on the main card. */
+    /** The `$id` of the card `path` names; absent on the document card. */
     cardId?: string;
     line: string;
 }
@@ -429,7 +429,7 @@ export interface DocumentAnchor {
  * anchored text as stored, an inline island its `U+FFFC` island character, a hard break
  * its `U+2028` and a block break its `\n`, empty for a point; `prefix` and `suffix` are up to 32 scalar values
  * of stored text on each side, cut at the value's edges or a cell's. `cardId` is the `$id`
- * of the card `path` names, absent on the main card: `reattach` finds the card
+ * of the card `path` names, absent on the document card: `reattach` finds the card
  * by it wherever the card now sits, and orphans the selector where no card of
  * the path's kind holds it.
  */
@@ -941,8 +941,8 @@ impl Quill {
         serialize_or_throw(&states, "resolve")
     }
 
-    /// The empty document: a main card carrying this quill's `$quill` and
-    /// the kind `main`, no field committed, no composable card, no body. The
+    /// The empty document: a document card carrying this quill's `$quill` and
+    /// the kind `document`, no field committed, no composable card, no body. The
     /// type-minimal valid input, and the document a plate is bound to render
     /// (the plate contract). `new Document(ref)` is the same document
     /// reached by spelling the reference.
@@ -967,7 +967,7 @@ impl Quill {
         })
     }
 
-    /// Seed a starter `Document` from the schema: the main card plus one instance
+    /// Seed a starter `Document` from the schema: the document card plus one instance
     /// of each composable card kind, each carrying its kind's `seed` and every
     /// other field absent (interpolated at render as `default:`, else the
     /// field's blank).
@@ -1010,7 +1010,7 @@ impl Quill {
 
 #[wasm_bindgen]
 impl Document {
-    /// A blank document: a main card carrying only `$quill`, an empty body, and
+    /// A blank document: a document card carrying only `$quill`, an empty body, and
     /// no composable cards. Absent fields resolve at render time (`default`, else
     /// the field's blank), so nothing the caller did not set reaches the output.
     /// For one instance of every card kind use `Quill.seedDocument()`. Throws on
@@ -1152,7 +1152,7 @@ impl Document {
     /// The hash of the body or richtext field at `addr`, the `baseHash` a
     /// revise at `addr` checks: the hash of its content, an absent field the
     /// empty content. An absent `addr.field` reads the body, an absent
-    /// `addr.card` the main card. Richtext only; the
+    /// `addr.card` the document card. Richtext only; the
     /// typed `writer.hashAt` reads a field of any type through its schema.
     /// Throws on an out-of-range card, a malformed field name, or a present
     /// non-content field value.
@@ -1279,10 +1279,10 @@ impl Document {
         self.inner.quill_reference().to_string()
     }
 
-    /// The document's main (entry) card. Allocates and serializes on each call.
-    #[wasm_bindgen(getter, js_name = main, unchecked_return_type = "Card")]
-    pub fn main(&self) -> Result<JsValue, JsValue> {
-        card_to_js(self.inner.main())
+    /// The document card. Allocates and serializes on each call.
+    #[wasm_bindgen(getter, js_name = documentCard, unchecked_return_type = "Card")]
+    pub fn document_card(&self) -> Result<JsValue, JsValue> {
+        card_to_js(self.inner.document_card())
     }
 
     #[wasm_bindgen(getter, js_name = cards, unchecked_return_type = "Card[]")]
@@ -1447,7 +1447,7 @@ impl Document {
         }
     }
 
-    /// The whole `$ext` map at `addr` (a card address, absent `card` = main), or
+    /// The whole `$ext` map at `addr` (a card address, absent `card` = document card), or
     /// `undefined` when the card carries none: the `$ext` read that avoids
     /// serializing the whole card. Throws on a present `field` or an
     /// out-of-range card.
@@ -1464,7 +1464,7 @@ impl Document {
         }
     }
 
-    /// Number of composable cards, excluding the main card.
+    /// Number of composable cards, excluding the document card.
     #[wasm_bindgen(getter, js_name = cardCount)]
     pub fn card_count(&self) -> usize {
         self.inner.cards().len()
@@ -1496,19 +1496,24 @@ impl Document {
             .to_string())
     }
 
-    /// The main card's `$seed[kind]` overlay object, or `undefined`. Feeds
-    /// `quill.seedCard(kind, overlay)` without serializing the whole main card,
+    /// The document card's `$seed[kind]` overlay object, or `undefined`. Feeds
+    /// `quill.seedCard(kind, overlay)` without serializing the whole document card,
     /// and keeps `seedCard` pure: the quill never reads the document.
     #[wasm_bindgen(js_name = seedOverlay, unchecked_return_type = "Record<string, unknown> | undefined")]
     pub fn seed_overlay(&self, kind: &str) -> Result<JsValue, JsValue> {
-        match self.inner.main().seed().and_then(|seed| seed.get(kind)) {
+        match self
+            .inner
+            .document_card()
+            .seed()
+            .and_then(|seed| seed.get(kind))
+        {
             Some(overlay) => serialize_or_throw(overlay, "seedOverlay"),
             None => Ok(JsValue::UNDEFINED),
         }
     }
 
     /// `addr`'s canonical `DocPath` string, the anchor `Diagnostic.path` carries:
-    /// `pathFor()` is `main.body`, `pathFor("intro")` `main.intro`,
+    /// `pathFor()` is `document.body`, `pathFor("intro")` `document.intro`,
     /// `pathFor({card: 2})` `cards.<kind>[2].body`.
     ///
     /// The kind is the card's stored kind verbatim, not `validate`'s
@@ -1619,7 +1624,7 @@ impl Document {
     }
 
     /// Replace the opaque `$ext` map on the card `addr` targets (absent `card` =
-    /// main). `value` must be a plain object. `$ext` carries out-of-band consumer
+    /// document card). `value` must be a plain object. `$ext` carries out-of-band consumer
     /// state and never reaches the rendered output. The whole map is the write,
     /// so a consumer holding one namespace merges the rest:
     /// `{...doc.getExt(addr), [ns]: v}`. Throws on a present `field` or an
@@ -1652,8 +1657,8 @@ impl Document {
         ext_map_to_js(self.addr_card_mut(&addr)?.remove_ext())
     }
 
-    /// Merge a card-kind's seed `overlay` into the **main** card's `$seed` map
-    /// under `cardKind`, preserving sibling kinds; `$seed` is main-only, so this
+    /// Merge a card-kind's seed `overlay` into the document card's `$seed` map
+    /// under `cardKind`, preserving sibling kinds; `$seed` is document-card-only, so this
     /// takes no address. Sets the starting values new cards of that kind spawn
     /// with. Throws if `overlay` cannot be serialized or nests too deep.
     #[wasm_bindgen(js_name = storeSeedOverlay)]
@@ -1661,16 +1666,20 @@ impl Document {
         let json = js_value_to_json(overlay, "storeSeedOverlay")?;
         // `$seed` is config-space, so an error here carries no field anchor.
         self.inner
-            .main_mut()
+            .document_card_mut()
             .store_seed_overlay(card_kind, json)
             .map_err(|e| edit_error_to_js(&e, &quillmark_core::path::DocPath::new()))
     }
 
-    /// Remove `cardKind` from the main card's `$seed` map, returning its overlay
+    /// Remove `cardKind` from the document card's `$seed` map, returning its overlay
     /// or `undefined`; drops `$seed` entirely once empty. Sibling kinds survive.
     #[wasm_bindgen(js_name = removeSeedOverlay)]
     pub fn remove_seed_overlay(&mut self, card_kind: &str) -> Result<JsValue, JsValue> {
-        json_value_to_js(self.inner.main_mut().remove_seed_overlay(card_kind))
+        json_value_to_js(
+            self.inner
+                .document_card_mut()
+                .remove_seed_overlay(card_kind),
+        )
     }
 
     /// Replace the QUILL reference string. Throws if `ref_str` is invalid.
@@ -1694,7 +1703,7 @@ impl Document {
     /// before, which `mapPos` maps a position through (a `text` field's is one
     /// splice over its literal text), and a `parse::dropped_construct` warning
     /// per construct the import dropped, its `path` the address written. An
-    /// absent `addr.field` targets the body, an absent `addr.card` the main
+    /// absent `addr.field` targets the body, an absent `addr.card` the document card
     /// card.
     ///
     /// `opts` names the hash the writer read (`BaseOptions`): a value that
@@ -1844,7 +1853,7 @@ impl Document {
 
     /// Batched twin of [`commitField`](Document::commit_field): typed-commit
     /// several fields on the card `addr` targets atomically. `addr` is a **card
-    /// address** (absent = main; a present `field` throws). Nothing is
+    /// address** (absent = document card; a present `field` throws). Nothing is
     /// applied on error, and the thrown error carries one `diagnostics` entry per
     /// offending field, including
     /// `edit::unknown_field` for undeclared names. Throws on an out-of-range
@@ -1997,14 +2006,14 @@ impl Document {
         addr: &Addr,
     ) -> Result<quillmark_core::document::CardMut<'_>, JsValue> {
         match addr.card {
-            None => Ok(self.inner.main_mut()),
+            None => Ok(self.inner.document_card_mut()),
             Some(index) => self.card_mut_or_throw(index),
         }
     }
 
     fn addr_card_ref(&self, addr: &Addr) -> Result<&quillmark_core::document::Card, JsValue> {
         match addr.card {
-            None => Ok(self.inner.main()),
+            None => Ok(self.inner.document_card()),
             Some(index) => self.card_or_throw(index),
         }
     }
@@ -2013,7 +2022,7 @@ impl Document {
     /// borrow so every addressed mutator can pass it to [`edit_error_to_js`].
     fn addr_base(&self, addr: &Addr) -> quillmark_core::path::DocPath {
         match addr.card {
-            None => quillmark_core::path::DocPath::main(),
+            None => quillmark_core::path::DocPath::document(),
             Some(index) => quillmark_core::path::DocPath::card(
                 self.inner.cards().get(index).and_then(|c| c.kind()),
                 index,
@@ -2065,7 +2074,7 @@ impl<'de> serde::Deserialize<'de> for CardSel {
 }
 
 /// An address resolved against its document: `card` the composable card's
-/// index, `None` the main card.
+/// index, `None` the document card.
 #[derive(Default)]
 struct Addr {
     card: Option<usize>,
@@ -2073,9 +2082,9 @@ struct Addr {
 }
 
 impl Addr {
-    /// `undefined`/`null`/`{}` all mean the main-card body. Rejects a stray key
+    /// `undefined`/`null`/`{}` all mean the document-card body. Rejects a stray key
     /// first so a swapped-arg call (`storeExt(ext, {})`) throws instead of
-    /// parsing as the empty main-card address and writing an empty value. A
+    /// parsing as the empty document-card address and writing an empty value. A
     /// card id resolves to its card's index, an id no card holds throwing
     /// `edit::unknown_card_id`.
     fn from_js(value: &JsValue, doc: &quillmark_core::document::Document) -> Result<Addr, JsValue> {
@@ -2460,12 +2469,12 @@ pub fn is_attachment_key(key: &str) -> bool {
 const DOCPATH_TS: &'static str = r#"
 /**
  * One segment of a parsed `Diagnostic.path` (see `parseDocPath`). The head
- * carries the document-model root: `main` (only before `body`), a `card`
+ * carries the document-model root: `document` (only before `body`), a `card`
  * (`kind: null` is the unknown-kind `cards[i]` form), or a `field`; the tail is
  * a card's `title`, `field` / `index`, or a terminal `body`.
  */
 export type DocPathSeg =
-    | { seg: "main" }
+    | { seg: "document" }
     | { seg: "card"; kind: string | null; index: number }
     | { seg: "field"; name: string }
     | { seg: "index"; index: number }
@@ -2497,11 +2506,11 @@ export interface ResolvedField {
 }
 
 /**
- * The main card's resolved rows in declaration order, plus its title row,
- * `null` when the main describes no title, and its body row, `null` when it
+ * The document card's resolved rows in declaration order, plus its title row,
+ * `null` when the document card describes no title, and its body row, `null` when it
  * enables no body.
  */
-export interface ResolvedMain {
+export interface ResolvedDocumentCard {
     title: ResolvedField | null;
     fields: ResolvedField[];
     body: ResolvedField | null;
@@ -2522,17 +2531,17 @@ export interface ResolvedCard {
 }
 
 /**
- * The resolved-value view (`Quill.resolve`): the main card and every composable
+ * The resolved-value view (`Quill.resolve`): the document card and every composable
  * card. Value and provenance only; diagnostics stay `Quill.validate`'s.
  */
 export interface Resolved {
-    main: ResolvedMain;
+    documentCard: ResolvedDocumentCard;
     cards: ResolvedCard[];
 }
 "#;
 
 /// Parse a canonical document-model `Diagnostic.path` (`cards.<kind>[<i>].<field>`,
-/// `main.body`, `recipients[0].name`) into structured `DocPathSeg` segments, so
+/// `document.body`, `recipients[0].name`) into structured `DocPathSeg` segments, so
 /// a consumer routes on segments instead of regexing the string. Throws on a
 /// malformed path.
 #[wasm_bindgen(js_name = parseDocPath, unchecked_return_type = "DocPathSeg[]")]

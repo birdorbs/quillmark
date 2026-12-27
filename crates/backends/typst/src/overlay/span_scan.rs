@@ -1218,7 +1218,7 @@ mod tests {
     use crate::world::QuillWorld;
     use typst::World;
 
-    const SCHEMA: &str = "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      classification: { type: enum, values: [UNCLASSIFIED, SECRET] }\n";
+    const SCHEMA: &str = "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      classification: { type: enum, values: [UNCLASSIFIED, SECRET] }\n";
 
     const PROSE_PLATE: &str = r#"
 #import "@local/quillmark-helper:0.2.0" as qm

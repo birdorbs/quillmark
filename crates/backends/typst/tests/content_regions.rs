@@ -39,7 +39,7 @@ fn content_fields_emit_frame_regions() {
     // Long enough to overflow page 0 and continue.
     let long = "This is a markdown paragraph that wraps across several lines. ".repeat(200);
     let session = open(
-        "schema:\n  main:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      prose: { type: richtext, shape: blocks }\n",
+        "schema:\n  document:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      prose: { type: richtext, shape: blocks }\n",
         PLATE,
         serde_json::json!({
             "intro": content("A **short** intro paragraph on the first page."),
@@ -90,7 +90,7 @@ fn field_placed_twice_surfaces_first_region_but_field_at_resolves_every_placemen
 #qm.data.intro
 "#;
     let session = open(
-        "schema:\n  main:\n    fields:\n      intro: { type: richtext, shape: blocks }\n",
+        "schema:\n  document:\n    fields:\n      intro: { type: richtext, shape: blocks }\n",
         PLATE,
         serde_json::json!({ "intro": content("The same intro, placed twice.") }),
     );
@@ -153,7 +153,7 @@ fn a_scalars_ink_regions_through_any_wrapper() {
         r#"#text(size: 9pt, qm.ink(qm.data, "count"))"#,
     ] {
         let session = open(
-            "schema:\n  main:\n    fields:\n      count: { type: integer }\n",
+            "schema:\n  document:\n    fields:\n      count: { type: integer }\n",
             &format!(
                 "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
                  #set page(width: 612pt, height: 792pt, margin: 72pt)\n{print}\n"
@@ -198,7 +198,7 @@ fn content_survives_a_rebuilding_show_rule() {
 }
 "#;
     let session = open(
-        "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
+        "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
         PLATE,
         serde_json::json!({ "prose": content("A body paragraph the package rebuilds.") }),
     );
@@ -215,7 +215,7 @@ fn card_regions_use_canonical_kind_ordinal_path() {
     // is `.1` even though it is the third card overall.
     const SCHEMA: &str = "\
 schema:
-  main:
+  document:
     fields:
       intro: { type: richtext, shape: blocks }
   alpha:
@@ -285,7 +285,7 @@ fn date_field_display_surfaces_a_clickable_region() {
 #qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]")
 "#;
     let session = open(
-        "schema:\n  main:\n    fields:\n      issued: { type: date }\n",
+        "schema:\n  document:\n    fields:\n      issued: { type: date }\n",
         PLATE,
         serde_json::json!({ "issued": "2026-01-02" }),
     );
@@ -327,7 +327,7 @@ fn failed_update_keeps_serving_last_good_regions() {
 #qm.data.intro
 "#;
     let mut session = open(
-        "schema:\n  main:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      when: { type: date }\n",
+        "schema:\n  document:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      when: { type: date }\n",
         PLATE,
         serde_json::json!({
             "intro": content("A stable paragraph the session keeps serving."),
@@ -369,7 +369,7 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
 #qm.form-field("S", type: "text", value: "x", field: "subject")
 "#;
     let err = common::try_open(
-        &quill(&yaml("schema:\n  main: {}\n"), PLATE),
+        &quill(&yaml("schema:\n  document: {}\n"), PLATE),
         &serde_json::json!({}),
     )
     .err()
@@ -411,7 +411,7 @@ fn adversarial_codegen_inputs_still_compile() {
     common::open(
         &quill(
             &yaml(
-                "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n",
+                "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n",
             ),
             PLATE,
         ),
@@ -436,7 +436,7 @@ fn overlapping_widgets_resolve_field_at_by_paint_order_not_name() {
   qm.form-field("zzz", type: "text", field: "zzz_late", width: 40pt, height: 40pt))
 "#;
     let session = open(
-        "schema:\n  main:\n    fields:\n      aaa_early: { type: text }\n      zzz_late: { type: text }\n",
+        "schema:\n  document:\n    fields:\n      aaa_early: { type: text }\n      zzz_late: { type: text }\n",
         PLATE,
         serde_json::json!({}),
     );
@@ -646,7 +646,7 @@ fn a_caret_in_a_code_fence_lands_on_the_character_it_is_at() {
 fn a_block_dropped_inside_a_paragraph_names_the_field_it_was_lost_from() {
     let list = content("before\n\n- lost\n- too");
     let session = open(
-        "schema:\n  main:\n    body: {}\n    fields:\n      note: { type: richtext, shape: blocks }\n",
+        "schema:\n  document:\n    body: {}\n    fields:\n      note: { type: richtext, shape: blocks }\n",
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #par(qm.data.at(\"$body\"))\n\
          #par(qm.data.note)\n",
@@ -659,7 +659,7 @@ fn a_block_dropped_inside_a_paragraph_names_the_field_it_was_lost_from() {
         .collect();
     let mut paths: Vec<_> = dropped.iter().filter_map(|d| d.path.as_deref()).collect();
     paths.dedup();
-    assert_eq!(paths, ["main.body", "main.note"], "{dropped:#?}");
+    assert_eq!(paths, ["document.body", "document.note"], "{dropped:#?}");
     for d in dropped {
         assert!(d.location.is_none(), "{d:#?}");
         assert!(

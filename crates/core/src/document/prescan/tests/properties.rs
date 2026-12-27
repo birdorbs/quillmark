@@ -369,7 +369,7 @@ fn emit_order(fields: &Map<String, Value>, c: &NestedComment) -> Vec<usize> {
 }
 
 fn items_of(doc: &Document) -> Vec<Item> {
-    doc.main()
+    doc.document_card()
         .payload()
         .items()
         .iter()
@@ -401,7 +401,7 @@ proptest! {
             let doc = Document::parse(&src)
                 .unwrap_or_else(|e| panic!("the rendering parses: {e}\n{src}"))
                 .document;
-            let payload = doc.main().payload();
+            let payload = doc.document_card().payload();
             let mut items = render.items;
             items.sort_by_key(|&(position, kind, _)| (position, kind));
             let items: Vec<Item> = items.into_iter().map(|(.., item)| item).collect();

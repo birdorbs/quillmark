@@ -12,8 +12,7 @@ use quillmark_typst::TypstBackend;
 mod common;
 mod word;
 
-const SCHEMA: &str =
-    "schema:\n  main:\n    fields:\n      logo: { type: image }\n      figure: { type: image }\n";
+const SCHEMA: &str = "schema:\n  document:\n    fields:\n      logo: { type: image }\n      figure: { type: image }\n";
 
 fn open(plate: &str, data: serde_json::Value, attachments: Attachments) -> LiveSession {
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
@@ -70,7 +69,7 @@ fn an_attached_image_draws_and_a_missing_one_warns_on_its_path() {
     let mut session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
-        [("image::missing".to_string(), "main.figure".to_string())]
+        [("image::missing".to_string(), "document.figure".to_string())]
     );
     assert_eq!(images_in_pdf(&session), 1);
 
@@ -97,7 +96,7 @@ fn an_image_without_alt_warns_unless_the_plate_draws_it_as_decoration() {
     let session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
-        [("image::no_alt".to_string(), "main.figure".to_string())]
+        [("image::no_alt".to_string(), "document.figure".to_string())]
     );
 }
 
@@ -111,7 +110,10 @@ fn bytes_that_are_no_png_or_jpeg_draw_nothing() {
     let session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
-        [("image::unsupported".to_string(), "main.figure".to_string())]
+        [(
+            "image::unsupported".to_string(),
+            "document.figure".to_string()
+        )]
     );
     assert_eq!(images_in_pdf(&session), 0);
 }
@@ -127,7 +129,7 @@ fn an_image_cut_short_draws_nothing_and_warns_until_a_whole_one_replaces_it() {
     let mut session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
-        [("image::damaged".to_string(), "main.figure".to_string())]
+        [("image::damaged".to_string(), "document.figure".to_string())]
     );
     assert_eq!(images_in_pdf(&session), 0);
 

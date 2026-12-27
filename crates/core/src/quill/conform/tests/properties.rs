@@ -21,7 +21,7 @@ quill:
   backend: typst
   description: Conform properties
 schema:
-  main:
+  document:
     fields:
       rich:
         type: richtext
@@ -114,7 +114,12 @@ fn arb_field_value() -> impl Strategy<Value = (&'static str, serde_json::Value)>
 fn rest(doc: &Document) -> Vec<Option<serde_json::Value>> {
     CONTENT_FIELDS
         .iter()
-        .map(|name| doc.main().payload().get(name).map(|v| v.as_json().clone()))
+        .map(|name| {
+            doc.document_card()
+                .payload()
+                .get(name)
+                .map(|v| v.as_json().clone())
+        })
         .collect()
 }
 
@@ -139,7 +144,7 @@ proptest! {
         let quill = quill();
         let schema = quill
             .config()
-            .main
+            .document
             .fields
             .get(name)
             .expect("a declared field");
@@ -152,14 +157,14 @@ proptest! {
 
         let mut written = blank_doc();
         let write = written
-            .main_mut()
+            .document_card_mut()
             .commit_field(name, QuillValue::from_json(value.clone()), schema);
 
         if !CONTENT_FIELDS.contains(&name) {
             // Not conform's business: the typed write stays its canonicalizer.
             prop_assert!(diags.is_empty(), "{diags:?}");
             prop_assert_eq!(
-                conformed.main().payload().get(name).map(|v| v.as_json().clone()),
+                conformed.document_card().payload().get(name).map(|v| v.as_json().clone()),
                 Some(value),
             );
             return Ok(());
@@ -172,7 +177,7 @@ proptest! {
             }
             Err(_) => {
                 prop_assert_eq!(
-                    conformed.main().payload().get(name).map(|v| v.as_json().clone()),
+                    conformed.document_card().payload().get(name).map(|v| v.as_json().clone()),
                     Some(value),
                 );
                 prop_assert!(

@@ -20,7 +20,7 @@ const PLATE: &str = "#set page(width: 200pt, height: 120pt, margin: 12pt)\nink\n
 fn open() -> LiveSession {
     common::open(
         &quill(
-            &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+            &yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
             PLATE,
         ),
         &serde_json::json!({}),
@@ -100,7 +100,7 @@ fn the_ppi_a_refusal_names_renders_every_selected_page() {
     let plate = "#page(width: 100pt, height: 9000pt)[A]\n#page(width: 100pt, height: 12000pt)[B]\n";
     let session = common::open(
         &quill(
-            &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+            &yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
             plate,
         ),
         &serde_json::json!({}),

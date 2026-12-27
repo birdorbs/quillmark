@@ -40,7 +40,7 @@ pub struct DocumentAnchor {
     pub id: String,
     /// The body or content field holding the anchor.
     pub path: DocPath,
-    /// The `$id` of the composable card `path` names; `None` on the main
+    /// The `$id` of the composable card `path` names; `None` on the document card
     /// card.
     pub card_id: Option<String>,
     /// The text of the content line the anchor's start sits on, island slots
@@ -107,7 +107,12 @@ impl Document {
         // Bodies are content values whose markdown is an export projection, so a
         // round-trip canonicalizes them (leading and trailing blank lines are
         // dropped: a value, not a file).
-        emit_card(&mut out, self.main(), &DocPath::main(), anchors);
+        emit_card(
+            &mut out,
+            self.document_card(),
+            &DocPath::document(),
+            anchors,
+        );
 
         for (i, card) in self.cards().iter().enumerate() {
             ensure_blank_above(&mut out);
@@ -125,7 +130,7 @@ impl Document {
 }
 
 /// A card's `#` line, its fields block and its text, each apart by a blank
-/// line.
+/// line. An untitled document card writes no `#` line.
 /// A card of no fields writes no block, but where its text opens with code its
 /// card would read as one.
 fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Anchors>) {
@@ -137,16 +142,10 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
         .title()
         .map(|title| on_title_line(title, |title| spell(title, at.title())));
     let title = title.as_deref();
-    match card.kind().filter(|_| *at != DocPath::main()) {
-        Some(kind) => {
-            out.push_str(&card_line_for(kind, title));
-            out.push('\n');
-        }
-        None => {
-            if let Some(title) = title {
-                out.push_str(&format!("# {title}\n"));
-            }
-        }
+    let titled = title.is_some() || *at != DocPath::document();
+    if let Some(kind) = card.kind().filter(|_| titled) {
+        out.push_str(&card_line_for(kind, title));
+        out.push('\n');
     }
 
     let mut fields = String::new();
@@ -935,7 +934,12 @@ mod tests {
                 )
             })
             .document;
-        let parsed = doc.main().payload().get("v").expect("field 'v'").as_json();
+        let parsed = doc
+            .document_card()
+            .payload()
+            .get("v")
+            .expect("field 'v'")
+            .as_json();
         assert_eq!(
             parsed, &value,
             "scalar round-trip mismatch for {:?}: emitted as {:?}",

@@ -18,7 +18,7 @@ mod tests {
     const YAML: &str = r#"
 quill: { name: order, version: "1.0.0", backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       zeta:
         type: enum
@@ -51,10 +51,10 @@ schema:
         let keys = |v: &serde_json::Value| -> Vec<String> {
             v.as_object().unwrap().keys().cloned().collect()
         };
-        let fields = &schema["main"]["fields"];
+        let fields = &schema["document"]["fields"];
         assert_eq!(keys(fields), ["zeta", "alpha", "mike"]);
         assert_eq!(keys(&fields["alpha"]["properties"]), ["yankee", "bravo"]);
-        assert_eq!(keys(&schema), ["main", "zulu", "alpha"]);
+        assert_eq!(keys(&schema), ["document", "zulu", "alpha"]);
         assert_eq!(
             keys(&fields["zeta"]),
             [

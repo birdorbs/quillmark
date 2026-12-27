@@ -34,11 +34,11 @@ const STORED: &str = "~~~yaml\n$quill: q\nsubject: placeholder\n~~~\n\nMain pros
 fn stored() -> Document {
     let mut doc = parse(STORED);
     let subject = crate::document::import_body("The subject line").unwrap();
-    doc.main_mut()
+    doc.document_card_mut()
         .overwrite_field("subject", anchored(&subject, "subject", "s1"))
         .unwrap();
-    let body = anchored(doc.main().body(), "prose", "m1");
-    doc.main_mut().overwrite_body(body);
+    let body = anchored(doc.document_card().body(), "prose", "m1");
+    doc.document_card_mut().overwrite_body(body);
     anchor_card_body(&mut doc, 0, "apples", "a1");
     anchor_card_body(&mut doc, 1, "pears", "p1");
     anchor_card_body(&mut doc, 2, "memo", "x1");
@@ -83,9 +83,9 @@ fn aligned_cards_keep_their_anchors_and_the_receipt_names_the_rest() {
             Some(serde_json::json!("n1"))
         ]
     );
-    assert_eq!(anchor_ids(doc.main().body()), ["m1"]);
+    assert_eq!(anchor_ids(doc.document_card().body()), ["m1"]);
     let subject = doc
-        .main()
+        .document_card()
         .field_content("subject", Codec::Richtext)
         .unwrap()
         .unwrap();
@@ -118,12 +118,14 @@ fn an_omitted_ext_carries_when_the_card_aligns_by_text_or_the_kind_sequences_mat
     assert_eq!(keys[1].as_ref().unwrap()["app"]["key"], "n2");
 
     let mut doc = stored();
-    let main_ext = serde_json::Map::from_iter([("k".to_string(), serde_json::json!(1))]);
-    doc.main_mut().store_ext(main_ext.clone()).unwrap();
+    let document_ext = serde_json::Map::from_iter([("k".to_string(), serde_json::json!(1))]);
+    doc.document_card_mut()
+        .store_ext(document_ext.clone())
+        .unwrap();
     let _ = doc
         .revise("~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nFirst note about apples.\n")
         .unwrap();
-    assert_eq!(doc.main().ext(), Some(&main_ext));
+    assert_eq!(doc.document_card().ext(), Some(&document_ext));
     assert_eq!(doc.cards()[0].ext().unwrap()["app"]["key"], "n1");
 
     let mut doc = stored();
@@ -152,18 +154,18 @@ fn everything_else_lands_as_the_markdown_spells_it() {
     let _ = doc.revise(incoming).unwrap();
     assert_eq!(doc.quill_reference().to_string(), "other@1.2");
     assert_eq!(
-        doc.main().payload().get("qty").unwrap().as_json(),
+        doc.document_card().payload().get("qty").unwrap().as_json(),
         &serde_json::json!(4)
     );
     assert!(doc.cards().is_empty());
     let mut expected = parse(incoming);
     let subject = doc
-        .main()
+        .document_card()
         .field_content("subject", Codec::Richtext)
         .unwrap()
         .unwrap();
     expected
-        .main_mut()
+        .document_card_mut()
         .overwrite_field("subject", subject)
         .unwrap();
     assert_eq!(doc.to_markdown(), expected.to_markdown());
@@ -191,8 +193,8 @@ fn the_annotated_read_lists_each_anchor_at_its_field() {
     assert_eq!(
         listed,
         [
-            ("main.subject".to_string(), "s1", "The subject line"),
-            ("main.body".to_string(), "m1", "Main prose stays here."),
+            ("document.subject".to_string(), "s1", "The subject line"),
+            ("document.body".to_string(), "m1", "Main prose stays here."),
             (
                 "cards.note[0].items[1]".to_string(),
                 "i1",
@@ -336,8 +338,8 @@ fn an_annotated_read_revises_back_through_its_tags_and_tokens() {
     let mut doc = parse(
         "~~~\n$quill: memo@1.0.0\n~~~\n\nSee ![a](u.png) and the plan.\n\n# note ::\n\nA note.\n",
     );
-    let body = titled(&anchored(doc.main().body(), "plan", "p1"));
-    doc.main_mut().overwrite_body(body.clone());
+    let body = titled(&anchored(doc.document_card().body(), "plan", "p1"));
+    doc.document_card_mut().overwrite_body(body.clone());
     let read = doc.to_markdown_annotated().markdown;
     assert!(read.contains("See <qm-island ref=\"isl-0\"></qm-island> and the <qm-anchor ref=\"p1\"></qm-anchor>plan."), "{read}");
 
@@ -352,7 +354,7 @@ fn an_annotated_read_revises_back_through_its_tags_and_tokens() {
         "{:?}",
         receipt.dropped_anchors
     );
-    let revised = doc.main().body();
+    let revised = doc.document_card().body();
     assert_eq!(revised.text, "Now the plan, beside \u{FFFC}.");
     assert_eq!(revised.islands, body.islands);
     let p1 = revised.anchor("p1").unwrap();
@@ -381,7 +383,7 @@ fn a_tag_naming_nothing_stored_drops_reported_at_its_card() {
     assert_eq!(
         reported,
         [
-            ("main.body", "qm-anchor[ref]"),
+            ("document.body", "qm-anchor[ref]"),
             ("cards.note[0].body", "qm-island[ref]")
         ]
     );

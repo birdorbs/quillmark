@@ -17,7 +17,7 @@ def test_quill_properties(engine):
     assert list(metadata) == ["name", "version", "backend", "author", "description"]
     assert quill.backend_id == "typst"
 
-    assert "fields" in quill.schema["main"]
+    assert "fields" in quill.schema["document"]
     assert quill.schema["milestone"]["label"] == "Milestone"
     assert "title" not in quill.schema["milestone"]
     assert OutputFormat.PDF in engine.supported_formats(quill)
@@ -69,7 +69,7 @@ def test_warnings_carry_the_loads_advisories(tmp_path):
     quill_dir.mkdir()
     (quill_dir / "Quill.yaml").write_text(
         'quill:\n  name: "warn"\n  version: "1.0.0"\n  backend: "typst"\n  description: "W"\n'
-        "schema:\n  main:\n    fields:\n      title: { type: text }\n"
+        "schema:\n  document:\n    fields:\n      title: { type: text }\n"
         "  skills:\n"
         "    fields:\n      items: { type: array, items: { type: text } }\n"
     )

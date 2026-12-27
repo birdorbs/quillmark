@@ -2,7 +2,7 @@
 //!
 //! A `# word ::` line at column zero opens a card, and a `yaml` fence on the
 //! next line that is not blank holds its fields; a file opens the same way,
-//! its `# title` line optional. Everything else is text, where either is
+//! its `# document ::` line optional, or a bare `# title` in its place. Everything else is text, where either is
 //! literal inside a CommonMark fenced code block.
 //!
 //! Ordinary fences are read inside CommonMark containers, list items and block
@@ -562,7 +562,7 @@ fn text_path(sections: &[Section]) -> DocPath {
     let index = sections.len().saturating_sub(1);
     match sections.last().and_then(|s| s.kind.as_deref()) {
         Some(kind) => DocPath::card(Some(kind), index - 1).body(),
-        None => DocPath::main_body(),
+        None => DocPath::document_body(),
     }
 }
 
@@ -606,6 +606,9 @@ fn heading_warning(
     ))
 }
 
+/// The kind the document card's line names.
+pub(super) const DOCUMENT_KIND: &str = "document";
+
 /// The line opening a card of `kind` titled `title`, a title's markdown.
 pub(crate) fn card_line_for(kind: &str, title: Option<&str>) -> String {
     match title {
@@ -626,7 +629,12 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
     let mut closers = Closers::default();
     let mut title = None;
     if let Some(card) = card_line_at(lines.line_text(k)) {
-        check_kind(card, k + 1, true)?;
+        if card.word != DOCUMENT_KIND {
+            check_kind(card, k + 1, true)?;
+        } else {
+            title = Some(card.title.to_string()).filter(|title| !title.is_empty());
+            k += 1;
+        }
     } else if let Some((text, below)) = document_title(&lines, k) {
         title = Some(text).filter(|text| !text.is_empty());
         k = below;
@@ -949,14 +957,17 @@ fn byte_at(lines: &Lines<'_>, k: usize) -> usize {
 }
 
 /// Refuse a card line at `line` whose word names no kind a card can have.
-/// `first` where it opens the file, as the document's title would.
+/// `first` where it opens the file, where the document card's line stands.
 fn check_kind(card: CardLine<'_>, line: usize, first: bool) -> Result<(), ParseError> {
     use super::meta::{CardKindError, validate_composable_kind};
     let CardLine { word, title, .. } = card;
     let shown = card_line_for(word, Some(title).filter(|title| !title.is_empty()));
     let escaped = shown.replacen("::", "\\::", 1);
     let keep = match first {
-        true => format!("To title the document with these words, write `{escaped}`."),
+        true => format!(
+            "To title the document with these words, write `# {DOCUMENT_KIND} :: {}`.",
+            escaped.trim_start_matches("# ")
+        ),
         false => format!("For a heading in the text, write `{escaped}`."),
     };
     validate_composable_kind(word).map_err(|e| {
@@ -966,9 +977,10 @@ fn check_kind(card: CardLine<'_>, line: usize, first: bool) -> Result<(), ParseE
                 format!("Write the kind as the quill declares it. {keep}"),
             ),
             CardKindError::Reserved => (
-                "`main` is reserved for the document itself",
+                "a document has one document card, which opens the file",
                 format!(
-                    "Title the document with a `# <title>` line at the top of the file. {keep}"
+                    "Title the document with a `# {DOCUMENT_KIND} :: <title>` line at the top of \
+                     the file. {keep}"
                 ),
             ),
         };

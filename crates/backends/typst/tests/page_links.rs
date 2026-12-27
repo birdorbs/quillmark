@@ -22,7 +22,7 @@ fn open(markdown: &str) -> LiveSession {
 fn open_plate(plate: &str, markdown: &str) -> LiveSession {
     common::open(
         &common::quill_with_plate(
-            &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+            &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
             plate,
         ),
         &serde_json::json!({ "$body": common::content(markdown) }),

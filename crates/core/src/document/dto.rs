@@ -42,6 +42,7 @@ use quillmark_content::lines::model::Lines;
 use quillmark_content::markdown::ImportError;
 use quillmark_content::model::Content as ContentModel;
 
+use super::fences::DOCUMENT_KIND;
 use super::meta::validate_composable_kind;
 use super::payload::{
     MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, literal_title, trim_comment_text,
@@ -172,6 +173,15 @@ impl std::fmt::Display for StorageError {
 
 impl std::error::Error for StorageError {}
 
+/// The document card's kind as every tag stores it. A row says `main` where the
+/// rest of Quillmark says `document`.
+const STORED_DOCUMENT_KIND: &str = "main";
+
+/// The kind a stored composable card of kind `document` reads as. A row may
+/// hold one, stored where that was a kind like any other, and no composable
+/// card can be named so.
+const RENAMED_DOCUMENT_KIND: &str = "document_";
+
 /// Frozen `0.155.0` representation of a [`Document`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -185,7 +195,7 @@ pub struct DocumentV0_155_0 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CardV0_155_0 {
-    /// Absent, the main card's reads as `main`, and a composable card folds
+    /// Absent, the document card's reads as `main`, and a composable card folds
     /// into the body above it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
@@ -472,7 +482,10 @@ impl From<Document> for StoredDocument {
 impl From<&Document> for DocumentV0_155_0 {
     fn from(doc: &Document) -> Self {
         DocumentV0_155_0 {
-            main: CardV0_155_0::from(doc.main()),
+            main: CardV0_155_0 {
+                kind: Some(STORED_DOCUMENT_KIND.to_string()),
+                ..CardV0_155_0::from(doc.document_card())
+            },
             cards: doc.cards().iter().map(CardV0_155_0::from).collect(),
         }
     }
@@ -769,37 +782,57 @@ pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError
     }
 }
 
+/// The warning a row owes for a composable card read as
+/// [`RENAMED_DOCUMENT_KIND`]. The host stores the row again, as it does any
+/// other the read rewrote.
+fn renamed_kind() -> crate::error::Diagnostic {
+    let mut warning = super::noncanonical_read();
+    warning.message = format!(
+        "the kind `{DOCUMENT_KIND}` is the document card's, so a stored card of that kind reads \
+         as `{RENAMED_DOCUMENT_KIND}`"
+    );
+    warning.hint = Some(format!(
+        "rename the quill's card kind `{DOCUMENT_KIND}` to `{RENAMED_DOCUMENT_KIND}`, and store \
+         the document again"
+    ));
+    warning
+}
+
 fn document_from_stored(payload: DocumentV0_155_0) -> Result<super::Parsed, StorageError> {
     let mut warnings = Vec::new();
     let (mut main, rewritten) = card_from_stored(payload.main)?;
-    warnings.extend(rewritten.warnings(&crate::path::DocPath::main()));
+    warnings.extend(rewritten.warnings(&crate::path::DocPath::document()));
     if main.quill().is_none() {
         return Err(StorageError::Malformed(
-            "main card must carry a $quill entry".into(),
+            "document card must carry a $quill entry".into(),
         ));
     }
     if main.id().is_some() {
         return Err(StorageError::Malformed(
-            "main card must not carry a $id entry: it is addressed as `main`".into(),
+            "document card must not carry a $id entry: it is addressed as `document`".into(),
         ));
     }
-    // The root's `$kind` is `main` by position: any other value emits a root
-    // block the parser rejects. An absent one is synthesised so the emit
-    // stays parseable, as the parser does.
     match main.kind() {
-        Some("main") => {}
-        None => main.payload_mut().set_kind("main"),
+        Some(STORED_DOCUMENT_KIND) | None => main.payload_mut().set_kind(DOCUMENT_KIND),
         Some(other) => {
             return Err(StorageError::Malformed(format!(
-                "main card has $kind {other:?}, but `main` is reserved for \
-                 the document root"
+                "the document card's stored kind is {other:?}, where a row holds \
+                 {STORED_DOCUMENT_KIND:?}"
             )));
         }
     }
     let mut cards = Vec::with_capacity(payload.cards.len());
     for (index, card) in payload.cards.into_iter().enumerate() {
-        let (card, rewritten) = card_from_stored(card)?;
-        warnings.extend(rewritten.warnings(&crate::path::DocPath::card(card.kind(), index)));
+        let (mut card, rewritten) = card_from_stored(card)?;
+        let renamed = card.kind() == Some(DOCUMENT_KIND);
+        if renamed {
+            card.payload_mut().set_kind(RENAMED_DOCUMENT_KIND);
+        }
+        let at = crate::path::DocPath::card(card.kind(), index);
+        if renamed {
+            warnings.push(renamed_kind().with_path(at.to_string()));
+        }
+        warnings.extend(rewritten.warnings(&at));
         cards.push(card);
     }
     let mut kindless = false;
@@ -847,7 +880,7 @@ fn document_from_stored(payload: DocumentV0_155_0) -> Result<super::Parsed, Stor
     let doc = if kindless {
         fold_kindless(main, cards)?
     } else {
-        Document::from_main_and_cards(main, cards)
+        Document::from_parts(main, cards)
     };
     within_card_ceiling(doc).map(|document| super::Parsed { document, warnings })
 }
@@ -892,7 +925,7 @@ fn fold_kindless(mut main: Card, cards: Vec<Card>) -> Result<Document, StorageEr
         body.validate().map_err(|e| malformed(&e))?;
         target.set_body(body);
     }
-    Ok(Document::from_main_and_cards(main, kept))
+    Ok(Document::from_parts(main, kept))
 }
 
 /// `yaml` as one untagged code block, imported as markdown so its text is
@@ -1239,7 +1272,7 @@ This body and the metadata above are an indorsement card.
                 .push(Container::new(id.clone(), ContainerKind::Quote));
             body.blocks[0].path.push(id);
         }
-        doc.main_mut().overwrite_body(body);
+        doc.document_card_mut().overwrite_body(body);
         let err = serde_json::to_string(&doc).expect_err("write refuses what load would reject");
         assert!(err.to_string().contains("nests 13 deep"), "{err}");
     }
@@ -1267,7 +1300,7 @@ This body and the metadata above are an indorsement card.
             },
             None,
         );
-        doc.main_mut()
+        doc.document_card_mut()
             .commit_field("intro", crate::value::QuillValue::from_json(json), &schema)
             .unwrap();
 
@@ -1278,7 +1311,7 @@ This body and the metadata above are an indorsement card.
             "content field must survive storage round-trip"
         );
         let read = restored
-            .main()
+            .document_card()
             .field_content("intro", Codec::Richtext)
             .unwrap()
             .unwrap();
@@ -1380,7 +1413,7 @@ This body and the metadata above are an indorsement card.
             "text": "a",
         });
         let doc: Document = serde_json::from_value(row.into()).unwrap();
-        assert!(doc.main().body().blocks[0].path.is_empty());
+        assert!(doc.document_card().body().blocks[0].path.is_empty());
         let rewritten = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&rewritten).as_deref(),
@@ -1404,7 +1437,13 @@ This body and the metadata above are an indorsement card.
             let stored = row(schema, field, serde_json::json!([]));
             let doc: Document = serde_json::from_value(stored.into()).unwrap();
             let content = Codec::Richtext
-                .decode_field(doc.main().payload().get("intro").unwrap().as_json())
+                .decode_field(
+                    doc.document_card()
+                        .payload()
+                        .get("intro")
+                        .unwrap()
+                        .as_json(),
+                )
                 .expect("the legacy spelling still decodes");
             assert_eq!(
                 content.blocks[0].kind,
@@ -1551,7 +1590,7 @@ This body and the metadata above are an indorsement card.
         let body = super::super::import_body("Conclusion. ![c](c.png)").unwrap();
         let kindless = Card::from_parts(kindless, body);
         let stored = Document {
-            main: parsed.main().clone(),
+            document_card: parsed.document_card().clone(),
             cards: vec![kindless, parsed.cards()[0].clone()],
         };
 
@@ -1578,10 +1617,10 @@ This body and the metadata above are an indorsement card.
         assert_eq!(restored.cards().len(), 1);
         assert_eq!(restored.cards()[0].kind(), Some("note"));
         assert_eq!(
-            restored.main().body_markdown(),
+            restored.document_card().body_markdown(),
             "Intro. ![a](a.png)\n\n```\n# note\nname: server\n```\n\nConclusion. ![c](c.png)"
         );
-        let main = restored.main().body();
+        let main = restored.document_card().body();
         let islands: Vec<&str> = main.islands.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(islands, ["isl-1", "isl-2"]);
         let anchors: Vec<(String, String)> = main
@@ -1694,9 +1733,9 @@ This body and the metadata above are an indorsement card.
         let canonical = ContentModel::from_value_lenient(&noncanonical)
             .unwrap()
             .content;
-        assert_eq!(doc.main().body(), &canonical);
+        assert_eq!(doc.document_card().body(), &canonical);
         assert_eq!(
-            doc.main()
+            doc.document_card()
                 .payload()
                 .get("note")
                 .map(|v| v.as_json().clone()),
@@ -1750,7 +1789,7 @@ This body and the metadata above are an indorsement card.
         );
         let doc = parsed.document;
         assert_eq!(
-            doc.main().body(),
+            doc.document_card().body(),
             &ContentModel::from_value(&body("src")).unwrap()
         );
         let saved = serde_json::to_value(&doc).unwrap();
@@ -1760,7 +1799,7 @@ This body and the metadata above are an indorsement card.
 
     /// A document holding a composable card saves under the newest tag, each card's
     /// `$id` an `id` item; an older row's cards mint theirs on load, the same
-    /// ids on every load; a bad, duplicated, or main-card id refuses.
+    /// ids on every load; a bad, duplicated, or document-card id refuses.
     #[test]
     fn a_card_id_saves_under_the_newest_tag() {
         let doc = sample();
@@ -1855,9 +1894,18 @@ This body and the metadata above are an indorsement card.
             let first: Document = serde_json::from_value(row.clone()).unwrap();
             let second: Document = serde_json::from_value(row).unwrap();
             assert_eq!(first, second, "{schema}");
-            assert_eq!(first.main().body().text, "one\u{2028}two", "{schema}");
-            assert_eq!(first.main().body().anchors.len(), 1, "{schema}");
-            let field = first.main().payload().get("intro").unwrap().as_json();
+            assert_eq!(
+                first.document_card().body().text,
+                "one\u{2028}two",
+                "{schema}"
+            );
+            assert_eq!(first.document_card().body().anchors.len(), 1, "{schema}");
+            let field = first
+                .document_card()
+                .payload()
+                .get("intro")
+                .unwrap()
+                .as_json();
             assert!(
                 ContentModel::from_value(field).is_ok() && field.get("lines").is_none(),
                 "{schema}"
@@ -1900,7 +1948,7 @@ This body and the metadata above are an indorsement card.
                 "{schema}: {paths:?}"
             );
             assert!(paths.iter().any(|p| p == "main"), "{schema}: {paths:?}");
-            let seed = parsed.document.main().seed().unwrap();
+            let seed = parsed.document.document_card().seed().unwrap();
             let blurb = &seed["note"]["blurb"];
             assert!(
                 ContentModel::from_value(blurb).is_ok() && blurb.get("lines").is_none(),

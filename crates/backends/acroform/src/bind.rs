@@ -417,7 +417,7 @@ quill:
   backend: acroform
   description: bind-test schema
 schema:
-  main:
+  document:
     fields:
       full_name:
         type: text
@@ -633,7 +633,7 @@ schema:
         let yaml = r#"
 quill: { name: capped, version: 0.1.0, backend: acroform, description: x }
 schema:
-  main:
+  document:
     fields:
       ssn: { type: text, max: 9 }
       statements:

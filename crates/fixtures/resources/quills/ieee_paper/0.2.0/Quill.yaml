@@ -8,7 +8,7 @@ quill:
   homepage: https://typst.app/universe/package/charged-ieee
   requires: ">=0.155"
 schema:
-  main:
+  document:
     label: Paper
     description: The paper's title block, references and, as its body, the abstract. The text is in the section cards.
     body:

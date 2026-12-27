@@ -7,7 +7,7 @@ mod properties;
 
 const SCHEMA: &str = r#"
 schema:
-  main:
+  document:
     title: Memo
     description: A one-page memo.
     body:
@@ -204,7 +204,7 @@ fn a_document_exports_in_the_values_form_and_imports_back_equal() {
     let quill = quill();
     let parsed = quill.parse(MARKDOWN).expect("parses");
     let mut document = parsed.document;
-    document.main_mut().remove_ext();
+    document.document_card_mut().remove_ext();
     let authored = quill.to_authoring(&document);
     assert_eq!(
         authored,
@@ -243,7 +243,7 @@ fn a_value_the_schema_refuses_lands_and_validates_at_its_document_path() {
         imported
             .warnings
             .iter()
-            .any(|d| d.path.as_deref() == Some("main.subject")),
+            .any(|d| d.path.as_deref() == Some("document.subject")),
         "{:?}",
         imported.warnings
     );
@@ -252,7 +252,7 @@ fn a_value_the_schema_refuses_lands_and_validates_at_its_document_path() {
         .into_iter()
         .filter_map(|d| d.path)
         .collect();
-    assert!(paths.contains(&"main.count".to_string()), "{paths:?}");
+    assert!(paths.contains(&"document.count".to_string()), "{paths:?}");
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn a_shape_the_document_does_not_take_is_refused_with_every_error() {
         refusals(json!({ "fields": { "$ext": {} } })),
         [(
             "edit::invalid_field_name".to_string(),
-            Some("main.$ext".to_string())
+            Some("document.$ext".to_string())
         )]
     );
 }
@@ -317,7 +317,7 @@ fn a_shape_the_document_does_not_take_is_refused_with_every_error() {
 #[test]
 fn a_title_crosses_beside_the_fields_or_as_the_field_that_takes_it() {
     let quill = quill_from_yaml(&with_header(
-        "schema:\n  main:\n    title: { description: What it is called. }\n    fields: {}\n  chapter:\n    fields:\n      title: { type: text }\n  note:\n    fields: {}\n",
+        "schema:\n  document:\n    title: { description: What it is called. }\n    fields: {}\n  chapter:\n    fields:\n      title: { type: text }\n  note:\n    fields: {}\n",
     ));
     let schema = quill.config().authoring_schema();
     let title = &schema["properties"]["title"];
@@ -355,7 +355,7 @@ fn a_title_crosses_beside_the_fields_or_as_the_field_that_takes_it() {
         .from_authoring(&json!({ "fields": { "title": "Held *as* one" } }))
         .unwrap();
     assert_eq!(
-        moved.document.main().title_markdown().as_deref(),
+        moved.document.document_card().title_markdown().as_deref(),
         Some("Held *as* one")
     );
 }

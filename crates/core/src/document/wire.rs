@@ -53,12 +53,12 @@ pub struct CardWire {
     /// none. Kept non-optional to match the binding read shape.
     #[serde(default)]
     pub kind: String,
-    /// A composable card's `$id`. Omitted on the main card, and on input for
+    /// A composable card's `$id`. Omitted on the document card, and on input for
     /// a card that mints one where it is placed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// The block's `$quill` reference string (`name@version`), present on the
-    /// main card only. Omitted when absent.
+    /// document card only. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quill: Option<String>,
     /// The card's title, one line of canonical Content-JSON. A markdown string
@@ -69,7 +69,7 @@ pub struct CardWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ext: Option<JsonMap<String, JsonValue>>,
     /// The block's `$seed` map (keyed by card-kind), if declared. Present on
-    /// the main card only. Omitted when absent.
+    /// the document card only. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<JsonMap<String, JsonValue>>,
     /// User fields and comments, in source order.
@@ -329,7 +329,7 @@ mod tests {
             PayloadItem::field("count", QuillValue::from_json(json!(3))),
         ]);
         payload.set_quill("memo@1.2.3".parse().unwrap());
-        payload.set_kind("main");
+        payload.set_kind("document");
         let card = Card::from_parts(payload, crate::document::import_body("body text").unwrap());
 
         let wire = CardWire::from(&card);

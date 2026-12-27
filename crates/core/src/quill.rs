@@ -31,7 +31,7 @@ pub use fill::blank;
 pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
 pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
 pub(crate) use resolved::resolve_document;
-pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};
+pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedDocumentCard, ResolvedField};
 pub use schema::{
     AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_BIBLIOGRAPHY_KEY,
     QUILLMARK_IMAGE_KEY, QUILLMARK_MAX_ITEMS_KEY, QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY,

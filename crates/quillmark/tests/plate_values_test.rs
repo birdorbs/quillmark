@@ -11,12 +11,12 @@ use serde_json::json;
 
 mod common;
 
-/// A typst quill whose `main` card is `main`'s YAML, under a plate importing
+/// A typst quill whose `document` card is `document`'s YAML, under a plate importing
 /// the helper as `qm`.
 fn quill(main: &str, plate: &str) -> Quill {
     let yaml = format!(
         "quill:\n  name: cells\n  version: 1.0.0\n  backend: typst\n  description: d\n\
-         typst:\n  plate_file: plate.typ\nschema:\n  main:\n{main}"
+         typst:\n  plate_file: plate.typ\nschema:\n  document:\n{main}"
     );
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}\nok\n");
     common::quill_from_files(&[("Quill.yaml", &yaml), ("plate.typ", &plate)])
@@ -128,9 +128,9 @@ fn a_string_that_is_no_key_renders_nothing_and_warns_where_it_is_named() {
     assert_eq!(
         warned,
         [
-            ("image::invalid_key", "main.photo", None),
-            ("image::invalid_key", "main.body", Some("https")),
-            ("image::missing", "main.body", None),
+            ("image::invalid_key", "document.photo", None),
+            ("image::invalid_key", "document.body", Some("https")),
+            ("image::missing", "document.body", None),
         ]
     );
 
