@@ -106,6 +106,45 @@ pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// A warning for each key of a `Form.yaml` entry that no entry has, such as a
+/// misspelled `tooltip`.
+pub fn unknown_keys(source: &Quill) -> Vec<Diagnostic> {
+    const KEYS: &[&str] = &[
+        "name",
+        "schema_field",
+        "page",
+        "rect",
+        "tooltip",
+        "option",
+        "type",
+        "multiline",
+        "options",
+    ];
+    let form: serde_json::Value = form_spec_bytes(source.files())
+        .ok()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|text| quillmark_core::value::from_yaml_str(text).ok())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for list in ["fields", "widgets"] {
+        for entry in form[list].as_array().into_iter().flatten() {
+            for (key, _) in entry.as_object().into_iter().flatten() {
+                if !KEYS.contains(&key.as_str()) {
+                    let message = format!(
+                        "{FORM_YAML} entry {} has an unknown key `{key}`",
+                        entry["name"]
+                    );
+                    out.push(
+                        Diagnostic::new(Severity::Warning, message)
+                            .with_code("acroform::unknown_key".to_string()),
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
 struct Form {
     base_pdf: Vec<u8>,
     /// Per page, `/CropBox` ∩ `/MediaBox`: the box hayro rasterizes, whose

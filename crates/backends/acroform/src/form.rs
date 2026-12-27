@@ -6,8 +6,8 @@
 //! in `fields` names a `schema_field` and derives its kind, options, multiline
 //! and tooltip from the resolved schema, so the two cannot drift; a widget in
 //! `widgets` has no schema field (a signer fills it) and declares its own
-//! `type`. Unknown keys are ignored, so a later minor that only adds keys loads
-//! on any Quillmark release reading its major.
+//! `type`. Unknown keys load, so a later minor that only adds keys loads on any
+//! Quillmark release reading its major, and a check warns of each.
 
 use quillmark_core::error::{Diagnostic, Severity, YamlError};
 use quillmark_core::version::Version;
