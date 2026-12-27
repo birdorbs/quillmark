@@ -361,12 +361,8 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  title: \"{f}\"\n", "title_template"),
         ("  title: { bogus: 1 }\n", "invalid_title"),
         ("  label: Memo\n  title: Memo\n", "invalid_title"),
-        ("  title: { default: 47 }\n", "richtext_default_import"),
-        (
-            "  title: { max: 3, default: abcd }\n",
-            "default_over_length",
-        ),
-        ("  title: { default: }\n", "blank_key"),
+        ("  title: { default: Untitled }\n", "invalid_title"),
+        ("  title: { example: }\n", "blank_key"),
         (
             "  title:\n  fields:\n    title: { type: text }\n",
             "reserved_field_name",
@@ -875,13 +871,12 @@ fn a_text_title_is_the_label_and_any_other_declares_the_title() {
     assert_eq!(bare.label.as_deref(), Some("Memo"));
     assert_eq!(bare.title, Some(TitleCardSchema::default()));
 
-    let described = load("  title: { description: The subject., default: \"A *b*\", max: 9 }\n");
+    let described = load("  title: { description: The subject., example: \"A *b*\", max: 9 }\n");
     let title = described.title.as_ref().expect("a declared title").field();
     assert_eq!(title.r#type, FieldType::RichText { shape: Shape::Line });
-    assert!(title.default_content.is_some(), "the default is imported");
     assert_eq!(
         serde_json::to_value(&described).unwrap()["title"],
-        serde_json::json!({ "description": "The subject.", "default": "A *b*", "max": 9 })
+        serde_json::json!({ "description": "The subject.", "example": "A *b*", "max": 9 })
     );
 }
 
@@ -1143,7 +1138,7 @@ const TITLES: &str = r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
   document:
-    title: { default: "Untitled *book*", max: 30 }
+    title: { max: 30 }
     fields: {}
   chapter:
     fields:
@@ -1157,7 +1152,8 @@ schema:
 
 /// A plate reads the title where its kind prints one: a described title as
 /// `$title`, a declared `title` field as that field, and a kind of neither
-/// sort carries none. A blank one prints the default, and `resolve` agrees.
+/// sort carries none. A blank one prints blank whatever `default:` its field
+/// declares, and `resolve` agrees.
 #[test]
 fn a_title_reaches_the_plate_where_its_kind_prints_one() {
     let quill = quill_from_yaml(TITLES);
@@ -1206,10 +1202,82 @@ fn a_title_reaches_the_plate_where_its_kind_prints_one() {
     for blank in ["title: \"\"", "title:", "# none"] {
         let plate = compiled(blank);
         let cards = &plate["$cards"];
-        assert_eq!(text(&plate["$title"]).as_deref(), Some("Untitled book"));
-        assert_eq!(text(&cards[0]["title"]).as_deref(), Some("Untitled"));
+        assert_eq!(text(&plate["$title"]).as_deref(), Some(""));
+        assert_eq!(text(&cards[0]["title"]).as_deref(), Some(""));
         assert_eq!(text(&cards[1]["title"]).as_deref(), Some(""));
     }
+}
+
+/// A row older than titles that never set one is owed its quill's `default:`:
+/// printed before a `conform`, and the title's own words after it. A blank one
+/// was the writer's, and a `default:` titles nothing else.
+#[test]
+fn an_older_rows_unset_title_becomes_the_quills_default() {
+    let quill = quill_from_yaml(TITLES);
+    let row = |tag: &str, title: &str| {
+        let body = match tag {
+            "0.129.0" | "0.131.0" => {
+                r#"{"text":"","lines":[{"kind":"para","containers":[]}],"marks":[],"islands":[]}"#
+            }
+            _ => r#"{"text":"","blocks":[{"id":"b0","kind":"para"}],"marks":[],"islands":[]}"#,
+        };
+        format!(
+            r#"{{"schema":"quillmark/document@{tag}","main":{{"payload":{{"items":[{{"type":"quill","value":"q@1.0"}},{{"type":"kind","value":"main"}}]}},"body":{body}}},"cards":[{{"payload":{{"items":[{{"type":"kind","value":"chapter"}}{title}]}},"body":{body}}}]}}"#
+        )
+    };
+    let field = |value: &str| format!(r#",{{"type":"field","key":"title","value":{value}}}"#);
+    let printed = |doc: &Document| {
+        let plate = quill.compile_data(doc, test_date()).unwrap();
+        let resolved = quill.resolve(doc, test_date());
+        let title = &plate["$cards"][0]["title"];
+        assert_eq!(resolved.cards[0].fields[0].value.as_json(), title);
+        title["text"].as_str().unwrap().to_string()
+    };
+    let titled = |doc: &Document| doc.cards()[0].title().map(|title| title.text);
+    for tag in [
+        "0.129.0", "0.131.0", "0.134.0", "0.135.0", "0.153.0", "0.154.0",
+    ] {
+        for (title, want) in [
+            (String::new(), "Untitled"),
+            (field("null"), "Untitled"),
+            (field("\"\""), ""),
+            (field("\"Dawn\""), "Dawn"),
+        ] {
+            let mut doc = Document::from_stored(&row(tag, &title)).unwrap().document;
+            assert_eq!(printed(&doc), want, "{tag} {title}");
+            quill.conform(&mut doc).unwrap();
+            assert_eq!(titled(&doc).unwrap_or_default(), want, "{tag} {title}");
+            let again = Document::from_stored(&serde_json::to_string(&doc).unwrap())
+                .unwrap()
+                .document;
+            assert_eq!(printed(&again), want, "{tag} {title}");
+
+            let mut cleared = Document::from_stored(&row(tag, &title)).unwrap().document;
+            quill
+                .writer(&mut cleared)
+                .card(0)
+                .unwrap()
+                .set("title", serde_json::Value::Null)
+                .unwrap();
+            quill.conform(&mut cleared).unwrap();
+            assert_eq!(titled(&cleared), None, "{tag} {title}");
+        }
+    }
+
+    let mut saved = Document::parse("~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter ::\n")
+        .unwrap()
+        .document;
+    quill.conform(&mut saved).unwrap();
+    let mut saved = Document::from_stored(&serde_json::to_string(&saved).unwrap())
+        .unwrap()
+        .document;
+    quill.conform(&mut saved).unwrap();
+    assert_eq!((titled(&saved), printed(&saved)), (None, String::new()));
+    let schema = serde_json::to_value(quill.config().card_kind("chapter")).unwrap();
+    assert!(
+        schema["fields"]["title"].get("default").is_none(),
+        "{schema}"
+    );
 }
 
 /// A title is held to its `max:`, and one no kind prints that is no line of

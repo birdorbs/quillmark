@@ -765,7 +765,7 @@ schema:
 
   indorsement:
     label: Endorsement
-    title: { description: Who endorses, default: "The *next* office", max: 40 }
+    title: { description: Who endorses, example: "The *next* office", max: 40 }
     body:
     description: Indorsement
     fields:
@@ -816,7 +816,7 @@ schema:
     expect(schema.indorsement.label).toBe('Endorsement')
     expect(schema.indorsement.title).toEqual({
       description: 'Who endorses',
-      default: 'The *next* office',
+      example: 'The *next* office',
       max: 40,
     })
     expect(schema.document).not.toHaveProperty('label')

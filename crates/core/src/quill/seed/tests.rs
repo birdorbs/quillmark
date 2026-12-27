@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::quill::{has_code, quill_from_yaml, test_date};
 use crate::{
-    document::{Document, SeedOverlay},
+    document::{Card, Document, SeedOverlay},
     error::Severity,
 };
 
@@ -459,6 +459,57 @@ fn an_overlay_seeds_the_title() {
     assert_eq!(warned[0].path.as_deref(), Some("$seed.note.$title"));
 }
 
+/// A new card of a kind that prints a title starts with one: its seed's, else
+/// the kind's label. A blank `$title` starts it untitled.
+#[test]
+fn a_new_card_starts_titled_where_its_kind_prints_one() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: titled_seed, version: "1.0.0", backend: typst, description: x }
+schema:
+  document: { title: { description: x } }
+  road_test: { title: { description: x } }
+  finding: { label: Weakness, title: { description: x } }
+  chapter: { fields: { title: { type: text } } }
+  section: { title: { description: x }, seed: { $title: Section Title } }
+  aside: { title: { description: x }, seed: { $title: "" } }
+  lines: { fields: { title: { type: text } }, seed: { title: "" } }
+  short: { title: { max: 3 } }
+  indorsement: { fields: { from: { type: text } } }
+"#,
+    );
+    let titles: Vec<_> = quill
+        .seed_document()
+        .cards()
+        .iter()
+        .map(Card::title_markdown)
+        .collect();
+    assert_eq!(
+        titles.iter().map(Option::as_deref).collect::<Vec<_>>(),
+        [
+            Some("Road test"),
+            Some("Weakness"),
+            Some("Chapter"),
+            Some("Section Title"),
+            None,
+            None,
+            None,
+            None,
+        ]
+    );
+    assert_eq!(quill.seed_document().document_card().title_markdown(), None);
+    let seeded = |kind, value| {
+        let card = quill.seed_card(kind, Some(&overlay(value))).unwrap();
+        card.title_markdown()
+    };
+    assert_eq!(seeded("section", json!({})).as_deref(), Some("Section"));
+    assert_eq!(
+        seeded("section", json!({"$title": "Dawn"})).as_deref(),
+        Some("Dawn")
+    );
+    assert_eq!(seeded("section", json!({"$title": ""})), None);
+}
+
 /// A seed's `title` key names a field, so it is no title: undeclared where the
 /// kind has no such field, and the field's value where it does.
 #[test]
@@ -485,7 +536,9 @@ schema:
 
     for note in ["{ title: { description: Its name } }", "{ fields: {} }"] {
         let quill = quill_from_yaml(&quill_yaml(note));
-        assert_eq!(seeded(&quill, json!({"title": "A note"})), (None, None));
+        let (title, field) = seeded(&quill, json!({"title": "A note"}));
+        assert_ne!(title.as_deref(), Some("A note"));
+        assert_eq!(field.is_some(), title.is_some());
         let warned = quill.validate(&document);
         assert!(
             has_code(&warned, "validation::seed_unknown_field"),

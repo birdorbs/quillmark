@@ -204,6 +204,10 @@ pub struct CardV0_155_0 {
     pub title: Option<StoredContent>,
     pub payload: PayloadV0_155_0,
     pub body: StoredContent,
+    /// Whether the row is older than titles and never set this one. No row
+    /// holds it.
+    #[serde(skip)]
+    pub(crate) title_owed: bool,
 }
 
 /// Frozen `0.155.0` representation of a [`Payload`].
@@ -501,6 +505,7 @@ impl From<&Card> for CardV0_155_0 {
             title: card.title().as_ref().map(stored),
             payload: PayloadV0_155_0::from(card.payload()),
             body: stored(card.body()),
+            title_owed: false,
         }
     }
 }
@@ -514,6 +519,8 @@ fn card_out_of_payload(
     body: StoredContent,
 ) -> Result<CardV0_155_0, StorageError> {
     let mut kind = None;
+    let sets_title = |item: &PayloadItemV0_124_0| matches!(item, PayloadItemV0_124_0::Field { key, value } if key == TITLE_FIELD && !value.is_null());
+    let title_owed = !payload.items.iter().any(sets_title);
     let mut items: Vec<PayloadItemV0_155_0> = Vec::with_capacity(payload.items.len());
     let mut after_kind = false;
     for item in payload.items {
@@ -559,6 +566,7 @@ fn card_out_of_payload(
             nested_comments: payload.nested_comments,
         },
         body,
+        title_owed,
     })
 }
 
@@ -1066,6 +1074,9 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
         }
         payload.set_title(Some(&title.content));
         rewritten.title |= payload.title().as_ref() != Some(&title.content);
+    }
+    if card.title_owed {
+        payload.owe_title();
     }
     if let Some(kind) = card.kind {
         payload.set_kind(kind);

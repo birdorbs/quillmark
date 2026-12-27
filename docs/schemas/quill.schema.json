@@ -315,10 +315,6 @@
           "description": "What the title says, for the writer.",
           "type": "string"
         },
-        "default": {
-          "description": "What prints where the title is blank, in markdown.",
-          "type": "string"
-        },
         "example": {
           "description": "A made-up title in markdown, committed by the example document.",
           "type": "string"

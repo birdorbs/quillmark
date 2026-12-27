@@ -328,7 +328,7 @@ def test_a_title_is_written_and_read_by_the_name_title(tmp_path):
 quill: { name: titled, version: "1.0.0", backend: typst, description: d }
 typst: { plate_file: plate.typ }
 schema:
-  document: { title: { default: Untitled }, fields: {} }
+  document: { title: { max: 40 }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
   formula: { fields: { title: { type: text } } }
 """

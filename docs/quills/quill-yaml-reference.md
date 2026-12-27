@@ -396,7 +396,7 @@ schema:
     body:
 ```
 
-A bare `title:` is enough. It takes four keys: `description`, what the title says, and `default`, `example` and `max`, which mean what they mean on a [field](#field-properties). A blank title prints the `default`. A kind that declares `title:` has no field named `title`, and an `acroform` quill declares none.
+A bare `title:` is enough. It takes three keys: `description`, what the title says, and `example` and `max`, which mean what they mean on a [field](#field-properties). It takes no `default`: a blank title prints nothing. A new card starts with a title, [its `seed`'s or the kind's label](#card-level-seed). A kind that declares `title:` has no field named `title`, and an `acroform` quill declares none.
 
 A `title:` of plain text, `title: Finding`, is read as the kind's `label`, so it stands beside no `label:`.
 
@@ -422,7 +422,8 @@ schema:
 ```
 
 - A seeded value becomes the card's own content: it prints, and later changes to `seed` do not reach existing cards. What renders when nobody answers is a `default`.
-- A document's `$seed.<kind>` replaces it whole, `$title` and `$body` included; `$seed.<kind>: {}` seeds nothing.
+- A new card of a kind that prints a title starts with one: the `$title` its seed gives, else the kind's `label`, else its name humanized. `$title: ""` starts it untitled.
+- A document's `$seed.<kind>` replaces it whole, `$title` and `$body` included; `$seed.<kind>: {}` seeds nothing but the label.
 
 ## `typst` section
 
