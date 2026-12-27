@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.155.1 - 2026-12-27
+
+- feat(core): a plain `#` heading in a text draws no warning (#3148)
+- feat(fixtures): the paper quill's sections are cards with printed titles (#3147)
+- fix(fixtures): the paper quill's equations print in the template's own math face (#3146)
+
 ## v0.155.0 - 2026-12-26
 
 Upgrade path: [0.154 → 0.155](docs/migrations/0.154-to-0.155.md). A document and each of its cards open on a `#` line, over a `~~~yaml` block of fields, so a file reads as Markdown anywhere. The old file form fails to parse, and the guide has a script that converts files once. Cards have titles. A text's headings start at `##`, the second level. Stored documents move to `quillmark/document@0.155.0`, so upgrade every reader of a store before any writer.
