@@ -156,11 +156,11 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
-	/** Under the button the caret opens it from. */
+	/** Under the button the caret opens it from, on the page and not the screen, so it scrolls with it. */
 	function place(event: ToggleEvent): void {
 		const at = formats?.previousElementSibling?.getBoundingClientRect();
 		if (event.newState !== 'open' || !formats || !at) return;
-		formats.style.insetBlockStart = `${at.bottom}px`;
+		formats.style.insetBlockStart = `${at.bottom + window.scrollY}px`;
 		formats.style.insetInlineEnd = `${document.documentElement.clientWidth - at.right}px`;
 	}
 
@@ -267,7 +267,7 @@
 				<button class="qm-control qm-lead qm-caret" type="button" popovertarget="formats" aria-label="More formats" disabled={!session || refusal !== ''}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 				</button>
-				<div class="qm-dropdown" id="formats" popover="auto" bind:this={formats} ontoggle={place}>
+				<div class="qm-dropdown" id="formats" popover="auto" bind:this={formats} onbeforetoggle={place}>
 					<button class="qm-control" type="button" onclick={() => download('docx')}>Download Word</button>
 				</div>
 			</div>
@@ -355,6 +355,9 @@
 		.qm-tabs {
 			justify-self: start;
 		}
+	}
+	.qm-dropdown {
+		position: absolute;
 	}
 	.way {
 		display: flex;
