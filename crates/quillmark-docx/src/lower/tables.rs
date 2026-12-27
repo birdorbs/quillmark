@@ -141,6 +141,12 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
+    /// Whether cell `m` holds one block and nothing else, which does not break.
+    fn holds_whole(&self, m: NodeId) -> bool {
+        matches!(self.doc.nodes[m].children[..], [Child::Node(b)]
+            if matches!(self.kind(b), NodeKind::Block { breakable: false, .. }))
+    }
+
     /// The side the lines of `p` are set against in `cell`: that of the
     /// alignment innermost around them, else the cell's, else their
     /// paragraph's.
@@ -1062,10 +1068,26 @@ impl<'a> Lower<'a> {
             }
             let height =
                 bounds.map(|(_, y0, y1)| tw((y1 - y0 - margin_top - margin_bottom).max(0.0)));
-            let unbreakable = cells.iter().any(|&m| {
-                matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
-                    if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))
-            });
+            let in_row: Vec<(NodeId, bool)> = cells
+                .iter()
+                .filter_map(|&m| match *self.kind(m) {
+                    NodeKind::Cell {
+                        row,
+                        rowspan,
+                        breakable,
+                        ..
+                    } if (row as usize..(row + rowspan.max(1)) as usize).contains(&r) => {
+                        Some((m, breakable))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let mut filled = in_row
+                .iter()
+                .filter(|(m, _)| !self.doc.nodes[*m].children.is_empty())
+                .peekable();
+            let unbreakable = in_row.iter().any(|&(_, breakable)| !breakable)
+                || filled.peek().is_some() && filled.all(|&(m, _)| self.holds_whole(m));
             // A short row holding a table whose rows are kept whole is kept
             // whole too: Word splits the outer row around the inner one and
             // parts a heading from the rule beside it. A tall one, as a page
