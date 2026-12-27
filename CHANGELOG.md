@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.156.0 - 2026-12-27
+
+- feat(core)!: a blank title prints nothing, and a new card starts with a title (#3156)
+- feat(fixtures): the status report takes the look of the gallery's (#3155)
+- docs(web): the home page shows the classic resume, not the status report (#3154)
+- docs: the Typst template guide opens on the work, not on when to skip it (#3152)
+- chore(release): quillmark-docx v1.2.2 (#3150)
+- refactor(core)!: the main card is the document card, titled `# document ::` (#3151)
+- fix(docx): name the run font for East Asian text too (#3144)
+- build(deps-dev): Bump typescript (#3120)
+- chore(release): v0.155.1 (#3149)
+- feat(core): a plain `#` heading in a text draws no warning (#3148)
+- feat(fixtures): the paper quill's sections are cards with printed titles (#3147)
+- fix(fixtures): the paper quill's equations print in the template's own math face (#3146)
+
 ## v0.155.1 - 2026-12-27
 
 A plain `#` heading in a document's or a card's text is an ordinary level 1 heading and draws no warning. Only `# <kind> ::` opens a card. Nothing to change on upgrade: files read as they did, and stored documents stay `quillmark/document@0.155.0`.
