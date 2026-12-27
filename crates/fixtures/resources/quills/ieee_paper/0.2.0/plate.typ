@@ -4,7 +4,7 @@
 
 #show: ieee.with(
   title: [#qm.ink(d, "$title")],
-  abstract: d.at("$body", default: none),
+  abstract: if d.at("$body") != "" { d.at("$body") },
   authors: d.authors.map(a => {
     let o = (name: qm.str(a.name))
     for k in ("department", "organization", "location") { if a.at(k) != "" { o.insert(k, qm.ink(a, k)) } }
