@@ -3284,43 +3284,6 @@ impl QuillConfig {
             .map(|card| (section(&card.name), card))
             .collect();
 
-        // A card is a part someone writes; a bodiless kind is the loader's one
-        // view of a row in card costume: an `array<object>` on the parent is
-        // the row's spelling. A kind with an `array` field is a section over
-        // rows of its own, so it is not one. A warning and not a refusal: the
-        // loader sees the proxy, not the fact — whether a kind interleaves among
-        // other kinds is a property of documents and the plate, and a bodiless
-        // positional kind is a card by the doctrine's first clause. `document`
-        // keeps the key unwarned: a form has no root prose.
-        for card in &card_kinds {
-            let holds_rows = card
-                .fields
-                .values()
-                .any(|field| matches!(field.r#type, FieldType::Array));
-            if card.body_enabled() || holds_rows {
-                continue;
-            }
-            warnings.push(
-                Diagnostic::new(
-                    Severity::Warning,
-                    format!(
-                        "Card kind `{name}` declares no `body:`. A card is a part someone \
-                         writes; a record someone fills in is a row.",
-                        name = card.name
-                    ),
-                )
-                .with_code("quill::bodiless_card_kind".to_string())
-                .with_hint(format!(
-                    "Declare `body:` on `{name}` if it holds prose. Otherwise declare \
-                     `{name}` as an `array<object>` field on the card that owns it \
-                     — `type: array, items: {{ type: object, properties: … }}` — unless the \
-                     kind stands in document order among kinds of its own, which no schema \
-                     can say.",
-                    name = card.name
-                )),
-            );
-        }
-
         for (label, card) in &labeled {
             Self::validate_label_literal(card.label.as_deref(), label, &mut errors);
             Self::validate_one_title(label, card, &mut errors);

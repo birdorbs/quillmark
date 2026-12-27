@@ -69,10 +69,10 @@ def test_warnings_carry_the_loads_advisories(tmp_path):
     quill_dir.mkdir()
     (quill_dir / "Quill.yaml").write_text(
         'quill:\n  name: "warn"\n  version: "1.0.0"\n  backend: "typst"\n  description: "W"\n'
-        "schema:\n  document:\n    fields:\n      title: { type: text }\n"
-        "  skills:\n"
-        "    fields:\n      name: { type: text }\n"
+        "schema:\n  document:\n    fields:\n"
+        "      address: { type: object, properties: { city: { type: text } } }\n"
+        "      title: { type: text }\n"
     )
 
     quill = Quill.from_path(str(quill_dir))
-    assert [d.code for d in quill.warnings] == ["quill::bodiless_card_kind"]
+    assert [d.code for d in quill.warnings] == ["quill::field_after_object"]
