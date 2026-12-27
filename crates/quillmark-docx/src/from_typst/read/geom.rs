@@ -287,9 +287,10 @@ pub(super) fn justified(text: &typst::text::TextItem, tracking: f64) -> bool {
     spaces.clone().count() >= 3 && spaces.all(|moved| moved)
 }
 
-/// The advance Word gives the text `glyph` stands for: each character's
-/// own glyph where shaping joined several into a ligature, else the
-/// glyph's unkerned advance.
+/// The advance Word gives the text `glyph` stands for: each character's own
+/// glyph, where shaping joined several into a ligature or a font feature, as
+/// proportional figures are, put another in its place. Word joins
+/// right-to-left letters as Typst does, so each keeps its joined form.
 pub(super) fn unshaped_advance(
     text: &typst::text::TextItem,
     glyph: &typst::text::Glyph,
@@ -298,7 +299,7 @@ pub(super) fn unshaped_advance(
     let Some(chars) = text.text.get(glyph.range()) else {
         return own;
     };
-    if chars.chars().count() < 2 {
+    if chars.chars().count() < 2 && shaped_rtl(text) {
         return own;
     }
     chars
