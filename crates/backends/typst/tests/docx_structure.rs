@@ -1270,6 +1270,23 @@ fn a_link_to_a_position_keeps_its_text_and_is_reported() {
 }
 
 #[test]
+fn a_content_sized_column_holds_its_figures_as_word_draws_them() {
+    let column = |figures: &str| {
+        let w = render(&format!(
+            "{PAGE}#set text(number-width: {figures})\n#table(columns: 1, inset: 0pt, [111111])\n"
+        ));
+        let xml = w.xml("word/document.xml");
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let width = doc
+            .descendants()
+            .find(|n| n.has_tag_name("gridCol"))
+            .and_then(|n| attr(n, "w"));
+        width.expect("a column").parse::<i64>().unwrap()
+    };
+    assert_eq!(column("\"proportional\""), column("auto"));
+}
+
+#[test]
 fn a_link_to_a_script_or_to_a_local_or_inline_target_keeps_its_text_and_is_reported() {
     for (target, scheme) in [
         (" JavaScript:alert(1)", "javascript:"),
