@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2 - 2026-12-27
+
+- **Symbols such as ■ ▲ ● ✓ keep the document's font in LibreOffice** set to Japanese or Chinese, where they fell back to another font or printed as boxes. A run names its font for East Asian text too (#3144).
+
 ## v1.2.1 - 2026-12-26
 
 Nothing to change on upgrade: the writer and its notices are as they were in 1.2.0.
