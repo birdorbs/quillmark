@@ -285,8 +285,8 @@ fn a_title_line_keeps_an_image_and_an_equation_as_words() {
     assert_eq!(blank.document.main().title().unwrap().text, "Block");
 }
 
-/// A heading that is no title and no card is text, and one written as a card is
-/// warns.
+/// A heading that is no title and no card is text, and warns where it is
+/// written like a card.
 #[test]
 fn a_misplaced_heading_stays_text_and_warns() {
     let first = |text: &str| {

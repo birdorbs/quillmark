@@ -2,9 +2,10 @@
 
 ## v0.155.1 - 2026-12-27
 
-- feat(core): a plain `#` heading in a text draws no warning (#3148)
-- feat(fixtures): the paper quill's sections are cards with printed titles (#3147)
-- fix(fixtures): the paper quill's equations print in the template's own math face (#3146)
+A plain `#` heading in a document's or a card's text is an ordinary level 1 heading and draws no warning. Only `# <kind> ::` opens a card. Nothing to change on upgrade: files read as they did, and stored documents stay `quillmark/document@0.155.0`.
+
+- feat(core): `parse::stray_heading` fires only on a `#` line that holds a `::` and opens no card, such as `# two words :: X`, and the hint on a refused kind keeps the heading's level, `# Chapter \:: X` (#3148)
+- docs: the authoring guides, the Markdown rules for a model and the 0.155 upgrade guide say that a text's headings run from `#` (#3148)
 
 ## v0.155.0 - 2026-12-26
 

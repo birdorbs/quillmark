@@ -4,11 +4,11 @@
 > **Base**: [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)
 > **Implementation**: `crates/content/src/markdown/`, and `crates/core/src/document/` for the document and its cards
 
-Quillmark Markdown is CommonMark in which a plain `#` line at the left margin
-names a part of the document: its title, or a card. A YAML block under the
-line holds that part's fields. The text of each part is CommonMark with three
-declared deviations (§6.2) and a small, stable set of extensions (§6.1).
-This document is the authoritative syntax standard.
+Quillmark Markdown is CommonMark in which two `#` lines at the left margin name
+a part of the document: its title, on the first line, and `# <kind> ::`, a card.
+A YAML block under the line holds that part's fields. The text of each part is
+CommonMark with three declared deviations (§6.2) and a small, stable set of
+extensions (§6.1). This document is the authoritative syntax standard.
 
 ## 1. Superset Statement
 
