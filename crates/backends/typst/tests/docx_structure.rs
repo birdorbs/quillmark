@@ -1201,6 +1201,25 @@ fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
 }
 
 #[test]
+fn a_fixed_spacing_beside_a_fractional_one_is_kept() {
+    let bottom = |spacing: &str, cell: bool| {
+        let text = format!("Top.\n\nMiddle.\n{spacing}\nBottom.");
+        let w = render(&match cell {
+            true => format!("{PAGE}#table(rows: 200pt, [{text}])\n"),
+            false => format!("{PAGE}{text}\n"),
+        });
+        assert!(!w.has("docx::probes_disabled"), "{spacing}: {:?}", w.codes);
+        w.par("Bottom.").space_before.expect("space before")
+    };
+    for cell in [false, true] {
+        let usual = bottom("#v(1fr)", cell);
+        assert_eq!(bottom("#v(40pt)\n#v(1fr)", cell), 800);
+        assert_eq!(bottom("#v(1fr)\n#v(25pt)\n#v(15pt)", cell), 800);
+        assert_eq!(bottom("#v(40pt, weak: true)\n#v(1fr)", cell), usual);
+    }
+}
+
+#[test]
 fn a_link_to_a_position_keeps_its_text_and_is_reported() {
     let w = render(&format!(
         "{PAGE}As #link((page: 1, x: 0pt, y: 0pt))[the scope] says, and #link(\"https://example.com\")[the site].\n"

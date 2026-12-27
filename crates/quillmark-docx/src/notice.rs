@@ -45,7 +45,7 @@ pub enum Code {
     EquationText,
     /// `docx::link_internal`: a link goes to a place the Word file has no bookmark for, such as a bare page position, so its text is kept without the link.
     LinkInternal,
-    /// `docx::spacing_dropped`: a fractional `v` spacing, such as `v(1fr)`, is left out, so what follows it takes the space between its paragraphs.
+    /// `docx::spacing_dropped`: a fractional `v` spacing, such as `v(1fr)`, is left out, so what follows it takes the space between its paragraphs, or the fixed spacing beside it where that is more.
     SpacingDropped,
     /// `docx::toc_frozen`: a table of contents prints page numbers with a prefix Word's `PAGE` field cannot print, so its field is locked against an update.
     TocFrozen,

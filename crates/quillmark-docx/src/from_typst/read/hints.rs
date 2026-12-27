@@ -59,6 +59,14 @@ impl Reader<'_> {
                     self.ink(ItemKind::Mark(PointHint::Pull(-by)));
                 }
             }
+            "space" => {
+                if let Some(by) = length(&get("by"), 0.0)
+                    && self.top().is_some()
+                    && !self.hidden()
+                {
+                    self.ink(ItemKind::Mark(PointHint::Space(by)));
+                }
+            }
             "font" => {
                 if let (Value::Str(family), Value::Str(alt)) = (get("family"), get("alt")) {
                     self.ink(ItemKind::Mark(PointHint::Font {
