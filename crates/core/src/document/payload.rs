@@ -337,9 +337,9 @@ impl Payload {
         self.title_owed.0
     }
 
-    /// Settle an owed title at `title`, where there is one.
+    /// Settle an owed title at `title`. Where there is none it stays owed.
     pub(crate) fn settle_title(&mut self, title: Option<&QuillValue>) {
-        if self.title_owed.0 {
+        if self.title_owed.0 && title.is_some() {
             self.write_title(title.cloned());
         }
     }

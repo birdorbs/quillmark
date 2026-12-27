@@ -422,7 +422,7 @@ schema:
 ```
 
 - A seeded value becomes the card's own content: it prints, and later changes to `seed` do not reach existing cards. What renders when nobody answers is a `default`.
-- A new card of a kind that prints a title starts with one: the `$title` its seed gives, else the kind's `label`, else its name humanized. `$title: ""` starts it untitled.
+- A new card of a kind that prints a title starts with one: the `$title` its seed gives, else the kind's `label`, else its name humanized. A label longer than the title's `max` is left out, and a card code adds with `addCard` holds only the fields it passes. `$title: ""` starts it untitled.
 - A document's `$seed.<kind>` replaces it whole, `$title` and `$body` included; `$seed.<kind>: {}` seeds nothing but the label.
 
 ## `typst` section

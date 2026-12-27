@@ -163,10 +163,7 @@ pub(crate) fn document_with(
         .config()
         .card_kinds
         .iter()
-        .map(|schema| match overlay(schema) {
-            Some(overlay) => seed_composable(schema, Some(&overlay)),
-            None => new_card(schema, None),
-        })
+        .map(|schema| new_card(schema, overlay(schema).as_ref()))
         .collect();
     Document::from_parts(document_card, cards)
 }

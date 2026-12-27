@@ -1264,6 +1264,23 @@ fn an_older_rows_unset_title_becomes_the_quills_default() {
         }
     }
 
+    let owing = || Document::from_stored(&row("0.154.0", "")).unwrap().document;
+    let mut blanked = owing();
+    let mut card = blanked.card_mut(0).unwrap();
+    card.revise(crate::document::Target::Title, "", None)
+        .unwrap();
+    assert_eq!(printed(&blanked), "");
+
+    let mut revised = owing();
+    let markdown = revised.to_markdown();
+    revised.revise(&markdown).unwrap();
+    assert_eq!(printed(&revised), "Untitled");
+
+    let mut elsewhere = owing();
+    let bare = TITLES.replace(", default: Untitled", "");
+    quill_from_yaml(&bare).conform(&mut elsewhere).unwrap();
+    assert_eq!(printed(&elsewhere), "Untitled");
+
     let mut saved = Document::parse("~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter ::\n")
         .unwrap()
         .document;
