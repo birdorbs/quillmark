@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2 - 2026-12-27
+
+- fix(docx): name the run font for East Asian text too (#3144)
+
 ## v1.2.1 - 2026-12-26
 
 Nothing to change on upgrade: the writer and its notices are as they were in 1.2.0.
