@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
 	import { init, Preview, VisualEditor, type DocPath } from '@quillmark/svelte';
@@ -31,10 +31,10 @@
 	/** The Preview tab's width, which is none while both panes show. */
 	let previewTab = $state(0);
 	const options = $derived(previewTab > 0 ? ([...views, 'Preview'] as const) : views);
-	/** A narrow screen shows one pane at a time and opens on the page. */
-	let paged = $state(true);
+	/** A narrow screen shows one pane at a time and opens on the editor. */
+	let paged = $state(false);
 	const shown = $derived(previewTab > 0 && paged ? 'Preview' : view);
-	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
+	const texts = $state<Record<TextView, string>>({ Markdown: '', JSON: '' });
 	const tabs: Partial<Record<View | 'Preview', HTMLButtonElement>> = $state({});
 	let surface: HTMLElement;
 	let edits = 0;
@@ -50,8 +50,10 @@
 	let placed = false;
 	let quill = $state.raw<Quill>();
 	let doc = $state.raw<Document>();
+	/** Whether the editor and the preview are mounted over the handles. */
+	let drawn = $state(false);
+	let closing: Promise<void> | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let gone = false;
 
 	const said = (err: unknown): string => {
 		const first = (err as { diagnostics?: { message: string }[] }).diagnostics?.[0];
@@ -63,24 +65,57 @@
 		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
 	};
 
-	Promise.all([init(), tree(files, assets)])
-		.then(async ([{ Quill }, loaded]) => {
-			if (gone) return;
-			const q = (quill = Quill.fromTree(loaded));
-			const d = (doc = q.parse(markdown));
-			warning = flagged(q, d);
-			await tick();
-			toText();
-			const opened = await new Engine().open(q, d);
-			if (!gone) {
-				session = opened;
-				return;
+	$effect(() => load(files, assets, markdown));
+
+	/** Opens a document over the last one. */
+	function load(files: Record<string, string>, assets: Record<string, string>, markdown: string): () => void {
+		const before = closing;
+		let gone = false;
+		view = 'Editor';
+		texts.Markdown = markdown;
+		texts.JSON = '';
+		edits = 0;
+		written.Markdown = 0;
+		written.JSON = -1;
+		refusal = '';
+		warning = '';
+		marked = [];
+		placed = false;
+
+		const opening = (async () => {
+			try {
+				const [{ Quill }, loaded] = await Promise.all([init(), tree(files, assets), before]);
+				if (gone) return;
+				const q = (quill = Quill.fromTree(loaded));
+				const d = (doc = q.parse(markdown));
+				drawn = true;
+				warning = flagged(q, d);
+				await tick();
+				if (gone) return;
+				toText();
+				const opened = await new Engine().open(q, d);
+				if (gone) opened.free();
+				else session = opened;
+			} catch (err) {
+				if (!gone) refusal = said(err);
 			}
-			opened.free();
-			d.free();
-			q.free();
-		})
-		.catch((err) => (refusal = said(err)));
+		})();
+
+		return () => {
+			gone = true;
+			clearTimeout(timer);
+			timer = undefined;
+			drawn = false;
+			// The editor and the preview read their handles as they unmount, so the handles go after them.
+			closing = tick().then(() => {
+				const held = [session, doc, quill];
+				session = undefined;
+				doc = undefined;
+				quill = undefined;
+				void opening.then(() => held.forEach((handle) => handle?.free()));
+			});
+		};
+	}
 
 	/** Once, when the editor first has a box to scroll. */
 	function toText(): void {
@@ -195,14 +230,6 @@
 		await choose(all[(all.indexOf(shown) + step + all.length) % all.length]);
 		tabs[shown]?.focus();
 	}
-
-	onDestroy(() => {
-		gone = true;
-		clearTimeout(timer);
-		session?.free();
-		doc?.free();
-		quill?.free();
-	});
 </script>
 
 {#snippet spinner(label: string)}
@@ -251,7 +278,7 @@
 			<div class="way">
 				<div class="surface" bind:this={surface}>
 					{#if view === 'Editor'}
-						{#if quill && doc}
+						{#if drawn && quill && doc}
 							<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} onFieldErrors={(fields) => (marked = fields)} />
 						{:else if !refusal}
 							{@render spinner('Loading the editor')}
@@ -270,7 +297,7 @@
 					{/if}
 				</div>
 				<!-- What is wrong with a text stands under it, where a narrow screen shows no page. -->
-				<p class={['said', { refused: refusal !== '' }]} role="status">{view === 'Editor' ? '' : refusal || warning}</p>
+				<p class={['said', { refused: refusal !== '' }]} role="status">{view === 'Editor' ? (previewTab > 0 ? refusal : '') : refusal || warning}</p>
 			</div>
 		</div>
 		<section class="qm-sheet" id="page" aria-label="The rendered page">
@@ -286,7 +313,7 @@
 					</p>
 				{/if}
 			</div>
-			{#if session}
+			{#if drawn && session}
 				<Preview bind:this={preview} {session} onPick={picked} />
 			{:else if !refusal}
 				{@render spinner('Loading the page')}
