@@ -229,9 +229,10 @@ impl<'a> Lower<'a> {
                 _ => None,
             }
         });
-        let hanging = label_at
-            .map_or(outer_hanging.unwrap_or(18.0), |l| left - l)
-            .min(left);
+        let hanging = match label_at {
+            Some(l) => left - l,
+            None => outer_hanging.unwrap_or(18.0).min(left),
+        };
         let def = Level {
             start,
             format,
