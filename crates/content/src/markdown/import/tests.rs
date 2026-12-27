@@ -465,6 +465,17 @@ fn a_reference_imports_as_text_admits_it_in_a_destination_and_an_alt() {
     assert!(rt.text.ends_with("n\u{FFFD}\u{FFFD}"), "{:?}", rt.text);
 }
 
+#[test]
+fn an_email_autolink_links_to_a_mail_address() {
+    let rt = imp("<a@b.example> <https://b.example>").content;
+    let urls: Vec<_> = rt.marks.iter().map(|m| m.kind.clone()).collect();
+    assert_eq!(rt.text, "a@b.example https://b.example");
+    assert_eq!(
+        urls,
+        ["mailto:a@b.example", "https://b.example"].map(|url| MarkKind::Link { url: url.into() })
+    );
+}
+
 /// A tight item's text arrives with no `Paragraph` start, so text after a
 /// block nested in the item opens a line of its own rather than joining
 /// that block's last line.
