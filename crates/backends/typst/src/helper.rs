@@ -513,7 +513,7 @@ impl Codegen<'_> {
         };
         let mark = |decorative: &str, alt_arg: &str, args: &str| {
             let mut out = Frag::from(format!(
-                "_qm-image-mark({decorative}, \"{}\", {alt}, ",
+                "_qm-image-mark({decorative}, \"{}\", ",
                 escape_string(path)
             ));
             out.append(Frag::window(
