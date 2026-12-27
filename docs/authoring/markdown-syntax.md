@@ -245,4 +245,4 @@ In a heading, a table cell, a footnote or a one-line field, a newline is a space
 
 ## What a body cannot hold
 
-A body has no theorem or proof environments, no drawings such as TikZ or SVG, no figures side by side or with lettered parts, and no list of figures. A document that needs them stays a Typst project ([When to wrap](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).
+A body has no Typst code, no theorem or proof environments, no drawings such as TikZ or SVG, no figures side by side or with lettered parts, and no list of figures. A document that needs them is easier to write in Typst itself.
