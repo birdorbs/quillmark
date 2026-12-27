@@ -36,7 +36,9 @@ fn one_splice_writes_a_long_body_in_time() {
     for _ in 0..20 {
         let key = Change::new(vec![Step::Splice(Splice::new(at, "", "x"))]);
         let t = Instant::now();
-        doc.main_mut().apply(Target::Body, &key, None).unwrap();
+        doc.document_card_mut()
+            .apply(Target::Body, &key, None)
+            .unwrap();
         best = best.min(t.elapsed());
     }
     let ms = best.as_secs_f64() * 1000.0;
@@ -89,7 +91,7 @@ fn cells_sixteen_levels_deep_validate_in_time() {
     }
     let yaml = format!(
         "quill: {{ name: q, version: 0.1.0, backend: typst, description: d }}\n\
-         schema:\n  main:\n    fields:\n      rows: {{ type: array, items: {items} }}\n"
+         schema:\n  document:\n    fields:\n      rows: {{ type: array, items: {items} }}\n"
     );
     let contents = yaml.into_bytes();
     let files = [("Quill.yaml".to_string(), FileTreeNode::File { contents })].into();

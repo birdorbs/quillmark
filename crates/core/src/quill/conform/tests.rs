@@ -14,7 +14,7 @@ quill:
   backend: typst
   description: Conform test
 schema:
-  main:
+  document:
     body:
     fields:
       subject:
@@ -102,7 +102,7 @@ Entry body.
 fn rest_is_per_codec_at_every_depth() {
     let quill = quill();
     let (doc, _) = parse_bound(&quill, MD);
-    let payload = doc.main().payload();
+    let payload = doc.document_card().payload();
 
     assert!(payload.get("subject").unwrap().as_json().is_object());
     let note = payload.get("note").unwrap().as_json();
@@ -211,9 +211,13 @@ fn non_conforming_value_rests_authored_with_a_diagnostic() {
         })
         .expect("a conform diagnostic");
     assert_eq!(diag.code.as_deref(), Some("conform::field_decode"));
-    assert_eq!(diag.path.as_deref(), Some("main.subject"));
+    assert_eq!(diag.path.as_deref(), Some("document.subject"));
     assert_eq!(
-        doc.main().payload().get("subject").unwrap().as_json(),
+        doc.document_card()
+            .payload()
+            .get("subject")
+            .unwrap()
+            .as_json(),
         &json!(42),
         "the value stays authored: no silent retype"
     );
@@ -284,9 +288,9 @@ fn a_0_124_0_row_migrates_then_converges() {
         serde_json::from_str::<StoredDocument>(&legacy).expect("a 0.124.0 blob still loads"),
     )
     .expect("and migrates forward");
-    assert_eq!(doc.main().body_markdown(), "Main **body**.");
+    assert_eq!(doc.document_card().body_markdown(), "Main **body**.");
     assert!(
-        doc.main()
+        doc.document_card()
             .payload()
             .get("subject")
             .unwrap()
@@ -375,8 +379,8 @@ fn revise_document_revises_then_conforms() {
     assert!(anchored.holds_anchor("k"));
     for name in ["subject", "note", "tags"] {
         assert_eq!(
-            doc.main().payload().get(name),
-            expected.main().payload().get(name),
+            doc.document_card().payload().get(name),
+            expected.document_card().payload().get(name),
             "{name} rests as the bound parse lands it"
         );
     }
@@ -412,9 +416,9 @@ fn a_richtext_string_reports_its_drops_where_it_imports() {
             .collect()
     };
     let expected: Vec<(String, String)> = [
-        ("main.subject", "span"),
-        ("main.tags[1]", "kbd"),
-        ("main.meta.blurb", "em"),
+        ("document.subject", "span"),
+        ("document.tags[1]", "kbd"),
+        ("document.meta.blurb", "em"),
     ]
     .into_iter()
     .map(|(p, c)| (p.to_string(), c.to_string()))

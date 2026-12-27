@@ -7,7 +7,7 @@ mod common;
 
 const SCHEMA: &str = r#"
 schema:
-  main:
+  document:
     fields:
       quals:
         type: matrix

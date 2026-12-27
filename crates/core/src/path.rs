@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! path   := root segment*
-//! root   := "main"                          // the main card
+//! root   := "document"                      // the document card
 //!         | "cards" "." kind "[" index "]"   // typed card
 //!         | "cards" "[" index "]"            // unknown-kind card (the only bare-index root)
 //! segment:= "." field | "[" index "]" | ".title" | ".body"
@@ -21,18 +21,18 @@
 //! ```
 //!
 //! A field name is what the document carries, not an identifier: a nested YAML
-//! map key is unconstrained, so validation mints `main.m.0` and `main.m.a-b`. A name is free to contain `.`, `[`, `]` or `\` itself:
+//! map key is unconstrained, so validation mints `document.m.0` and `document.m.a-b`. A name is free to contain `.`, `[`, `]` or `\` itself:
 //! `Display` escapes each with a leading `\` wherever it occurs, and `FromStr`
 //! undoes exactly that when it reads a field word back, so every name
 //! round-trips rather than only ones that happen to avoid the four
 //! meta-characters. A name with none of them renders unescaped. So **an
-//! all-digit name reads back as a name, never an index** (`main.m.0` is
+//! all-digit name reads back as a name, never an index** (`document.m.0` is
 //! `Field{"0"}`), and the plate-space `.N` index spelling is translated at
 //! the geometry boundary (`region.rs`) instead.
 //!
 //! Every document-model path is **rooted**, which makes the grammar total
-//! against a field named for a root: a main field literally named `cards` is
-//! `main.cards`. A card's title is `<root>.title`, which a field named `title`
+//! against a field named for a root: a document-card field literally named `cards` is
+//! `document.cards`. A card's title is `<root>.title`, which a field named `title`
 //! shares, since a write of that field writes the title. One residual: a field
 //! literally named `body` renders `<root>.body` and collides with the body
 //! terminal, accepted, not guarded.
@@ -57,8 +57,8 @@ use std::str::FromStr;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "seg", rename_all = "lowercase")]
 pub enum DocSeg {
-    /// The main-card root.
-    Main,
+    /// The document-card root.
+    Document,
     /// A composable card by document-array index. `kind: None` is the
     /// unknown-kind whole-card form (`cards[<i>]`), the only bare-index root.
     Card { kind: Option<String>, index: usize },
@@ -69,7 +69,7 @@ pub enum DocSeg {
     /// A card's or the document's title (`.title`), under the root alone. A
     /// kind declaring a field named `title` reads it there too.
     Title,
-    /// A card or main body (`.body`), always terminal.
+    /// A composable or document card's body (`.body`), always terminal.
     Body,
 }
 
@@ -95,23 +95,23 @@ pub struct DocPath {
 
 impl DocPath {
     /// The empty base for a config-space path (`$seed.<kind>`): the one
-    /// unrooted form. A document-model path roots at [`main`](Self::main) or
+    /// unrooted form. A document-model path roots at [`document`](Self::document) or
     /// [`card`](Self::card) instead.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The main-card root, `main`.
-    pub fn main() -> Self {
+    /// The document-card root, `document`.
+    pub fn document() -> Self {
         Self {
-            segs: vec![DocSeg::Main],
+            segs: vec![DocSeg::Document],
         }
     }
 
-    /// The main body anchor, `main.body`.
-    pub fn main_body() -> Self {
+    /// The document card's body anchor, `document.body`.
+    pub fn document_body() -> Self {
         Self {
-            segs: vec![DocSeg::Main, DocSeg::Body],
+            segs: vec![DocSeg::Document, DocSeg::Body],
         }
     }
 
@@ -130,7 +130,8 @@ impl DocPath {
     /// a config-space prefix (`$seed.<kind>`) can ride as an opaque head. Under
     /// a root, `title` is the [title](DocSeg::Title).
     pub fn field(&self, name: &str) -> Self {
-        if name == TITLE_FIELD && matches!(self.segs[..], [DocSeg::Main | DocSeg::Card { .. }]) {
+        if name == TITLE_FIELD && matches!(self.segs[..], [DocSeg::Document | DocSeg::Card { .. }])
+        {
             return self.title();
         }
         self.pushing(DocSeg::Field {
@@ -190,7 +191,7 @@ impl fmt::Display for DocPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (i, seg) in self.segs.iter().enumerate() {
             match seg {
-                DocSeg::Main => f.write_str("main")?,
+                DocSeg::Document => f.write_str("document")?,
                 DocSeg::Card {
                     kind: Some(k),
                     index,
@@ -257,13 +258,13 @@ impl FromStr for DocPath {
             return Err(err("empty path"));
         }
 
-        // A `main`/`cards` head is reclassed into its root below.
+        // A `document`/`cards` head is reclassed into its root below.
         let segs = scan(s).map_err(err)?;
 
-        // A main field literally named `body` reads back as the body: the
+        // A document-card field literally named `body` reads back as the body: the
         // accepted residual collision.
-        if matches!(segs.first(), Some(DocSeg::Field { name }) if name == "main") {
-            let mut out = vec![DocSeg::Main];
+        if matches!(segs.first(), Some(DocSeg::Field { name }) if name == "document") {
+            let mut out = vec![DocSeg::Document];
             out.extend(tail_segs(&segs[1..]));
             return Ok(DocPath { segs: out });
         }
@@ -283,7 +284,7 @@ impl FromStr for DocPath {
     }
 }
 
-/// Scan a path into segments. Root/terminal words (`main`/`cards`/`body`) scan
+/// Scan a path into segments. Root/terminal words (`document`/`cards`/`body`) scan
 /// as fields and are reclassed by the caller. Enforced here: no empty word,
 /// digits inside brackets, and a field word's escapes are all well-formed.
 fn scan(s: &str) -> Result<Vec<DocSeg>, &'static str> {
@@ -429,24 +430,27 @@ mod tests {
 
     #[test]
     fn paths_round_trip_through_their_text() {
-        let addr = || DocPath::main().field("addr");
+        let addr = || DocPath::document().field("addr");
         let cases = [
-            (DocPath::main(), "main"),
-            (DocPath::main().title(), "main.title"),
+            (DocPath::document(), "document"),
+            (DocPath::document().title(), "document.title"),
             (
                 DocPath::card(Some("k"), 0).title().field("x"),
                 "cards.k[0].title.x",
             ),
             // `title` is the title only under a root.
             (
-                DocPath::main().field("party").field("title"),
-                "main.party.title",
+                DocPath::document().field("party").field("title"),
+                "document.party.title",
             ),
             (
-                DocPath::main().field("recipients").index(0).field("name"),
-                "main.recipients[0].name",
+                DocPath::document()
+                    .field("recipients")
+                    .index(0)
+                    .field("name"),
+                "document.recipients[0].name",
             ),
-            (DocPath::main_body(), "main.body"),
+            (DocPath::document_body(), "document.body"),
             (
                 DocPath::card(Some("indorsement"), 0),
                 "cards.indorsement[0]",
@@ -472,10 +476,10 @@ mod tests {
                 DocPath::card(Some("k"), 0).field("body").field("x"),
                 "cards.k[0].body.x",
             ),
-            (DocPath::main().field("x"), "main.x"),
+            (DocPath::document().field("x"), "document.x"),
             // A field named for a root is not a root.
-            (DocPath::main().field("cards"), "main.cards"),
-            (DocPath::main().field("main"), "main.main"),
+            (DocPath::document().field("cards"), "document.cards"),
+            (DocPath::document().field("document"), "document.document"),
             // No index, so a config-space chain rather than a card.
             (DocPath::new().field("cards").field("foo"), "cards.foo"),
             // The config-space anchor is the unrooted form.
@@ -486,10 +490,10 @@ mod tests {
                     .field("author"),
                 "$seed.indorsement.author",
             ),
-            (addr().field("a[0"), "main.addr.a\\[0"),
-            (addr().field("a]0"), "main.addr.a\\]0"),
-            (addr().field("[a][b]"), "main.addr.\\[a\\]\\[b\\]"),
-            (addr().field(r"a\b"), "main.addr.a\\\\b"),
+            (addr().field("a[0"), "document.addr.a\\[0"),
+            (addr().field("a]0"), "document.addr.a\\]0"),
+            (addr().field("[a][b]"), "document.addr.\\[a\\]\\[b\\]"),
+            (addr().field(r"a\b"), "document.addr.a\\\\b"),
         ];
         for (path, rendered) in cases {
             round_trip(path, rendered);
@@ -507,8 +511,8 @@ mod tests {
             "foo[]",
             "a..b",
             "a.",
-            "main.a\\",
-            "main.a\\x",
+            "document.a\\",
+            "document.a\\x",
         ] {
             assert!(
                 bad.parse::<DocPath>().is_err(),

@@ -18,13 +18,14 @@ quill:
   backend: typst
   description: A one-page letter to make your own
   license: CC0-1.0
+  requires: ">=0.156"
 ```
 
-The `schema:` block declares what a document holds. `main` is the document itself:
+The `schema:` block declares what a document holds. `document` is the document card, the document itself:
 
 ```yaml
 schema:
-  main:
+  document:
     label: Letter
     description: A letter from one person to another.
     body:
@@ -82,7 +83,7 @@ A field nobody filled in arrives as its **blank**: `""` for text. The plate chec
 
 ## 2. Add a field
 
-Print a title under the signature. In `Quill.yaml`, under `schema.main.fields`:
+Print a title under the signature. In `Quill.yaml`, under `schema.document.fields`:
 
 ```yaml
       signer_title:
@@ -151,7 +152,7 @@ An `array` is an ordered list of one `items:` type, and `max` is how many the pa
 
 ## 5. Add a card
 
-A **card** is a part of a document a writer can repeat, such as a P.S. Declare each kind of card under `schema:`, beside `main`:
+A **card** is a part of a document a writer can repeat, such as a P.S. Declare each kind of card under `schema:`, beside `document`:
 
 ```yaml
   postscript:

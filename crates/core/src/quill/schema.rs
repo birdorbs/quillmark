@@ -118,7 +118,7 @@ pub const MARKDOWN_MEDIA_TYPE: &str = "text/markdown";
 /// here it sits beside `fields`, so no field name collides with it.
 pub const AUTHORING_KIND_KEY: &str = "kind";
 
-/// Build a JSON-Schema-shaped descriptor of a [`QuillConfig`]'s main and card
+/// Build a JSON-Schema-shaped descriptor of a [`QuillConfig`]'s document card and card
 /// fields, its content leaves in the form `codec` names.
 ///
 /// Under [`SchemaCodec::Content`] the descriptor marks richtext fields with
@@ -178,7 +178,7 @@ fn content_envelope(config: &QuillConfig) -> serde_json::Value {
         .collect();
     serde_json::json!({
         "type": "object",
-        "properties": properties(&config.main),
+        "properties": properties(&config.document),
         "$defs": defs,
     })
 }
@@ -191,11 +191,11 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     );
     label(
         &mut root,
-        config.main.label.as_deref(),
-        config.main.description.as_deref(),
+        config.document.label.as_deref(),
+        config.document.description.as_deref(),
     );
     root.insert("type".to_string(), "object".into());
-    let mut properties = authoring_card_properties(&config.main);
+    let mut properties = authoring_card_properties(&config.document);
     let kinds: Vec<serde_json::Value> = config
         .card_kinds
         .iter()
@@ -220,7 +220,7 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     serde_json::Value::Object(root)
 }
 
-/// One card kind's envelope: `kind` fixed to its name, then what a main card
+/// One card kind's envelope: `kind` fixed to its name, then what a document card
 /// carries too.
 fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     let mut schema = serde_json::Map::new();
@@ -621,7 +621,7 @@ quill:
   backend: typst
   description: x
 schema:
-  main:
+  document:
     fields:
       classification:
         type: enum
@@ -646,7 +646,7 @@ quill:
   backend: typst
   description: x
 schema:
-  main:
+  document:
     fields:
       rate: { type: number, min: 0, max: 99.5 }
       rows:
@@ -682,7 +682,7 @@ quill:
   backend: typst
   description: x
 schema:
-  main:
+  document:
     fields:
       citation: { type: richtext, shape: blocks, max: 1350 }
       ssn: { type: text, max: 9 }
@@ -759,7 +759,7 @@ quill:
   backend: typst
   description: x
 schema:
-  main:
+  document:
     fields:
       refs:
         type: array
@@ -852,7 +852,7 @@ quill:
   description: example
 
 schema:
-  main:
+  document:
     body:
     fields:
       title:

@@ -76,7 +76,7 @@ fn seeded_rest(name: &str, value: &QuillValue, field: &crate::quill::FieldSchema
 /// `$quill` reference for a document the quill creates: `name@MAJOR.MINOR`,
 /// the series every later patch reads. Versionless if the configured version
 /// is unparseable, which a loaded quill's never is.
-pub(crate) fn main_reference(config: &QuillConfig) -> QuillReference {
+pub(crate) fn own_reference(config: &QuillConfig) -> QuillReference {
     let selector = config
         .version
         .parse::<Version>()
@@ -86,20 +86,20 @@ pub(crate) fn main_reference(config: &QuillConfig) -> QuillReference {
     QuillReference::new(config.name.clone(), selector)
 }
 
-pub(crate) fn seed_main(quill: &Quill) -> Card {
-    // The main card is never seeded: `$seed` keys range over composable
-    // `card_kinds`, `main` is not one of them, and it declares no `seed:`.
-    main_with(quill, None)
+pub(crate) fn seed_document_card(quill: &Quill) -> Card {
+    // The document card is never seeded: `$seed` keys range over composable
+    // `card_kinds`, `document` is not one of them, and it declares no `seed:`.
+    document_card_with(quill, None)
 }
 
-/// The main card committing `overlay`, as a kind's card commits its seed.
-fn main_with(quill: &Quill, overlay: Option<&SeedOverlay>) -> Card {
-    let (mut payload, body) = seed_parts(&quill.config().main, overlay);
-    payload.set_quill(main_reference(quill.config()));
-    // The root block carries the kind `main` alongside `$quill` (see the
-    // markdown spec); set it so a seeded main card round-trips through
+/// The document card committing `overlay`, as a kind's card commits its seed.
+fn document_card_with(quill: &Quill, overlay: Option<&SeedOverlay>) -> Card {
+    let (mut payload, body) = seed_parts(&quill.config().document, overlay);
+    payload.set_quill(own_reference(quill.config()));
+    // The root block carries the kind `document` alongside `$quill` (see the
+    // markdown spec); set it so a seeded document card round-trips through
     // `to_markdown()` exactly as the parser emits it.
-    payload.set_kind("main");
+    payload.set_kind("document");
     Card::from_parts(payload, body)
 }
 
@@ -120,11 +120,11 @@ fn seed_composable(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> Card {
     Card::from_parts(payload, body)
 }
 
-/// The empty document: [`Document::new`] under [`main_reference`], so no
+/// The empty document: [`Document::new`] under [`own_reference`], so no
 /// caller spells `name@MAJOR.MINOR` to reach the document the authoring
 /// contract binds.
 pub(crate) fn empty_document(quill: &Quill) -> Document {
-    Document::new(main_reference(quill.config()))
+    Document::new(own_reference(quill.config()))
 }
 
 pub(crate) fn seed_document(quill: &Quill) -> Document {
@@ -132,20 +132,20 @@ pub(crate) fn seed_document(quill: &Quill) -> Document {
     document_with(quill, |_| None)
 }
 
-/// The main card and one card per kind, each committing `overlay(schema)` in
+/// The document card and one card per kind, each committing `overlay(schema)` in
 /// place of its kind's `seed:`, else that seed, as [`seed_document`]'s do.
 pub(crate) fn document_with(
     quill: &Quill,
     overlay: impl Fn(&CardSchema) -> Option<SeedOverlay>,
 ) -> Document {
-    let main = main_with(quill, overlay(&quill.config().main).as_ref());
+    let document_card = document_card_with(quill, overlay(&quill.config().document).as_ref());
     let cards = quill
         .config()
         .card_kinds
         .iter()
         .map(|schema| seed_composable(schema, overlay(schema).as_ref()))
         .collect();
-    Document::from_main_and_cards(main, cards)
+    Document::from_parts(document_card, cards)
 }
 
 #[cfg(test)]

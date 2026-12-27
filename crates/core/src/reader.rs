@@ -39,7 +39,7 @@ use crate::quill::{
 use crate::value::{PathSegment, QuillValue};
 
 /// A [`Document`] bound to its [`QuillConfig`] for typed reads. Construct with
-/// [`Quill::reader`](crate::quill::Quill::reader). Reads target the main card;
+/// [`Quill::reader`](crate::quill::Quill::reader). Reads target the document card;
 /// use [`card`](Self::card) for a composable card. The read twin of
 /// [`TypedWriter`](crate::writer::TypedWriter).
 pub struct TypedReader<'a> {
@@ -54,7 +54,7 @@ impl<'a> TypedReader<'a> {
         Self { config, doc }
     }
 
-    /// Read the main card's body or a field in the values form: every content
+    /// Read the document card's body or a field in the values form: every content
     /// leaf in its type tree as its codec's text (`richtext` markdown, `text`
     /// literal), everything else as stored. The body reads its markdown and is
     /// never absent. A present-null field reads `Some(null)`.
@@ -64,10 +64,10 @@ impl<'a> TypedReader<'a> {
     /// when a content leaf holds a value that does not decode (a scalar an
     /// opaque [`store_field`](crate::document::Card::store_field) wrote).
     pub fn get<'t>(&self, target: impl Into<Target<'t>>) -> Result<Option<QuillValue>, EditError> {
-        self.main().get(target)
+        self.document_card().get(target)
     }
 
-    /// Read the main card's body or a content field as its [`Content`], a
+    /// Read the document card's body or a content field as its [`Content`], a
     /// field decoded through the codec its declared type names: the
     /// [`Content`] twin of [`get`](Self::get).
     /// Total over the storage form, so a canonical content object and an
@@ -84,7 +84,7 @@ impl<'a> TypedReader<'a> {
         &self,
         target: impl Into<Target<'t>>,
     ) -> Result<Option<Content>, EditError> {
-        self.main().get_content(target)
+        self.document_card().get_content(target)
     }
 
     /// Read the [`Content`] *nested inside* a composite field at `at`: an
@@ -104,7 +104,7 @@ impl<'a> TypedReader<'a> {
     /// [`card`](Self::card) being guarded by a count the caller holds.
     ///
     /// [`EditError::UnknownField`] for a name at any depth the schema does not
-    /// declare, anchored at that name (`main.letterhead.nope`);
+    /// declare, anchored at that name (`document.letterhead.nope`);
     /// [`EditError::FieldNotContent`] when `at` resolves to no content leaf;
     /// [`EditError::FieldDecode`], anchored at the addressed path, when the
     /// value there decodes under neither encoding.
@@ -113,7 +113,7 @@ impl<'a> TypedReader<'a> {
         name: &str,
         at: &[PathSegment],
     ) -> Result<Option<Content>, EditError> {
-        self.main().get_content_at(name, at)
+        self.document_card().get_content_at(name, at)
     }
 
     /// The resolved view: for every declared field, the value the render
@@ -141,20 +141,20 @@ impl<'a> TypedReader<'a> {
         Ok(CardReader { schema, card })
     }
 
-    /// The main card (`None`) or the composable card at `index`, as one
-    /// [`CardReader`]: the dispatch a binding addressing "main or card" takes.
+    /// The document card (`None`) or the composable card at `index`, as one
+    /// [`CardReader`]: the dispatch a binding addressing "the document card or a card" takes.
     /// [`EditError::IndexOutOfRange`] as [`card`](Self::card).
     pub fn at(&self, index: Option<usize>) -> Result<CardReader<'_>, EditError> {
         match index {
-            None => Ok(self.main()),
+            None => Ok(self.document_card()),
             Some(index) => self.card(index),
         }
     }
 
-    fn main(&self) -> CardReader<'a> {
+    fn document_card(&self) -> CardReader<'a> {
         CardReader {
-            schema: Some(&self.config.main),
-            card: self.doc.main(),
+            schema: Some(&self.config.document),
+            card: self.doc.document_card(),
         }
     }
 }
@@ -484,7 +484,7 @@ quill:
   version: 1.0.0
   description: Reader test quill
 schema:
-  main:
+  document:
     fields:
       subject:
         type: richtext
@@ -696,7 +696,7 @@ schema:
         let config = config();
         let mut doc = blank_doc();
         {
-            let card = doc.main_card_mut();
+            let card = doc.root_mut();
             card.store_field(
                 "letterhead",
                 QuillValue::from_json(serde_json::json!({"motto": "Fly **fight**", "code": "9"})),
@@ -822,10 +822,10 @@ schema:
             "{err:?}"
         );
         assert_eq!(
-            err.doc_path(&crate::path::DocPath::main())
+            err.doc_path(&crate::path::DocPath::document())
                 .unwrap()
                 .to_string(),
-            "main.letterhead.nope"
+            "document.letterhead.nope"
         );
 
         let deep = view
@@ -835,10 +835,10 @@ schema:
             )
             .unwrap_err();
         assert_eq!(
-            deep.doc_path(&crate::path::DocPath::main())
+            deep.doc_path(&crate::path::DocPath::document())
                 .unwrap()
                 .to_string(),
-            "main.rows[0].nope"
+            "document.rows[0].nope"
         );
     }
 

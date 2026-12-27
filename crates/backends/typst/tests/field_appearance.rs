@@ -108,7 +108,7 @@ fn a_value_the_stamped_form_cannot_show_warns_at_its_field() {
 "#;
     const SCHEMA: &str = "\
 schema:
-  main:
+  document:
     fields:
       subject: { type: text }
   aside:
@@ -130,7 +130,7 @@ schema:
     assert_eq!(
         warned,
         [
-            ("typst::text_overflow", Some("main.subject")),
+            ("typst::text_overflow", Some("document.subject")),
             ("typst::unencodable_text", Some("cards.aside[0].subject")),
             ("typst::unencodable_text", Some("cards.note[1].subject")),
             ("typst::text_overflow", None),

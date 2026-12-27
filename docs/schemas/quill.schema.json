@@ -12,20 +12,21 @@
       "$ref": "#/definitions/quill"
     },
     "schema": {
-      "description": "The document's schema: `main` and each card kind, as peers keyed by kind name.",
+      "description": "The document's schema: `document` and each card kind, as peers keyed by kind name.",
       "type": [
         "object",
         "null"
       ],
       "properties": {
-        "main": {
-          "$ref": "#/definitions/main"
+        "document": {
+          "$ref": "#/definitions/document"
         }
       },
       "propertyNames": {
         "pattern": "^[a-z_][a-z0-9_]*$",
         "not": {
           "enum": [
+            "main",
             "title",
             "description",
             "fields",
@@ -111,7 +112,7 @@
           "typst": false,
           "schema": {
             "properties": {
-              "main": {
+              "document": {
                 "not": {
                   "required": [
                     "title"
@@ -182,7 +183,7 @@
         },
         "ui": {
           "$ref": "#/definitions/card_ui",
-          "description": "Fallback for `main.ui`, applied only when `main.ui` is absent."
+          "description": "Fallback for `document.ui`, applied only when `document.ui` is absent."
         },
         "exclude": {
           "description": "Gitignore patterns, from the quill root, for what the quill's directory holds that is not the quill.",
@@ -200,7 +201,7 @@
       },
       "additionalProperties": false
     },
-    "main": {
+    "document": {
       "description": "The document itself.",
       "type": "object",
       "properties": {

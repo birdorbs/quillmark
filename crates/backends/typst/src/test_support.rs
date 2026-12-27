@@ -34,7 +34,7 @@ pub(crate) fn quill(schema: &str, plate: &str, files: &[(&str, &[u8])]) -> Quill
 
 /// A schema of one block richtext field, `prose`.
 pub(crate) const PROSE: &str =
-    "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n";
+    "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n";
 
 /// The shape the seam carries for a richtext field.
 pub(crate) fn content(markdown: &str) -> serde_json::Value {

@@ -21,12 +21,12 @@ pub fn memo() -> (&'static Engine, &'static Quill) {
 }
 
 /// [`memo`] plus the quill's seeded document, one card per declared kind with
-/// every field blank, and an authored main body: a numbered paragraph and a
+/// every field blank, and an authored document-card body: a numbered paragraph and a
 /// lettered bullet.
 pub fn seeded_memo() -> (&'static Engine, &'static Quill, Document) {
     let mut doc = MEMO.seed_document();
     let _ = doc
-        .main_mut()
+        .document_card_mut()
         .revise(
             quillmark::Target::Body,
             "The first paragraph.\n\n- A nested bullet.",

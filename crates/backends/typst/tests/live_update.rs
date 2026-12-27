@@ -13,7 +13,7 @@ const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
 "#;
 
 fn quill() -> Quill {
-    let yaml = common::yaml("schema:\n  main:\n    fields:\n      msg: { type: text }\n");
+    let yaml = common::yaml("schema:\n  document:\n    fields:\n      msg: { type: text }\n");
     common::quill_with_plate(&yaml, PLATE)
 }
 
@@ -61,7 +61,7 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
 
 fn two_field_quill() -> Quill {
     let yaml = common::yaml(
-        "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      note: { type: richtext, shape: blocks }\n",
+        "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      note: { type: richtext, shape: blocks }\n",
     );
     const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 300pt, height: 200pt, margin: 20pt)

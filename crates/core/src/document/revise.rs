@@ -29,7 +29,7 @@ impl Revising {
     /// imports what the conform after it would.
     pub(crate) fn admitting(mut self, config: &crate::quill::QuillConfig) -> Self {
         let document = &mut self.parsed.document;
-        admit_card(&mut document.main, Some(&config.main));
+        admit_card(&mut document.document_card, Some(&config.document));
         for card in &mut document.cards {
             let schema = card.kind().and_then(|kind| config.card_kind(kind));
             admit_card(card, schema);
@@ -138,7 +138,7 @@ impl Document {
     /// comments, inserted cards, and removed cards dropped.
     ///
     /// `$ext` lands as spelled. A card that omits it keeps the stored one when
-    /// it is the main card, when it aligned by id or text, or when it aligned by
+    /// it is the document card, when it aligned by id or text, or when it aligned by
     /// position and the two documents' composable kind sequences are
     /// identical, so a card that merely sits where another was never takes
     /// that card's durable key.
@@ -165,7 +165,11 @@ impl Document {
                 },
             sources,
         } = revising;
-        let Document { main, cards, .. } = incoming;
+        let Document {
+            document_card,
+            cards,
+            ..
+        } = incoming;
         let mut sources = sources.into_iter();
 
         let pairs = align_cards(&self.cards, &cards);
@@ -178,19 +182,19 @@ impl Document {
         let mut dropped_anchors = Vec::new();
         let mut moves = Moves::new();
 
-        let main = revise_card(
-            &self.main,
-            main,
+        let document_card = revise_card(
+            &self.document_card,
+            document_card,
             &sources.next().unwrap_or_default(),
-            (&DocPath::main(), &DocPath::main()),
+            (&DocPath::document(), &DocPath::document()),
             true,
             &mut warnings,
             &mut moves,
         );
         drop_report(
-            &self.main,
-            Some(&main),
-            &DocPath::main(),
+            &self.document_card,
+            Some(&document_card),
+            &DocPath::document(),
             &moves,
             &mut dropped_anchors,
         );
@@ -255,7 +259,7 @@ impl Document {
             anchor.card_id = self.card_id_at(&anchor.path).map(str::to_string);
         }
 
-        self.main = main;
+        self.document_card = document_card;
         self.cards = revised_cards;
         DocumentRevised {
             dropped_anchors,

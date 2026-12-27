@@ -5,7 +5,7 @@ use serde_json::json;
 
 const SCHEMA: &str = r#"
 schema:
-  main:
+  document:
     body:
       description: What the memo says.
       example: "Filled-in *prose*."
@@ -74,24 +74,27 @@ fn the_example_document_commits_every_declared_example() {
     let doc = quill.example_document().expect("examples are declared");
 
     assert_eq!(doc.quill_reference().to_string(), "q@1.0");
-    let main = doc.main();
-    assert_eq!(field(main, "subject"), json!("Budget review"));
-    assert_eq!(field(main, "count"), json!(7));
-    assert_eq!(field(main, "note"), json!(null));
-    assert_eq!(field(main, "contact"), json!({ "city": "Springfield" }));
-    assert_eq!(field(main, "refs"), json!([{ "org": "Birdorbs" }]));
-    assert_eq!(field(main, "rows"), json!([{ "org": "Orbs" }]));
-    assert_eq!(field(main, "tags"), json!(["urgent"]));
+    let document_card = doc.document_card();
+    assert_eq!(field(document_card, "subject"), json!("Budget review"));
+    assert_eq!(field(document_card, "count"), json!(7));
+    assert_eq!(field(document_card, "note"), json!(null));
     assert_eq!(
-        field(main, "quals"),
+        field(document_card, "contact"),
+        json!({ "city": "Springfield" })
+    );
+    assert_eq!(field(document_card, "refs"), json!([{ "org": "Birdorbs" }]));
+    assert_eq!(field(document_card, "rows"), json!([{ "org": "Orbs" }]));
+    assert_eq!(field(document_card, "tags"), json!(["urgent"]));
+    assert_eq!(
+        field(document_card, "quals"),
         json!({ "cc": { "detail": "Earned 2024" } })
     );
     assert_eq!(
-        field(main, "marking"),
+        field(document_card, "marking"),
         json!({ "value": "CUI", "poc": "J. Doe" })
     );
     assert_eq!(
-        quillmark_content::markdown::to_markdown(main.body()),
+        quillmark_content::markdown::to_markdown(document_card.body()),
         "Filled-in *prose*."
     );
 
@@ -122,13 +125,13 @@ fn a_variant_world_commits_under_the_member_that_opens_it() {
     let world = |discriminant: &str| {
         load(
             &format!(
-                "schema:\n  main:\n    fields:\n      marking:\n        type: enum\n        values: [PUBLIC, CUI]\n\
+                "schema:\n  document:\n    fields:\n      marking:\n        type: enum\n        values: [PUBLIC, CUI]\n\
                  {discriminant}        variants:\n          CUI:\n            poc: {{ type: text, example: J. Doe }}\n"
             ),
             &[],
         )
         .example_document()
-        .map(|doc| field(doc.main(), "marking"))
+        .map(|doc| field(doc.document_card(), "marking"))
     };
     assert_eq!(
         world("        default: CUI\n"),
@@ -177,6 +180,7 @@ fn an_example_is_checked_at_load_as_a_default_is() {
 #[test]
 fn a_body_example_is_checked_at_load() {
     let body = "    example: \"<div>x</div>\"\n";
-    let errors = config_with_sections(&main_section(&format!("  body:\n{body}"))).expect_err(body);
+    let errors =
+        config_with_sections(&document_section(&format!("  body:\n{body}"))).expect_err(body);
     assert_eq!(codes(&errors), ["quill::richtext_example_import"]);
 }

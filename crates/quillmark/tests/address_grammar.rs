@@ -17,7 +17,7 @@ use quillmark_typst::TypstBackend;
 mod common;
 
 /// Every position the schema admits, containers nested inside containers and a
-/// variant cell holding a typed table among them, declared on `main` and again
+/// variant cell holding a typed table among them, declared on `document` and again
 /// on a card kind so each address has its card twin.
 const YAML: &str = r#"
 quill:
@@ -28,7 +28,7 @@ quill:
 typst:
   plate_file: plate.typ
 schema:
-  main:
+  document:
     body:
     fields:
       subject:

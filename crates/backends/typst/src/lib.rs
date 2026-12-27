@@ -1044,7 +1044,7 @@ mod tests {
         let warnings_for = |inline: bool| {
             let shape = if inline { "line" } else { "blocks" };
             let schema = format!(
-                "schema:\n  main:\n    fields:\n      subject: {{ type: richtext, shape: {shape} }}\n"
+                "schema:\n  document:\n    fields:\n      subject: {{ type: richtext, shape: {shape} }}\n"
             );
             let data = json!({ "subject": content("A subject line") });
             compile(&quill(&schema, PLATE, &[]), &data, FontLibrary::default()).warnings

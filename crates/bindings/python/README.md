@@ -30,7 +30,7 @@ quill:
   description: A certificate of completion
 
 schema:
-  main:
+  document:
     fields:
       name: { type: text }
       course: { type: text }

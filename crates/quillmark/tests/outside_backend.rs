@@ -19,7 +19,7 @@ quill:
 web:
   lang: fr
 schema:
-  main:
+  document:
     body: {}
 "#;
 

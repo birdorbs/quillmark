@@ -48,7 +48,7 @@ pub(crate) fn content_to_py<'py>(py: Python<'py>, c: &Content) -> PyResult<Bound
     json_to_py(py, &c.to_value())
 }
 
-/// Run one write on `card` (`None` the main card) of `doc`, its receipt as it
+/// Run one write on `card` (`None` the document card) of `doc`, its receipt as it
 /// crosses.
 pub(crate) fn write<'py>(
     py: Python<'py>,
@@ -64,7 +64,7 @@ pub(crate) fn write<'py>(
         Some(f) => base_path.field(f),
     };
     let mut card = match card {
-        None => doc.main_mut(),
+        None => doc.document_card_mut(),
         Some(i) => doc.card_mut(i).expect("the card index is resolved"),
     };
     let to_py = |e: EditError| convert_value_error(e, base_path, field);

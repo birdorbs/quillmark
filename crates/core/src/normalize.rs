@@ -17,10 +17,10 @@ pub fn normalize_field_name(name: &str) -> String {
 pub fn normalize_document(doc: crate::document::Document) -> crate::document::Document {
     use crate::document::Document;
 
-    let main = normalize_card(doc.main());
+    let document_card = normalize_card(doc.document_card());
     let normalized_cards: Vec<Card> = doc.cards().iter().map(normalize_card).collect();
 
-    Document::from_main_and_cards(main, normalized_cards)
+    Document::from_parts(document_card, normalized_cards)
 }
 
 fn normalize_card(card: &Card) -> Card {
@@ -60,14 +60,14 @@ mod tests {
             map.insert("z".to_string(), QuillValue::from_json(serde_json::json!(2)));
             let mut payload = Payload::from_index_map(map);
             payload.set_kind(kind);
-            if kind == "main" {
+            if kind == "document" {
                 payload.set_quill("q@1.0".parse().unwrap());
             }
             Card::from_parts(payload, quillmark_content::model::Content::empty())
         };
-        let doc = Document::from_main_and_cards(card("main"), vec![card("note")]);
+        let doc = Document::from_parts(card("document"), vec![card("note")]);
         let normalized = super::normalize_document(doc);
-        for card in std::iter::once(normalized.main()).chain(normalized.cards()) {
+        for card in std::iter::once(normalized.document_card()).chain(normalized.cards()) {
             let keys: Vec<&str> = card.payload().keys().map(String::as_str).collect();
             assert_eq!(keys, ["a", "caf\u{e9}", "z"]);
             assert_eq!(

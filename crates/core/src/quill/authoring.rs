@@ -4,7 +4,7 @@
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use super::schema::{AUTHORING_KIND_KEY, SchemaCodec, build_transform_schema};
-use super::seed::main_reference;
+use super::seed::own_reference;
 use super::{CardSchema, FieldSchema, Quill, QuillConfig};
 use crate::document::edit::resolve_field_write;
 use crate::document::{
@@ -43,7 +43,7 @@ impl Quill {
     /// decodes under neither encoding passes verbatim, so every document
     /// exports and importing the export stores the same values.
     pub fn to_authoring(&self, doc: &Document) -> JsonValue {
-        let mut root = authoring_card(doc.main(), Some(&self.config.main));
+        let mut root = authoring_card(doc.document_card(), Some(&self.config.document));
         if !doc.cards().is_empty() {
             let cards = doc
                 .cards()
@@ -80,7 +80,7 @@ impl Quill {
     pub fn from_authoring(&self, value: &JsonValue) -> Result<Parsed, Vec<Diagnostic>> {
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
-        let mut document = Document::new(main_reference(&self.config));
+        let mut document = Document::new(own_reference(&self.config));
 
         let Some(root) = expect_object(value, "", &mut errors) else {
             return Err(errors);
@@ -93,10 +93,18 @@ impl Quill {
                 ));
             }
         }
-        let main = document.main_card_mut();
-        let base = DocPath::main();
-        let schema = Some(&self.config().main);
-        fill_card(main, schema, root, &base, "", &mut errors, &mut warnings);
+        let document_card = document.root_mut();
+        let base = DocPath::document();
+        let schema = Some(&self.config().document);
+        fill_card(
+            document_card,
+            schema,
+            root,
+            &base,
+            "",
+            &mut errors,
+            &mut warnings,
+        );
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],

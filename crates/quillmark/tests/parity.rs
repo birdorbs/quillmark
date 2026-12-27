@@ -56,17 +56,17 @@ fn check(entry: &Value, engine: &Engine, quill: &Quill) -> Vec<String> {
     let held = holding(&content);
     let mut revised = held.clone();
     match revised.revise(&held.to_markdown_annotated().markdown) {
-        Ok(r) if *revised.main().body() == content && r.warnings.is_empty() => {}
+        Ok(r) if *revised.document_card().body() == content && r.warnings.is_empty() => {}
         r => failures.push(format!(
             "the annotated read revises to {}: {r:?}",
-            revised.main().body().to_value()
+            revised.document_card().body().to_value()
         )),
     }
 
     let doc = match entry["markdown"].as_str() {
         Some(markdown) => match Document::parse(&format!("{FRONTMATTER}\n{markdown}\n")) {
             Ok(parsed) => {
-                let body = parsed.document.main().body().to_value();
+                let body = parsed.document.document_card().body().to_value();
                 if body != *value {
                     failures.push(format!("a body stores {body}"));
                 }
@@ -89,7 +89,7 @@ fn holding(content: &Content) -> Document {
     let mut doc = Document::parse(FRONTMATTER)
         .expect("frontmatter parses")
         .document;
-    doc.main_mut()
+    doc.document_card_mut()
         .replace(Target::Body, content, None)
         .expect("a canonical content replaces the empty body");
     doc

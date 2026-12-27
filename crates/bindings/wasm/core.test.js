@@ -26,7 +26,7 @@ function makeCoreQuill() {
   backend: typst
   description: Core build smoke test
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -81,8 +81,8 @@ describe('@quillmark/wasm/core surface', () => {
   it('schema, authoring, seed, and validate work without a backend', () => {
     const quill = Quill.fromTree(makeCoreQuill())
 
-    expect(quill.schema.main).toBeDefined()
-    expect(quill.schema.main.fields.title).toBeDefined()
+    expect(quill.schema.document).toBeDefined()
+    expect(quill.schema.document.fields.title).toBeDefined()
 
     expect(quill.authoringSchema.properties.fields.properties.title).toBeDefined()
     expect(quill.toAuthoring(quill.fromAuthoring({ fields: { title: 'T' } }))).toEqual({
@@ -110,10 +110,10 @@ describe('@quillmark/wasm/core surface', () => {
 
     const doc = quill.exampleDocument()
     expect(doc.quillRef).toBe('core_test@1.0')
-    expect(doc.main.title.text).toBe('A made-up title')
+    expect(doc.documentCard.title.text).toBe('A made-up title')
     expect(doc.toMarkdown()).toContain('Made-up prose.')
-    expect(quill.schema.main.fields.title.example).toBe('A made-up title')
-    expect(quill.schema.main.body.example).toBe('Made-up prose.')
+    expect(quill.schema.document.fields.title.example).toBe('A made-up title')
+    expect(quill.schema.document.body.example).toBe('Made-up prose.')
   })
 
   it('seedCard commits a $seed overlay, and no field without one', () => {
@@ -123,7 +123,7 @@ describe('@quillmark/wasm/core surface', () => {
   backend: typst
   description: Seed overlay smoke test
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -140,10 +140,10 @@ schema:
       '~~~yaml\n$quill: seed_core@1.0.0\n$seed:\n  note:\n    author: Custom Author\n~~~\n',
     )
 
-    // The per-kind overlay is read off main.seed[kind] (undefined for unknown).
-    const overlay = doc.main.seed?.note
+    // The per-kind overlay is read off documentCard.seed[kind] (undefined for unknown).
+    const overlay = doc.documentCard.seed?.note
     expect(overlay.author).toBe('Custom Author')
-    expect(doc.main.seed?.missing).toBeUndefined()
+    expect(doc.documentCard.seed?.missing).toBeUndefined()
 
     // seedCard commits the overlay; omitting it commits no field.
     expect(field(quill.seedCard('note', overlay), 'author').text).toBe('Custom Author')
@@ -151,11 +151,11 @@ schema:
     // Total over the kind axis: an undeclared kind is undefined, not a throw.
     expect(quill.seedCard('missing')).toBeUndefined()
 
-    // storeSeedOverlay writes an overlay; main.seed reads it back; remove clears.
+    // storeSeedOverlay writes an overlay; documentCard.seed reads it back; remove clears.
     const doc2 = Document.parse('~~~yaml\n$quill: seed_core@1.0.0\n~~~\n')
     doc2.storeSeedOverlay('note', { author: 'Written' })
-    expect(doc2.main.seed?.note.author).toBe('Written')
+    expect(doc2.documentCard.seed?.note.author).toBe('Written')
     doc2.removeSeedOverlay('note')
-    expect(doc2.main.seed?.note).toBeUndefined()
+    expect(doc2.documentCard.seed?.note).toBeUndefined()
   })
 })

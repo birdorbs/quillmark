@@ -77,7 +77,7 @@ fn test_structural_violations_are_refused() {
         let err = decompose(&markdown).expect_err(label);
         assert_eq!(err.code(), "parse::invalid_structure", "{label}: {err}");
     }
-    for kind in ["ITEMS", "123items", "my-items", "main"] {
+    for kind in ["ITEMS", "123items", "my-items", "document", "main"] {
         let markdown = format!("{root}# {kind} ::\n\nBody.");
         let err = decompose(&markdown).unwrap_err();
         assert_eq!(
@@ -147,7 +147,7 @@ fn test_a_missing_root_block_names_the_mistake() {
         ),
         (
             "# Hello World\n\nNo payload here.",
-            &["A document opens with an optional `# <title>` line"],
+            &["A document opens with an optional `# document :: <title>` line"],
         ),
     ] {
         let err = decompose(markdown).unwrap_err();
@@ -193,9 +193,9 @@ fn test_dash_blocks_below_the_root_are_body_prose() {
     let doc = decompose(as_card).expect("a `---` below the root block is CommonMark's");
     assert!(doc.cards().is_empty(), "no card opens on `---`");
     assert!(
-        doc.main().body_markdown().contains("$kind: note"),
+        doc.document_card().body_markdown().contains("$kind: note"),
         "the would-be card stays in the body: {:?}",
-        doc.main().body_markdown()
+        doc.document_card().body_markdown()
     );
 
     let as_prose = "~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n\
@@ -203,7 +203,7 @@ fn test_dash_blocks_below_the_root_are_body_prose() {
     let doc = decompose(as_prose).expect("thematic breaks are CommonMark's");
     assert!(doc.cards().is_empty());
     assert!(
-        doc.main()
+        doc.document_card()
             .body_markdown()
             .contains("Note: the second break")
     );
@@ -257,7 +257,7 @@ Conclusion content.
 ";
     let doc = decompose(markdown).expect("parses");
     assert_eq!(doc.quill_reference().name, "test_quill");
-    assert_eq!(doc.main().body_markdown(), "Global body.");
+    assert_eq!(doc.document_card().body_markdown(), "Global body.");
 
     let want = [
         ("section", "Introduction", "Intro content."),
@@ -317,7 +317,7 @@ fn test_bodies_shed_their_blank_separators() {
         ),
     ] {
         let doc = decompose(&markdown).unwrap();
-        let got: Vec<String> = std::iter::once(doc.main())
+        let got: Vec<String> = std::iter::once(doc.document_card())
             .chain(doc.cards())
             .map(|c| c.body_markdown())
             .collect();
@@ -326,8 +326,8 @@ fn test_bodies_shed_their_blank_separators() {
 }
 
 #[test]
-fn the_roots_kind_is_main_by_position() {
-    let markdown = "# Test
+fn the_document_cards_kind_is_its_position() {
+    let markdown = "# document :: Test
 
 ~~~yaml
 $quill: test_quill
@@ -336,8 +336,11 @@ $quill: test_quill
 Body content.";
 
     let doc = decompose(markdown).expect("parses");
-    assert_eq!(doc.main().kind(), Some("main"));
-    assert_eq!(doc.main().quill().unwrap().name.as_str(), "test_quill");
+    assert_eq!(doc.document_card().kind(), Some("document"));
+    assert_eq!(
+        doc.document_card().quill().unwrap().name.as_str(),
+        "test_quill"
+    );
 
     let emitted = doc.to_markdown();
     assert_eq!(emitted.trim_end(), markdown);
@@ -355,7 +358,7 @@ fn test_over_nested_body_surfaces_body_import_error_at_its_body() {
     );
     let diag = decompose(&markdown).unwrap_err().to_diagnostic();
     assert_eq!(diag.code.as_deref(), Some("parse::body_import"));
-    assert_eq!(diag.path.as_deref(), Some("main.body"));
+    assert_eq!(diag.path.as_deref(), Some("document.body"));
 
     let at_card = markdown.replacen(&deep, &deep[1..], 1);
     let diag = decompose(&at_card).unwrap_err().to_diagnostic();
@@ -364,7 +367,7 @@ fn test_over_nested_body_surfaces_body_import_error_at_its_body() {
 
 #[test]
 fn test_canonical_root_with_kind_round_trips_byte_equal() {
-    let canonical = "# Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
+    let canonical = "# document :: Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
     let doc = decompose(canonical).unwrap();
     assert_eq!(doc.to_markdown(), canonical);
 }

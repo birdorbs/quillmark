@@ -176,7 +176,7 @@ mod tests {
             text("$cards.indorsement.1.lines.0"),
         ];
         let out = widgets_to_doc_path(widgets, &[Some("note"), Some("indorsement")]);
-        assert_eq!(out[0].field.as_deref(), Some("main.full_name"));
+        assert_eq!(out[0].field.as_deref(), Some("document.full_name"));
         assert_eq!(out[1].field.as_deref(), Some("cards.indorsement[1].from"));
         assert_eq!(out[2].field, None);
         assert_eq!(
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn a_widget_crosses_flat_with_its_kind_as_the_tag() {
-        let mut widget = text("main.full_name");
+        let mut widget = text("document.full_name");
         widget.kind = WidgetKind::Radio {
             option: "red".into(),
             checked: true,

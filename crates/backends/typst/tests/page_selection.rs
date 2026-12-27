@@ -19,7 +19,7 @@ second
 "#;
 
 fn session() -> LiveSession {
-    let yaml = common::yaml("schema:\n  main:\n    fields:\n      msg: { type: text }\n");
+    let yaml = common::yaml("schema:\n  document:\n    fields:\n      msg: { type: text }\n");
     common::open(
         &common::quill_with_plate(&yaml, PLATE),
         &json!({ "msg": "first" }),

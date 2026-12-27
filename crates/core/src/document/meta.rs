@@ -135,14 +135,15 @@ pub fn is_valid_kind_name(name: &str) -> bool {
     true
 }
 
-/// Validate a composable card kind: `[a-z_][a-z0-9_]*`, and not the reserved
-/// root kind `"main"`. The single source of truth for the rule, so it cannot
-/// drift between the editor and reader paths.
+/// Validate a composable card kind: `[a-z_][a-z0-9_]*`, and not a reserved
+/// one: `document` is the document card's, and `main` names it in a stored row.
+/// The single source of truth for the rule, so it cannot drift between the
+/// editor and reader paths.
 pub fn validate_composable_kind(kind: &str) -> Result<(), CardKindError> {
     if !is_valid_kind_name(kind) {
         return Err(CardKindError::InvalidName);
     }
-    if kind == "main" {
+    if matches!(kind, "document" | "main") {
         return Err(CardKindError::Reserved);
     }
     Ok(())
@@ -153,6 +154,6 @@ pub fn validate_composable_kind(kind: &str) -> Result<(), CardKindError> {
 pub enum CardKindError {
     /// Kind did not match `[a-z_][a-z0-9_]*`.
     InvalidName,
-    /// Kind was `"main"`, reserved for the document root.
+    /// Kind was `document` or `main`.
     Reserved,
 }

@@ -20,7 +20,7 @@ QUILL_YAML_CONTENT = """quill:
   description: Python validate smoke test
 
 schema:
-  main:
+  document:
     fields:
       title:
         type: text
@@ -59,20 +59,20 @@ def test_validate_forwards_type_mismatch(tmp_path):
 
     diags = quill.validate(doc)
     mismatch = next(d for d in diags if d.get("code") == "validation::type_mismatch")
-    assert mismatch["path"] == "main.count"
+    assert mismatch["path"] == "document.count"
     assert mismatch.get("hint")
     assert json.loads(json.dumps(diags)) == diags
 
 
-def test_seed_main_and_card(tmp_path):
-    """seed_main / seed_card return per-card seeds (the Document.main / cards
+def test_seed_document_card_and_card(tmp_path):
+    """seed_document_card / seed_card return per-card seeds (the Document.document_card / cards
     dict shape), each committing no field; seed_card is None for an unknown
     kind."""
     quill = make_quill(tmp_path)
 
-    main = quill.seed_main()
-    assert main["kind"] == "main"
-    assert main["payload_items"] == []
+    document_card = quill.seed_document_card()
+    assert document_card["kind"] == "document"
+    assert document_card["payload_items"] == []
 
     note = quill.seed_card("note")
     assert note["kind"] == "note"
@@ -87,7 +87,7 @@ BOUND_QUILL_YAML = """quill:
   description: Python bound-door smoke test
 
 schema:
-  main:
+  document:
     fields:
       subject:
         type: richtext
@@ -110,8 +110,8 @@ def test_parse_lands_both_codecs_at_rest(tmp_path):
     doc = quill.parse(_bound_md("subject: Q3 **results**", "note: 'a *literal* line'"))
 
     assert doc.warnings == []
-    assert isinstance(field(doc.main, "subject"), dict), "richtext rests as the corpus"
-    note = field(doc.main, "note")
+    assert isinstance(field(doc.document_card, "subject"), dict), "richtext rests as the corpus"
+    note = field(doc.document_card, "note")
     assert note["codec"] == "plain", "text rests as plain content"
     assert note["text"] == "a *literal* line", "plain content holds the literal"
 

@@ -15,13 +15,16 @@ fn block_scalar_with_markdown_headings_round_trips() {
     let src = "# Resume\n\n~~~yaml\n$quill: q\nbio: |-\n  ## About me\n\n  - first point\n  Plain line.\nsections:\n  - |-\n    ## First\n    body one\n  - |-\n    ## Second\n    body two\n~~~\n";
 
     let doc = Document::parse(src).unwrap().document;
-    let get = |k: &str| doc.main().payload().get(k).unwrap().as_json();
+    let get = |k: &str| doc.document_card().payload().get(k).unwrap().as_json();
     assert_eq!(get("bio"), "## About me\n\n- first point\nPlain line.");
     assert_eq!(
         get("sections"),
         &serde_json::json!(["## First\nbody one", "## Second\nbody two"])
     );
-    assert_eq!(doc.main().title_markdown().as_deref(), Some("Resume"));
+    assert_eq!(
+        doc.document_card().title_markdown().as_deref(),
+        Some("Resume")
+    );
 
     let emitted = doc.to_markdown();
     let doc2 = Document::parse(&emitted).unwrap().document;
@@ -44,7 +47,7 @@ fn a_tag_keeps_its_value_and_warns_at_its_path() {
     let out = Document::parse(src).unwrap();
     let get = |k: &str| {
         out.document
-            .main()
+            .document_card()
             .payload()
             .get(k)
             .unwrap()
@@ -72,12 +75,12 @@ fn a_tag_keeps_its_value_and_warns_at_its_path() {
         "Example"
     );
     let tagged = [
-        "main.subject",
-        "main.recipient",
-        "main.bare",
-        "main.addr.street",
-        "main.x",
-        "main.to[0].name",
+        "document.subject",
+        "document.recipient",
+        "document.bare",
+        "document.addr.street",
+        "document.x",
+        "document.to[0].name",
         "cards.note[1].subject",
     ];
     assert_eq!(
@@ -105,9 +108,9 @@ fn a_body_import_warns_per_dropped_construct_at_the_body() {
     assert_eq!(
         anchors(&out),
         [
-            ("parse::unsupported_yaml_tag", Some("main.from")),
-            ("parse::dropped_construct", Some("main.body")),
-            ("parse::dropped_construct", Some("main.body")),
+            ("parse::unsupported_yaml_tag", Some("document.from")),
+            ("parse::dropped_construct", Some("document.body")),
+            ("parse::dropped_construct", Some("document.body")),
             ("parse::unsupported_yaml_tag", Some("cards.note[0].to")),
             ("parse::dropped_construct", Some("cards.note[0].body")),
         ]
@@ -209,7 +212,7 @@ fn an_alias_key_holds_its_comments_and_tags() {
     let out = Document::parse(src).unwrap();
     assert_eq!(
         anchors(&out),
-        [("parse::unsupported_yaml_tag", Some("main.o.foo.s"))]
+        [("parse::unsupported_yaml_tag", Some("document.o.foo.s"))]
     );
     let md = out.document.to_markdown();
     assert!(
@@ -228,7 +231,7 @@ fn a_last_line_of_only_white_space_ends_the_block() {
     )
     .unwrap()
     .document;
-    assert_eq!(doc.main().title_markdown().as_deref(), Some("Hi"));
+    assert_eq!(doc.document_card().title_markdown().as_deref(), Some("Hi"));
     assert_eq!(
         doc.cards()[0].payload().get("name").unwrap().as_str(),
         Some("a\u{a0}")
@@ -322,7 +325,10 @@ fn a_field_named_null_round_trips() {
         .document;
     for (key, value) in [("null", "x"), ("NULL", "y")] {
         assert_eq!(
-            back.main().payload().get(key).and_then(|v| v.as_str()),
+            back.document_card()
+                .payload()
+                .get(key)
+                .and_then(|v| v.as_str()),
             Some(value)
         );
     }

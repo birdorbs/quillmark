@@ -27,7 +27,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       subject:
         type: text
@@ -164,7 +164,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       one: { type: text }
       many: { type: text, shape: lines }

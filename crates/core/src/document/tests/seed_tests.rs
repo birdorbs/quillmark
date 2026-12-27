@@ -24,7 +24,7 @@ $seed:
 Body.
 ",
     );
-    let seed = doc.main().payload().seed().expect("$seed present");
+    let seed = doc.document_card().payload().seed().expect("$seed present");
     assert_eq!(seed["indorsement"]["from"], json!("49 FW/CC"));
 
     let emitted = doc.to_markdown();
@@ -49,7 +49,7 @@ $quill: q@1.0
 ~~~
 ",
     );
-    let mut card = doc.main_mut();
+    let mut card = doc.document_card_mut();
     for kind in ["a", "b", "c"] {
         card.store_seed_overlay(kind, json!({ "x": kind })).unwrap();
     }
@@ -74,12 +74,14 @@ $quill: q@1.0
 ~~~
 ",
     );
-    let mut card = doc.main_mut();
+    let mut card = doc.document_card_mut();
 
-    assert!(matches!(
-        card.store_seed_overlay("main", json!({ "from": "A" })),
-        Err(crate::document::EditError::ReservedKind)
-    ));
+    for kind in ["document", "main"] {
+        assert!(matches!(
+            card.store_seed_overlay(kind, json!({ "from": "A" })),
+            Err(crate::document::EditError::ReservedKind)
+        ));
+    }
     assert!(matches!(
         card.store_seed_overlay("Bad-Kind", json!({ "from": "A" })),
         Err(crate::document::EditError::InvalidKindName(_))

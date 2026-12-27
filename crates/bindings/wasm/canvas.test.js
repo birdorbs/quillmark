@@ -84,7 +84,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     body:
     fields:
       references:
@@ -133,15 +133,15 @@ describe('LiveSession canvas preview', () => {
     const doc = Document.parse(TEST_MARKDOWN.replace('# Hello canvas', 'Alpha 😀😀 beta gamma.'))
     const text = doc.read({}).text
     const session = engine.open(quill, doc)
-    const region = session.regions().find((r) => r.field === 'main.body' && r.span)
+    const region = session.regions().find((r) => r.field === 'document.body' && r.span)
     expect(region.span).toEqual([0, text.length])
     const rendered = engine.render(quill, doc, { format: 'svg', regions: true })
-    expect(rendered.regions.find((r) => r.field === 'main.body' && r.span).span).toEqual(region.span)
+    expect(rendered.regions.find((r) => r.field === 'document.body' && r.span).span).toEqual(region.span)
 
     const at = text.indexOf('beta')
-    const caret = session.locate('main.body', at)
+    const caret = session.locate('document.body', at)
     expect(caret.span).toEqual([at, at])
-    expect(session.locate('main.body', text.indexOf('😀') + 1)).toBeUndefined()
+    expect(session.locate('document.body', text.indexOf('😀') + 1)).toBeUndefined()
     const [x0, y0, x1, y1] = caret.rect
     expect(session.positionAt(caret.page, (x0 + x1) / 2, (y0 + y1) / 2).pos).toBe(at)
   })
@@ -153,22 +153,22 @@ describe('LiveSession canvas preview', () => {
     // accept it back.
     const session = arrayElementSession()
 
-    const region = session.regions().find((r) => r.field === 'main.references[0]')
+    const region = session.regions().find((r) => r.field === 'document.references[0]')
     expect(region, 'the first `references` element regions on a bracketed index').toBeTruthy()
 
     // The reverse leg: `fieldBoxes` and `locate` take that same string.
-    const boxes = session.fieldBoxes('main.references[0]')
+    const boxes = session.fieldBoxes('document.references[0]')
     expect(boxes.length, 'fieldBoxes answers on the element address').toBeGreaterThan(0)
-    expect(boxes[0].field).toBe('main.references[0]')
+    expect(boxes[0].field).toBe('document.references[0]')
 
-    const caret = session.locate('main.references[0]', 0)
+    const caret = session.locate('document.references[0]', 0)
     expect(caret, 'locate answers on the element address').toBeTruthy()
-    expect(caret.field).toBe('main.references[0]')
+    expect(caret.field).toBe('document.references[0]')
 
     // `coverage` spells both of its addresses the same way.
     expect(session.coverage()).toContainEqual({
-      field: 'main.references[0]',
-      coveredBy: 'main.references[0]',
+      field: 'document.references[0]',
+      coveredBy: 'document.references[0]',
     })
 
     // And the forward direction agrees: a point on the element's ink resolves
@@ -180,7 +180,7 @@ describe('LiveSession canvas preview', () => {
       hit = session.positionAt(region.page, x0 + (x1 - x0) * f, cy)
     }
     expect(hit, 'positionAt resolves a point on the element ink').toBeTruthy()
-    expect(hit.field).toBe('main.references[0]')
+    expect(hit.field).toBe('document.references[0]')
   })
 
   it('paint sizes the canvas backing store at scale pixels per point', () => {

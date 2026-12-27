@@ -28,7 +28,7 @@ def test_a_spelling_parses_to_its_content_warning_at_the_body(entry):
     assert doc.read() == entry["content"]
     dropped = [{"construct": w.args["construct"], "count": w.args["count"]} for w in doc.warnings]
     assert dropped == entry["signals"]["import"]
-    assert {(w.code, w.path) for w in doc.warnings} <= {("parse::dropped_construct", "main.body")}
+    assert {(w.code, w.path) for w in doc.warnings} <= {("parse::dropped_construct", "document.body")}
 
 
 @pytest.mark.parametrize("entry", CORPUS, ids=name)

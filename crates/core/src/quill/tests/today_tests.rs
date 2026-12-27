@@ -13,7 +13,7 @@ quill:
   description: Today probe
 
 schema:
-  main:
+  document:
     fields:
       issued: { type: date, default: today }
       signed: { type: date }
@@ -47,18 +47,21 @@ fn a_today_cell_renders_the_supplied_date_at_every_depth() {
     assert_eq!(plate["revoked"], json!(null));
 
     assert_eq!(
-        doc.main().payload().get("signed").and_then(|v| v.as_str()),
+        doc.document_card()
+            .payload()
+            .get("signed")
+            .and_then(|v| v.as_str()),
         Some("today"),
         "the document keeps the keyword"
     );
 
     let resolved = quill.resolve(&doc, day());
-    for row in &resolved.main.fields {
+    for row in &resolved.document_card.fields {
         assert_eq!(row.value.as_json(), &plate[&row.name], "{}", row.name);
     }
     let source = |name: &str| {
         resolved
-            .main
+            .document_card
             .fields
             .iter()
             .find(|r| r.name == name)
@@ -74,7 +77,7 @@ fn today_is_a_date_value_only() {
     let with_default = |field: &str| {
         QuillConfig::from_yaml(&format!(
             "quill:\n  name: q\n  version: \"1.0.0\"\n  backend: typst\n  description: q\n\
-             schema:\n  main:\n    fields:\n      f: {field}\n"
+             schema:\n  document:\n    fields:\n      f: {field}\n"
         ))
     };
     assert!(with_default("{ type: date, default: today }").is_ok());

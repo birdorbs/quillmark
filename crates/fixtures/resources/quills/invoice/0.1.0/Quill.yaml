@@ -10,7 +10,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     title: Invoice
     description: One invoice. The plate computes each line's amount, the subtotal, tax, total and due date, so write only what was sold.
     body:

@@ -69,19 +69,19 @@ impl QuillConfig {
         let coerced = self.coerce_and_validate(doc)?;
         let normalized = normalize_document(coerced);
 
-        let final_main = Card::from_parts(
+        let final_document_card = Card::from_parts(
             rebuild_payload_with_meta(
-                normalized.main(),
+                normalized.document_card(),
                 plate_fields(
-                    &self.main,
+                    &self.document,
                     ladder_sourced(
-                        &self.main,
-                        &normalized.main().payload().to_index_map(),
+                        &self.document,
+                        &normalized.document_card().payload().to_index_map(),
                         today,
                     ),
                 ),
             ),
-            normalized.main().body().clone(),
+            normalized.document_card().body().clone(),
         );
         // A card's `$body` is defined for the plate iff its kind resolves to a
         // body-enabled schema. Captured here, where the schema is already in
@@ -110,8 +110,8 @@ impl QuillConfig {
             })
             .collect();
 
-        Ok(Document::from_main_and_cards(final_main, cards_resolved)
-            .to_plate_json_gated(self.main.body_enabled(), Some(&card_bodies)))
+        Ok(Document::from_parts(final_document_card, cards_resolved)
+            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies)))
     }
 
     /// [`compile_data`](Self::compile_data) behind the `$quill` pairing check.
@@ -142,7 +142,11 @@ impl QuillConfig {
             Ok(()) => coercion_error(e),
         };
         let coerced_payload = self
-            .coerce_payload(&doc.main().payload().fields_as(Some(&self.main)))
+            .coerce_payload(
+                &doc.document_card()
+                    .payload()
+                    .fields_as(Some(&self.document)),
+            )
             .map_err(refused)?;
 
         let mut coerced_cards: Vec<Card> = Vec::with_capacity(doc.cards().len());
@@ -161,11 +165,11 @@ impl QuillConfig {
             ));
         }
 
-        let coerced_main = Card::from_parts(
-            rebuild_payload_with_meta(doc.main(), coerced_payload),
-            doc.main().body().clone(),
+        let coerced_document_card = Card::from_parts(
+            rebuild_payload_with_meta(doc.document_card(), coerced_payload),
+            doc.document_card().body().clone(),
         );
-        let coerced_doc = Document::from_main_and_cards(coerced_main, coerced_cards);
+        let coerced_doc = Document::from_parts(coerced_document_card, coerced_cards);
 
         self.validate_document(&coerced_doc)
             .map_err(|errors| validation_errors(&errors))?;
@@ -254,12 +258,12 @@ impl Quill {
         diags
     }
 
-    /// Advisory validation of the main card's `$seed` overlays: editor-surface
+    /// Advisory validation of the document card's `$seed` overlays: editor-surface
     /// only, never gating render, so every diagnostic is a **warning** rooted at
     /// `$seed.<kind>[.<field>]`, each overlay judged by
     /// [`seed_overlay_diagnostics`].
     fn validate_seed(&self, doc: &Document) -> Vec<Diagnostic> {
-        let Some(seed_map) = doc.main().payload().seed() else {
+        let Some(seed_map) = doc.document_card().payload().seed() else {
             return Vec::new();
         };
         let config = self.config();
@@ -288,7 +292,7 @@ impl Quill {
         diags
     }
 
-    /// The **empty document**: a main card carrying `$quill` and the kind `main`,
+    /// The **empty document**: a document card carrying `$quill` and the kind `document`,
     /// no field committed, no composable card, no body. The type-minimal valid
     /// input, and the document the plate contract binds a plate to
     /// render (`prose/INVARIANTS.md` § "The schema and the render").
@@ -299,7 +303,7 @@ impl Quill {
         seed::empty_document(self)
     }
 
-    /// Seed a starter [`Document`]: the main card plus one instance of each
+    /// Seed a starter [`Document`]: the document card plus one instance of each
     /// declared composable card kind, each carrying its kind's `seed:` and every
     /// other field absent (interpolated at render: `default` → the field's
     /// blank). See the `seed` module.
@@ -307,10 +311,10 @@ impl Quill {
         seed::seed_document(self)
     }
 
-    /// Seed a starter main [`Card`] (carries `$quill`). Use as the main card of
+    /// Seed a starter document [`Card`] (carries `$quill`). Use as the document card of
     /// a fresh document. See [`Quill::seed_document`].
-    pub fn seed_main(&self) -> Card {
-        seed::seed_main(self)
+    pub fn seed_document_card(&self) -> Card {
+        seed::seed_document_card(self)
     }
 
     /// Seed a starter composable [`Card`] of the given kind (carries its kind),
@@ -318,7 +322,7 @@ impl Quill {
     /// place of the kind's own `seed:`, else that seed's; `None` if the kind is
     /// not declared.
     /// Use to add a new card to a document: pass the document's `$seed` entry
-    /// for the kind (`doc.main().seed().and_then(|m| m.get(card_kind)).and_then(SeedOverlay::from_json)`)
+    /// for the kind (`doc.document_card().seed().and_then(|m| m.get(card_kind)).and_then(SeedOverlay::from_json)`)
     /// so a card spawned into a template-derived document inherits its curated
     /// starting values, and `None` for a card carrying the kind's seed alone.
     pub fn seed_card(&self, card_kind: &str, overlay: Option<&SeedOverlay>) -> Option<Card> {
@@ -863,7 +867,7 @@ fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>
     payload
 }
 
-/// Every card of `doc`, the main card first, with the schema its kind resolves
+/// Every card of `doc`, the document card first, with the schema its kind resolves
 /// to (`None` for an undeclared kind) and the [`DocPath`] it is reported under.
 ///
 /// A card whose kind has no schema drops the kind segment and stays
@@ -872,13 +876,16 @@ fn schema_cards<'a>(
     config: &'a QuillConfig,
     doc: &'a Document,
 ) -> impl Iterator<Item = (Option<&'a CardSchema>, &'a Card, DocPath)> {
-    std::iter::once((Some(&config.main), doc.main(), DocPath::main())).chain(
-        doc.cards().iter().enumerate().map(move |(index, card)| {
-            let schema = card.kind().and_then(|k| config.card_kind(k));
-            let kind = card.kind().filter(|_| schema.is_some());
-            (schema, card, DocPath::card(kind, index))
-        }),
-    )
+    std::iter::once((
+        Some(&config.document),
+        doc.document_card(),
+        DocPath::document(),
+    ))
+    .chain(doc.cards().iter().enumerate().map(move |(index, card)| {
+        let schema = card.kind().and_then(|k| config.card_kind(k));
+        let kind = card.kind().filter(|_| schema.is_some());
+        (schema, card, DocPath::card(kind, index))
+    }))
 }
 
 /// Report the input no declaration claims: a card whose kind is undeclared, body
@@ -912,7 +919,7 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         let known = diags.len();
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
         // A block of no declared field may be a YAML sample a card's line took.
-        let sample = card.kind() != Some("main")
+        let sample = card.kind() != Some("document")
             && !authored.iter().any(|(name, _)| declared.contains_key(name));
         for diag in diags[known..].iter_mut().filter(|_| sample) {
             let hint = diag.hint.take().unwrap_or_default();
@@ -1347,16 +1354,18 @@ impl QuillConfig {
         });
     }
 
-    /// Call `each` on the main card of the plate JSON `data` and then on each
+    /// Call `each` on the document card of the plate JSON `data` and then on each
     /// card of a kind this quill declares, with its schema and its path.
     pub(crate) fn each_plate_card(
         &self,
         data: &serde_json::Value,
         each: &mut dyn FnMut(&CardSchema, &serde_json::Map<String, serde_json::Value>, &DocPath),
     ) {
-        let Some(main) = data.as_object() else { return };
-        each(&self.main, main, &DocPath::main());
-        let cards = main.get("$cards").and_then(|c| c.as_array());
+        let Some(document_card) = data.as_object() else {
+            return;
+        };
+        each(&self.document, document_card, &DocPath::document());
+        let cards = document_card.get("$cards").and_then(|c| c.as_array());
         for (index, obj) in cards.into_iter().flatten().enumerate() {
             let Some(obj) = obj.as_object() else { continue };
             let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
@@ -1478,7 +1487,7 @@ fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMu
 }
 
 /// Report every authored cell that belongs to a variant the discriminant does
-/// not select, across the main card and every composable card. The value stays
+/// not select, across the document card and every composable card. The value stays
 /// in the document and the diagnostic is non-fatal (`prose/INVARIANTS.md`
 /// § "The schema and the render": kept, not dropped).
 fn validate_variants(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
@@ -1578,7 +1587,7 @@ pub(crate) fn out_of_variant_warning(path: &DocPath, owner: &str, member: &str) 
 }
 
 /// Report every `array` and text field the document fills past its declared
-/// `max:`, across the main card and every composable card.
+/// `max:`, across the document card and every composable card.
 ///
 /// `max:` is the count past which the surplus leaves the box the field is laid
 /// out in: elements on an array, characters on a text field. A warning, never a
@@ -1704,7 +1713,7 @@ mod tests {
             r#"
 quill: { name: dc, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     body:
     fields:
       intro: { type: richtext, shape: blocks }
@@ -1777,7 +1786,7 @@ schema:
             r#"
 quill: { name: uc, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       title: { type: text }
   stamp:
@@ -1812,7 +1821,7 @@ schema:
             .map(|d| (d.code.unwrap(), d.path.unwrap()))
             .collect();
         let expected = [
-            ("validation::body_disabled", "main.body"),
+            ("validation::body_disabled", "document.body"),
             ("validation::body_disabled", "cards.stamp[0].body"),
             ("validation::unknown_card", "cards[2]"),
         ]
@@ -1830,7 +1839,7 @@ schema:
             r#"
 quill: { name: uk, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       secretary: { type: text }
       outcome:
@@ -1894,13 +1903,13 @@ schema:
                 })
                 .collect();
         let expected = [
-            ("main.secretery", "secretery", Some("secretary")),
+            ("document.secretery", "secretery", Some("secretary")),
             // `presenter` belongs to the unselected world: `out_of_variant`'s.
-            ("main.outcome.extra", "extra", None),
-            ("main.moved_by", "moved_by", Some("outcome/motion")),
-            ("main.address.stret", "stret", Some("street")),
-            ("main.rows[0].nme", "nme", Some("name")),
-            ("main.quals.flight_cc.detial", "detial", Some("detail")),
+            ("document.outcome.extra", "extra", None),
+            ("document.moved_by", "moved_by", Some("outcome/motion")),
+            ("document.address.stret", "stret", Some("street")),
+            ("document.rows[0].nme", "nme", Some("name")),
+            ("document.quals.flight_cc.detial", "detial", Some("detail")),
             ("cards.item[0].presentr", "presentr", Some("presenter")),
         ]
         .map(|(p, f, h)| (p.to_string(), Some(f.to_string()), h.map(String::from)));
@@ -1919,7 +1928,7 @@ schema:
             r#"
 quill: { name: ev, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       classification:
         type: enum
@@ -1947,7 +1956,7 @@ schema:
         const YAML: &str = r#"
 quill: { name: ac, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       contact:
         type: object
@@ -1981,7 +1990,7 @@ schema:
             r#"
 quill: { name: dz, version: 1.0.0, backend: typst, description: x }
 schema:
-  main:
+  document:
     fields:
       signed_on:
         type: date

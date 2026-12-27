@@ -16,7 +16,7 @@ fn link_hrefs_parse_as_xml_and_decode_to_the_url() {
          #rect(fill: tiling(size: (10pt, 10pt), link(\"{TILED}\", box(width: 5pt, height: 5pt, fill: red))))\n"
     );
     let quill = common::quill_with_plate(
-        &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+        &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
         &plate,
     );
     let session = common::open(&quill, &serde_json::json!({}));
@@ -60,7 +60,7 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
         .collect();
     let plate = format!("#set page(width: 200pt, height: 400pt)\n{links}");
     let quill = common::quill_with_plate(
-        &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+        &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
         &plate,
     );
     let session = common::open(&quill, &serde_json::json!({}));

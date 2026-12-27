@@ -82,7 +82,7 @@ impl Quill {
     /// mutation**, so a mismatch (`quill::name_mismatch` /
     /// `quill::version_mismatch`) leaves `doc` untouched.
     ///
-    /// The walk covers the main card and every composable card whose kind
+    /// The walk covers the document card and every composable card whose kind
     /// resolves, recursing through array `items` and object `properties`. A
     /// field whose type tree bears no content leaf is outside the walk, and a
     /// value the strict write refuses stays as authored under a `conform::*`
@@ -105,9 +105,9 @@ impl QuillConfig {
         self.check_quill_reference(doc)?;
         let mut diags = Vec::new();
         conform_card(
-            &self.main,
-            doc.main_card_mut(),
-            &DocPath::main(),
+            &self.document,
+            doc.root_mut(),
+            &DocPath::document(),
             &mut diags,
         );
         for (index, card) in doc.cards_vec_mut().iter_mut().enumerate() {

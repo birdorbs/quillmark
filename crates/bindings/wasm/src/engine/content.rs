@@ -436,7 +436,7 @@ fn target(addr: &Addr) -> Target<'_> {
 
 fn card_base(doc: &quillmark_core::document::Document, addr: &Addr) -> DocPath {
     match addr.card {
-        None => DocPath::main(),
+        None => DocPath::document(),
         Some(index) => DocPath::card(doc.cards().get(index).and_then(|c| c.kind()), index),
     }
 }
@@ -446,7 +446,7 @@ fn card_of<'a>(
     addr: &Addr,
 ) -> Result<&'a Card, JsValue> {
     match addr.card {
-        None => Ok(doc.main()),
+        None => Ok(doc.document_card()),
         Some(index) => doc
             .cards()
             .get(index)
@@ -460,7 +460,7 @@ fn card_mut_of<'a>(
 ) -> Result<CardMut<'a>, JsValue> {
     let len = doc.cards().len();
     match addr.card {
-        None => Ok(doc.main_mut()),
+        None => Ok(doc.document_card_mut()),
         Some(index) => doc
             .card_mut(index)
             .ok_or_else(|| index_out_of_range(index, len)),
@@ -635,7 +635,7 @@ pub(super) fn receipt_js(
 #[wasm_bindgen]
 impl Document {
     /// The `Content` at `addr`: an absent `addr.field` reads the body, an
-    /// absent `addr.card` the main card, and an absent field the empty
+    /// absent `addr.card` the document card, and an absent field the empty
     /// content. Throws on an out-of-range card, a malformed field name, or a
     /// present field value that is not content.
     #[wasm_bindgen(js_name = read, unchecked_return_type = "Content")]

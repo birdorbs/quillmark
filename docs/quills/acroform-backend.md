@@ -31,7 +31,7 @@ If you prepare `form.pdf` with another tool and Quillmark refuses its cross-refe
 
 ## `Quill.yaml`
 
-The quill declares `backend: acroform`. A PDF form is filled a box at a time, so the quill declares only what a box can hold: its fields sit under `main`, with no card kinds, no `title:` and no `body:`, and none is `richtext`, `datetime` or an array of anything but one-line `text`. Fields are otherwise declared as for any quill ([Quill.yaml reference](quill-yaml-reference.md)):
+The quill declares `backend: acroform`. A PDF form is filled a box at a time, so the quill declares only what a box can hold: its fields sit under `document`, with no card kinds, no `title:` and no `body:`, and none is `richtext`, `datetime` or an array of anything but one-line `text`. Fields are otherwise declared as for any quill ([Quill.yaml reference](quill-yaml-reference.md)):
 
 ```yaml
 quill:
@@ -41,7 +41,7 @@ quill:
   description: "A new hire form."
 
 schema:
-  main:
+  document:
     fields:
       full_name:
         type: text

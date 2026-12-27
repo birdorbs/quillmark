@@ -322,7 +322,7 @@ Where a plate draws structure itself, such as its own list, it marks it with a h
 
 ## Document title
 
-A PDF's title is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To name each PDF by its document's title, where `main` declares `title:`:
+A PDF's title is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To name each PDF by its document's title, where `document` declares `title:`:
 
 ```typst
 #set document(title: qm.data.at("$title"))

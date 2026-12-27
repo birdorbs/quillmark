@@ -89,7 +89,7 @@ pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
         .collect();
     source
         .config()
-        .main
+        .document
         .fields
         .keys()
         .filter(|field| !bound.contains(field.as_str()))

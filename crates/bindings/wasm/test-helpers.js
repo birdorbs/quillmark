@@ -105,7 +105,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     body:
     fields:
       title: { type: text }

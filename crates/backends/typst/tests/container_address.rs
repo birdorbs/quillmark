@@ -20,7 +20,7 @@ quill:
 typst:
   plate_file: plate.typ
 schema:
-  main:
+  document:
     fields:
       subject:
         type: text
@@ -242,7 +242,7 @@ quill:
 typst:
   plate_file: plate.typ
 schema:
-  main: {}
+  document: {}
   endorsement:
     body:
     fields:

@@ -264,13 +264,13 @@ try:
     w.set("sendr", "Mark Downscott")
 except QuillmarkError as err:
     for d in err.diagnostics:
-        print(d.code, d.path, d.message)  # edit::unknown_field main.sendr …
+        print(d.code, d.path, d.message)  # edit::unknown_field document.sendr …
 ```
 
 </TabItem>
 </Tabs>
 
-Branch on `code`, which is stable, and not on `message`. `path` names the field, such as `main.sender` or `cards.line_item[0].qty`, and `hint` says what to change. A render that succeeds can still carry `result.warnings`, so read them too. [Diagnostic codes](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md) lists every code.
+Branch on `code`, which is stable, and not on `message`. `path` names the field, such as `document.sender` or `cards.line_item[0].qty`, and `hint` says what to change. A render that succeeds can still carry `result.warnings`, so read them too. [Diagnostic codes](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md) lists every code.
 
 ## Where the full API is
 

@@ -83,13 +83,20 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **`# kind ::` opens a card, and any other `#` below the title is a heading of the text it stands in.** A heading's level is its number of `#`, as CommonMark counts, so a body may open at level one, as most do. The `::` alone marks a part: a `#` heading in a card's text ends no card and draws no warning, though it looks like the next part. Rejected: keeping level one for the title and cards, which warns on files a save writes and prints a body's sections as subsections where a quill styles level one; and warning in a card's text alone, a second rule for a line the `::` already tells apart.
 
+**The document card's line is a card's line, `# document :: Title`, and is left out where there is no title.** One form is written for every card. A bare `# Title` that opens the file reads as that line, so a file kept for GitHub shows an ordinary title: only the title may stand above the block that names the quill, so it could mean nothing else. Rejected: writing the bare form, a second spelling for one card's line.
+
 **One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
 
-**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, `# two words :: X` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line a level-one heading is the document's title, however near a card line, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
+**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, `# two words :: X` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line a bare level-one heading is the document's title, however near a card line, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
 
 ## Storage
 
 **A stored row is a versioned envelope, frozen per tag.** Every blob carries a `schema` tag, and each tag has its own DTO tree, never changed once shipped. Readers dispatch on the tag and refuse an unknown one rather than guess. The tag is a hand-set constant tied to the last wire change, not the crate version.
+
+**A row names the document card `main`.** Everything else says `document`, and the storage boundary translates. Renaming the key would mint a tag, move every hash and refuse new rows to older readers, for a word no reader of a document sees.
+
+- `document` and `main` are both reserved as card kinds, so neither word names two things on either side of that boundary.
+- A row may hold a card of kind `document`, stored where that was a kind like any other. It loads as `document_` with a warning, since refusing the row would lose it.
 
 **Serialization is byte-deterministic within a tag**, which content hashing depends on. Outside content, order is insertion order, because payload item order is source order and matters. Inside content, every object's keys are sorted, because order there carries no meaning.
 

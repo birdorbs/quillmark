@@ -34,7 +34,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -238,7 +238,7 @@ describe('WorkerEngine', () => {
     const waiting = session.update(parse())
     expect(await codeOf(trapped)).toBe('runtime::backend_trapped')
     expect(await codeOf(waiting)).toBe('runtime::backend_trapped')
-    expect(await codeOf(session.locate('main.$body', 0))).toBe('runtime::backend_trapped')
+    expect(await codeOf(session.locate('document.$body', 0))).toBe('runtime::backend_trapped')
     expect(workers[0].stopped).toBe(true)
 
     trapping = false

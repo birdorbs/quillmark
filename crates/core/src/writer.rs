@@ -69,7 +69,7 @@ pub struct FieldsSet {
 }
 
 /// A [`Document`] bound to its [`QuillConfig`] for typed writes. Construct with
-/// [`Quill::writer`](crate::quill::Quill::writer). Writes target the main card;
+/// [`Quill::writer`](crate::quill::Quill::writer). Writes target the document card;
 /// use [`card`](Self::card) for a composable card.
 pub struct TypedWriter<'a> {
     config: &'a QuillConfig,
@@ -83,7 +83,7 @@ impl<'a> TypedWriter<'a> {
         Self { config, doc }
     }
 
-    /// Write a field on the main card, strict-committing it against the field's
+    /// Write a field on the document card, strict-committing it against the field's
     /// schema type. An undeclared name fails with [`EditError::UnknownField`]
     /// rather than falling to the opaque
     /// [`Unchecked::store_field`](crate::document::Unchecked::store_field). Other errors
@@ -101,12 +101,12 @@ impl<'a> TypedWriter<'a> {
         name: &str,
         value: impl Into<QuillValue>,
     ) -> Result<FieldsSet, EditError> {
-        let schema = Some(&self.config.main);
-        let card = self.doc.main_card_mut();
-        set_impl(card, schema, name, value, &DocPath::main())
+        let schema = Some(&self.config.document);
+        let card = self.doc.root_mut();
+        set_impl(card, schema, name, value, &DocPath::document())
     }
 
-    /// Write several main-card fields atomically. A merge:
+    /// Write several document-card fields atomically. A merge:
     /// fields the batch does not name are untouched. Every field resolves
     /// before any is applied; on a violation nothing is written and every
     /// offending field comes back as a `(name, error)` pair, so a caller
@@ -121,11 +121,11 @@ impl<'a> TypedWriter<'a> {
         V: Into<QuillValue>,
         I: IntoIterator<Item = (K, V)>,
     {
-        let schema = Some(&self.config.main);
-        set_all_impl(self.doc.main_card_mut(), schema, fields, &DocPath::main())
+        let schema = Some(&self.config.document);
+        set_all_impl(self.doc.root_mut(), schema, fields, &DocPath::document())
     }
 
-    /// Revise the main card's body or a content field from authored text:
+    /// Revise the document card's body or a content field from authored text:
     /// edit semantics, surviving anchors carry, and the [`Receipt`] a content
     /// write answers. A field is typed as well: the diffed result is
     /// schema-conformed (a one-line `richtext` rejects a multi-block result),
@@ -146,8 +146,8 @@ impl<'a> TypedWriter<'a> {
         text: &str,
         base: Option<&str>,
     ) -> Result<Receipt, EditError> {
-        let schema = Some(&self.config.main);
-        revise_impl(self.doc.main_card_mut(), schema, target.into(), base, text)
+        let schema = Some(&self.config.document);
+        revise_impl(self.doc.root_mut(), schema, target.into(), base, text)
     }
 
     /// Replace the document with `markdown` through [`Document::revise`], then
@@ -193,13 +193,17 @@ impl<'a> TypedWriter<'a> {
         Ok(crate::document::base::conformed(self.config, self.doc)?.hash())
     }
 
-    /// The hash of the main card's body or a field through its schema: the
+    /// The hash of the document card's body or a field through its schema: the
     /// base [`revise`](Self::revise) checks. A `richtext` or `text`
     /// field hashes its content however it is stored, ids and anchors
     /// included, any other type its stored value. An undeclared name fails with
     /// [`EditError::UnknownField`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
-        hash_impl(self.doc.main(), Some(&self.config.main), target.into())
+        hash_impl(
+            self.doc.document_card(),
+            Some(&self.config.document),
+            target.into(),
+        )
     }
 
     fn revise_parsed(&mut self, revising: Revising) -> Result<DocumentRevised, BoundParseError> {
@@ -638,7 +642,7 @@ quill:
   version: 1.0.0
   description: Editor test quill
 schema:
-  main:
+  document:
     fields:
       subject:
         type: richtext
@@ -669,7 +673,7 @@ schema:
         QuillConfig::from_yaml(QUILL_YAML).expect("valid quill")
     }
 
-    /// [`config`] with one more `main` field, its body at eight spaces.
+    /// [`config`] with one more `document` field, its body at eight spaces.
     fn config_adding(field: &str) -> QuillConfig {
         let yaml = QUILL_YAML.replace("      qty:\n", &format!("      {field}      qty:\n"));
         QuillConfig::from_yaml(&yaml).expect("valid quill")
@@ -684,11 +688,11 @@ schema:
         ed.set("qty", "3").unwrap();
         ed.set("subject", "Hello").unwrap();
         assert_eq!(
-            doc.main().payload().get("qty").unwrap().as_json(),
+            doc.document_card().payload().get("qty").unwrap().as_json(),
             &serde_json::json!(3)
         );
         assert_eq!(
-            doc.main()
+            doc.document_card()
                 .field_text("subject", Codec::Richtext)
                 .unwrap()
                 .unwrap(),
@@ -703,7 +707,7 @@ schema:
         let mut ed = TypedWriter::new(&config, &mut doc);
         let err = ed.set("notafield", "x").unwrap_err();
         assert_eq!(err.code(), "edit::unknown_field");
-        assert!(doc.main().payload().get("notafield").is_none());
+        assert!(doc.document_card().payload().get("notafield").is_none());
     }
 
     #[test]
@@ -716,12 +720,12 @@ schema:
             .unwrap_err();
         assert_eq!(errs.len(), 1);
         assert_eq!(errs[0].0, "subject");
-        assert!(doc.main().payload().get("qty").is_none());
+        assert!(doc.document_card().payload().get("qty").is_none());
 
         let mut ed = TypedWriter::new(&config, &mut doc);
         ed.set_all([("qty", "5"), ("subject", "ok")]).unwrap();
         assert_eq!(
-            doc.main().payload().get("qty").unwrap().as_json(),
+            doc.document_card().payload().get("qty").unwrap().as_json(),
             &serde_json::json!(5)
         );
     }
@@ -752,7 +756,7 @@ schema:
             "memo".to_string(),
             "typst".to_string(),
             "1.0.0".to_string(),
-            CardSchema::new("main".to_string(), fields),
+            CardSchema::new("document".to_string(), fields),
         );
 
         let mut doc = blank_doc();
@@ -768,7 +772,7 @@ schema:
         );
         assert_eq!(errs[0].1.code(), "edit::invalid_payload");
         assert!(
-            doc.main().payload().is_empty(),
+            doc.document_card().payload().is_empty(),
             "the batch applied none of itself"
         );
     }
@@ -821,7 +825,7 @@ schema:
             .revise(crate::document::Target::from("subject"), "Hello", None)
             .unwrap();
         assert_eq!(
-            doc.main()
+            doc.document_card()
                 .field_text("subject", Codec::Richtext)
                 .unwrap()
                 .unwrap(),
@@ -851,14 +855,14 @@ schema:
             .unwrap_err();
         assert_eq!(err.code(), "edit::field_not_single_line");
         assert_eq!(
-            doc.main()
+            doc.document_card()
                 .field_text("subject", Codec::Richtext)
                 .unwrap()
                 .unwrap(),
             "Hello"
         );
-        assert!(doc.main().payload().get("tags").is_none());
-        assert!(doc.main().payload().get("sender").is_none());
+        assert!(doc.document_card().payload().get("tags").is_none());
+        assert!(doc.document_card().payload().get("sender").is_none());
     }
 
     /// A `richtext` of lines keeps each newline as a line and reads the
@@ -869,7 +873,7 @@ schema:
         let config = config_adding("memo_for:\n        type: richtext\n        shape: lines\n");
         let memo_for = |doc: &Document| {
             let content = doc
-                .main()
+                .document_card()
                 .field_content("memo_for", Codec::Richtext)
                 .unwrap()
                 .unwrap();
@@ -923,7 +927,10 @@ schema:
                 .set("qty", text)
                 .unwrap();
             assert_eq!(
-                doc.main().payload().get("qty").map(|v| v.as_json().clone()),
+                doc.document_card()
+                    .payload()
+                    .get("qty")
+                    .map(|v| v.as_json().clone()),
                 Some(serde_json::json!(n)),
                 "{text}"
             );
@@ -1005,7 +1012,7 @@ schema:
             .unwrap();
         assert_eq!(anchors(&added.warnings), dropped("cards.note[0].body"));
         let set = ed.set("subject", "<kbd>x</kbd>").unwrap();
-        assert_eq!(anchors(&set.warnings), dropped("main.subject"));
+        assert_eq!(anchors(&set.warnings), dropped("document.subject"));
         let set = ed
             .card(1)
             .unwrap()
@@ -1021,7 +1028,7 @@ quill:
   version: 1.0.0
   description: Member test quill
 schema:
-  main:
+  document:
     fields:
       signer:
         type: object
@@ -1089,8 +1096,8 @@ schema:
                 &[PathSegment::Index(1), PathSegment::Key("rank".into())][..]
             )
         );
-        assert!(doc.main().payload().get("signer").is_none());
-        assert!(doc.main().payload().get("signers").is_none());
+        assert!(doc.document_card().payload().get("signer").is_none());
+        assert!(doc.document_card().payload().get("signers").is_none());
     }
 
     #[test]
@@ -1147,7 +1154,7 @@ quill:
   version: 1.0.0
   description: Commented fields
 schema:
-  main:
+  document:
     fields:
       subject:
         type: richtext
@@ -1235,8 +1242,8 @@ schema:
         assert_eq!(
             dropped(&set),
             [
-                ("c3", "main.points[0]".to_string()),
-                ("c5", "main.signer.line".to_string())
+                ("c3", "document.points[0]".to_string()),
+                ("c5", "document.signer.line".to_string())
             ]
         );
         w.set("signer", serde_json::json!({ "line": "Pam, chair" }))

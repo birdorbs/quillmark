@@ -9,7 +9,7 @@ fn missing(a: &str) -> Vec<String> {
 
 fn warnings(preamble: &str, a: &str, code: &str) -> Vec<String> {
     let quill = common::quill_with_plate(
-        &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
+        &common::yaml("schema:\n  document:\n    fields:\n      a:\n        type: text\n"),
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{preamble}\n#qm.data.a\n"),
     );
     let session = common::open(&quill, &serde_json::json!({ "a": a }));

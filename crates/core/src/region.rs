@@ -163,7 +163,7 @@ pub fn field_boxes(regions: &[RenderedRegion], field: &str) -> Vec<RenderedRegio
 // document-array absolute index (and back) against the current compile's ordered
 // card kinds. The tail is parsed and rendered segment-wise, which keeps the
 // minted `DocPath` stable across `Display` → `FromStr`: a tail carried whole into
-// one `Field` renders `main.references.0`, which reparses as a field named `"0"`.
+// one `Field` renders `document.references.0`, which reparses as a field named `"0"`.
 
 use std::collections::HashSet;
 
@@ -230,7 +230,7 @@ fn plate_tail_to_segs(base: DocPath, tail: &str) -> Option<DocPath> {
             }
             path.title()
         } else if piece.bytes().all(|b| b.is_ascii_digit()) {
-            // Neither `main` nor a card is an array, so a tail never opens on
+            // Neither `document` nor a card is an array, so a tail never opens on
             // an index.
             if i == 0 {
                 return None;
@@ -252,13 +252,13 @@ fn plate_tail_to_segs(base: DocPath, tail: &str) -> Option<DocPath> {
 
 /// Translate a backend plate-space geometry address into a canonical
 /// [`DocPath`], resolving the per-kind ordinal to the absolute card index via
-/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `<tail>` (main),
+/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `<tail>` (document card),
 /// and `$cards.<kind>.<ord>.<tail>`. `None` for an address outside it, or one
 /// naming a card the kind list cannot place.
 pub fn plate_addr_to_doc_path(addr: &str, card_kinds: &[Option<&str>]) -> Option<DocPath> {
     match addr {
-        "$body" => return Some(DocPath::main_body()),
-        TITLE_KEY => return Some(DocPath::main().title()),
+        "$body" => return Some(DocPath::document_body()),
+        TITLE_KEY => return Some(DocPath::document().title()),
         _ => {}
     }
     if let Some(rest) = addr.strip_prefix("$cards.") {
@@ -269,12 +269,12 @@ pub fn plate_addr_to_doc_path(addr: &str, card_kinds: &[Option<&str>]) -> Option
         let abs = abs_card_index(card_kinds, kind, ord)?;
         return plate_tail_to_segs(DocPath::card(Some(kind), abs), tail);
     }
-    // A bare plate-space main field (`subject`) roots at `main` in `DocPath`
-    // space; an unrecognized `$`-token is never a main field.
+    // A bare plate-space document-card field (`subject`) roots at `document` in `DocPath`
+    // space; an unrecognized `$`-token is never a document-card field.
     if addr.starts_with('$') {
         return None;
     }
-    plate_tail_to_segs(DocPath::main(), addr)
+    plate_tail_to_segs(DocPath::document(), addr)
 }
 
 /// Render a [`DocPath`] tail on a card of `schema` in plate space, joining
@@ -315,14 +315,14 @@ fn plate_tail(schema: Option<&CardSchema>, tail: &[DocSeg]) -> Option<String> {
                 }
                 out.push_str(name);
             }
-            DocSeg::Main | DocSeg::Card { .. } => return None,
+            DocSeg::Document | DocSeg::Card { .. } => return None,
         }
     }
     Some(out)
 }
 
 /// Translate a canonical [`DocPath`] geometry address back to the backend
-/// plate-space form (`main.body` → `$body`, `main.references[0]` →
+/// plate-space form (`document.body` → `$body`, `document.references[0]` →
 /// `references.0`, `cards.<kind>[<abs>].<tail>` → `$cards.<kind>.<ord>.<tail>`),
 /// resolving the absolute card index to its per-kind ordinal via `card_kinds`.
 /// The inverse of [`plate_addr_to_doc_path`], for the `field`-taking queries;
@@ -335,8 +335,10 @@ pub fn doc_path_to_plate_addr(
     card_kinds: &[Option<&str>],
 ) -> Option<String> {
     match path.segs() {
-        [DocSeg::Main, DocSeg::Body] => Some("$body".to_string()),
-        [DocSeg::Main, tail @ ..] if !tail.is_empty() => plate_tail(Some(&config.main), tail),
+        [DocSeg::Document, DocSeg::Body] => Some("$body".to_string()),
+        [DocSeg::Document, tail @ ..] if !tail.is_empty() => {
+            plate_tail(Some(&config.document), tail)
+        }
         [
             DocSeg::Card {
                 kind: Some(kind),
@@ -377,7 +379,7 @@ pub struct FieldCoverage {
 /// holding a non-blank value — scalars, dates, content and bodies, array
 /// elements, container properties, a variant's discriminant — every roster
 /// member of a matrix, held or not, and each added item's cells. In walk order:
-/// the main card's fields in declaration order, its title, its body, then each
+/// the document card's fields in declaration order, its title, its body, then each
 /// card.
 ///
 /// The `field` values of `regions` are what `field_at` can answer, since every
@@ -422,9 +424,11 @@ fn enclosing(addr: &str) -> impl Iterator<Item = &str> {
 }
 
 fn required_paths(config: &QuillConfig, data: &serde_json::Value, out: &mut Vec<DocPath>) {
-    let Some(main) = data.as_object() else { return };
-    required_in_card(&config.main, main, DocPath::main(), out);
-    let cards = main.get("$cards").and_then(|c| c.as_array());
+    let Some(document_card) = data.as_object() else {
+        return;
+    };
+    required_in_card(&config.document, document_card, DocPath::document(), out);
+    let cards = document_card.get("$cards").and_then(|c| c.as_array());
     for (index, card) in cards.into_iter().flatten().enumerate() {
         let Some(card) = card.as_object() else {
             continue;
@@ -632,10 +636,10 @@ mod tests {
     fn to_doc(addr: &str) -> Option<String> {
         plate_addr_to_doc_path(addr, KINDS).map(|p| p.to_string())
     }
-    /// `main` and `note` describe a title; `annotation` does not.
+    /// `document` and `note` describe a title; `annotation` does not.
     fn titled() -> QuillConfig {
         QuillConfig::from_yaml(
-            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  main: { title:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
+            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  document: { title:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
         )
         .unwrap()
     }
@@ -649,18 +653,18 @@ mod tests {
     #[test]
     fn plate_and_docpath_translate_into_each_other() {
         for (plate, path) in [
-            ("$body", "main.body"),
-            ("signature_block", "main.signature_block"),
-            ("references.0", "main.references[0]"),
-            ("address.city", "main.address.city"),
-            ("a.b.c.0.d", "main.a.b.c[0].d"),
+            ("$body", "document.body"),
+            ("signature_block", "document.signature_block"),
+            ("references.0", "document.references[0]"),
+            ("address.city", "document.address.city"),
+            ("a.b.c.0.d", "document.a.b.c[0].d"),
             ("$cards.note.0.on", "cards.note[0].on"),
             ("$cards.note.1.on", "cards.note[2].on"),
             ("$cards.annotation.0.text", "cards.annotation[1].text"),
             ("$cards.note.1.$body", "cards.note[2].body"),
             ("$cards.note.1.refs.0", "cards.note[2].refs[0]"),
             ("$cards.note.0.addr.city", "cards.note[0].addr.city"),
-            ("$title", "main.title"),
+            ("$title", "document.title"),
             ("$cards.note.1.$title", "cards.note[2].title"),
             ("$cards.annotation.0.title", "cards.annotation[1].title"),
         ] {
@@ -698,7 +702,7 @@ quill:
   backend: typst
   description: coverage probe
 schema:
-  main:
+  document:
     fields:
       name: { type: text }
       count: { type: integer }

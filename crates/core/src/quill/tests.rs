@@ -72,15 +72,15 @@ fn config_with_sections(sections: &str) -> Result<QuillConfig, Vec<Diagnostic>> 
 }
 
 /// `card`, the keys of one card at a two-space indent, as the `schema:`
-/// block's `main`.
-fn main_section(card: &str) -> String {
+/// block's `document`.
+fn document_section(card: &str) -> String {
     let card: String = card.lines().map(|line| format!("  {line}\n")).collect();
-    format!("schema:\n  main:\n{card}")
+    format!("schema:\n  document:\n{card}")
 }
 
-/// A config declaring one `main` field, the shape most parse tests want.
+/// A config declaring one `document` field, the shape most parse tests want.
 fn quill_with_field(field_yaml: &str) -> Result<QuillConfig, Vec<Diagnostic>> {
-    config_with_sections(&main_section(&format!("  fields:\n{field_yaml}")))
+    config_with_sections(&document_section(&format!("  fields:\n{field_yaml}")))
 }
 
 /// Each diagnostic `quill` reports over `document`, as its code and path.
@@ -124,7 +124,7 @@ fn a_config_warning_rides_the_loaded_quill() {
         "Quill.yaml",
         br#"quill: { name: warn, version: "1.0.0", backend: typst, description: w }
 schema:
-  main:
+  document:
     fields:
       title: { type: text }
   skills:
@@ -208,17 +208,17 @@ fn a_quill_version_is_major_minor_patch() {
     }
 }
 
-/// The top-level `main:`, `card_kinds:` and `fields:` sections are no sections
+/// The top-level `document:`, `card_kinds:` and `fields:` sections are no sections
 /// of a quill, and each is named with where its content goes.
 #[test]
 fn the_top_level_card_sections_are_refused_by_name() {
     for (section, moved) in [
-        ("main:\n  fields: {}\n", "`schema.main`"),
+        ("main:\n  fields: {}\n", "`schema.document`"),
         ("card_kinds:\n  note: {}\n", "`schema.<kind>`"),
-        ("fields:\n  author: { type: text }\n", "schema.main"),
+        ("fields:\n  author: { type: text }\n", "schema.document"),
     ] {
         let errors =
-            config_with_sections(&format!("schema:\n  main: {{}}\n{section}")).unwrap_err();
+            config_with_sections(&format!("schema:\n  document: {{}}\n{section}")).unwrap_err();
         assert_eq!(codes(&errors), ["quill::unknown_section"], "{section}");
         assert!(
             errors[0]
@@ -230,13 +230,13 @@ fn the_top_level_card_sections_are_refused_by_name() {
     }
 }
 
-/// A kind may be named `label`, and a string under that name is the main card's
+/// A kind may be named `label`, and a string under that name is the document card's
 /// label written one level too high.
 #[test]
 fn a_kind_named_label_is_a_kind_and_a_string_is_a_misplaced_label() {
     let load = |label: &str| {
         QuillConfig::from_yaml_with_warnings(&with_header(&format!(
-            "schema:\n  main: {{ fields: {{}} }}\n  label: {label}\n"
+            "schema:\n  document: {{ fields: {{}} }}\n  label: {label}\n"
         )))
     };
     let (config, warnings) = load("{ fields: {}, body: { description: b } }").unwrap();
@@ -259,13 +259,13 @@ fn test_quill_config_rejects_non_snake_case_identifiers() {
             with_header("schema:\n  BadCard:\n    fields:\n      title: { type: text }\n"),
             "quill::invalid_card_name",
         ),
-        // A card's key written one level too high, `main:` left out.
+        // A card's key written one level too high, `document:` left out.
         (
             with_header("schema:\n  fields:\n    title: { type: text }\n"),
             "quill::invalid_card_name",
         ),
         (
-            with_header("schema:\n  main:\n    fields:\n      BadField: { type: text }\n"),
+            with_header("schema:\n  document:\n    fields:\n      BadField: { type: text }\n"),
             "quill::invalid_field_name",
         ),
         (
@@ -275,13 +275,13 @@ fn test_quill_config_rejects_non_snake_case_identifiers() {
         // A key at any depth, since an address joins them all with `.`.
         (
             with_header(
-                "schema:\n  main:\n    fields:\n      o: { type: object, properties: { a.b: { type: text } } }\n",
+                "schema:\n  document:\n    fields:\n      o: { type: object, properties: { a.b: { type: text } } }\n",
             ),
             "quill::invalid_field_name",
         ),
         (
             with_header(
-                "schema:\n  main:\n    fields:\n      m: { type: matrix, members: { a: A }, properties: { $path: { type: text } } }\n",
+                "schema:\n  document:\n    fields:\n      m: { type: matrix, members: { a: A }, properties: { $path: { type: text } } }\n",
             ),
             "quill::invalid_field_name",
         ),
@@ -313,7 +313,7 @@ fn a_backend_id_is_a_word_no_section_has() {
         ("x-slides", None),
         ("", None),
         ("schema", None),
-        ("main", None),
+        ("document", None),
     ] {
         let errors = load(id).expect_err(id);
         assert_eq!(codes(&errors), ["quill::invalid_backend"], "{id:?}");
@@ -355,7 +355,7 @@ fn a_malformed_declaration_is_refused_by_code() {
         assert!(has_code(&errs, &code), "{code}: {errs:?}");
     }
 
-    for (main, code) in [
+    for (document_card, code) in [
         ("  ui: { bogus: 1 }\n", "invalid_ui"),
         ("  body: { bogus: 1 }\n", "invalid_body"),
         ("  title: \"{f}\"\n", "title_template"),
@@ -400,7 +400,7 @@ fn a_malformed_declaration_is_refused_by_code() {
         ),
     ] {
         let code = format!("quill::{code}");
-        let errs = config_with_sections(&main_section(main)).expect_err(&code);
+        let errs = config_with_sections(&document_section(document_card)).expect_err(&code);
         assert!(has_code(&errs, &code), "{code}: {errs:?}");
     }
 
@@ -442,7 +442,7 @@ fn a_malformed_declaration_is_refused_by_code() {
     quill_with_field("    f: { type: enum, values: [a], default: \"\" }\n")
         .expect("a blank default is the field's blank");
 
-    let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(&main_section(
+    let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(&document_section(
         "  fields:\n    o: { type: object, properties: { a: { type: text } } }\n    f: { type: text }\n",
     )))
     .unwrap();
@@ -480,7 +480,7 @@ fn a_card_declaring_more_fields_than_a_block_carries_is_refused_at_load() {
 fn legacy_groups_settle_in_registry_order() {
     let legacy = r#"
 schema:
-  main:
+  document:
     ui:
       groups:
         addressing: {}
@@ -505,9 +505,9 @@ schema:
     let schema = config.schema();
     let keys =
         |v: &serde_json::Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
-    let main = &schema["main"];
+    let document_card = &schema["document"];
     assert_eq!(
-        keys(&main["fields"]),
+        keys(&document_card["fields"]),
         [
             "notes",
             "subject",
@@ -517,19 +517,22 @@ schema:
         ]
     );
     assert_eq!(
-        keys(&main["ui"]["groups"]),
+        keys(&document_card["ui"]["groups"]),
         ["addressing", "letterhead", "quals"]
     );
     assert_eq!(
-        main["ui"]["groups"]["letterhead"]["title"],
+        document_card["ui"]["groups"]["letterhead"]["title"],
         "Letterhead & Seal"
     );
-    assert_eq!(main["fields"]["memo_for"]["ui"]["group"], "addressing");
+    assert_eq!(
+        document_card["fields"]["memo_for"]["ui"]["group"],
+        "addressing"
+    );
     assert!(
-        main["fields"]["qualifications"]["ui"]
+        document_card["fields"]["qualifications"]["ui"]
             .get("layout")
             .is_none(),
-        "{main}"
+        "{document_card}"
     );
 }
 
@@ -541,7 +544,7 @@ fn a_plain_scalar_resolves_by_the_core_schema() {
     use serde_json::json;
 
     let quill = quill_from_yaml(&with_header(
-        "schema:\n  main:\n    fields:\n      f: { type: text }\n      n: { type: number }\n      i: { type: integer }\n      rows:\n        type: array\n        items:\n          type: object\n          properties:\n            code: { type: text }\n            qty: { type: number }\n",
+        "schema:\n  document:\n    fields:\n      f: { type: text }\n      n: { type: number }\n      i: { type: integer }\n      rows:\n        type: array\n        items:\n          type: object\n          properties:\n            code: { type: text }\n            qty: { type: number }\n",
     ));
     let parse = |md: &str| {
         Document::parse(&format!("~~~yaml\n$quill: q@1.0\n{md}~~~\n"))
@@ -757,7 +760,7 @@ quill:
   platefile: foo.typ
 
 schema:
-  main:
+  document:
     fields:
       BadFieldName:
         type: text
@@ -833,9 +836,9 @@ fn an_enum_value_outside_its_domain_is_refused_and_a_case_slip_hints_the_member(
         .expect("loads");
     let validate = |value: &str| {
         super::validation::validate_field(
-            config.main.fields.get("color").unwrap(),
+            config.document.fields.get("color").unwrap(),
             &QuillValue::from_json(serde_json::json!(value)),
-            &crate::path::DocPath::main().field("color"),
+            &crate::path::DocPath::document().field("color"),
         )
     };
     assert!(validate("red").is_empty());
@@ -854,13 +857,17 @@ fn an_enum_value_outside_its_domain_is_refused_and_a_case_slip_hints_the_member(
 /// how a kind was named before `label:`, still names it and declares nothing.
 #[test]
 fn a_text_title_is_the_label_and_any_other_declares_the_title() {
-    let load = |main: &str| config_with_sections(&main_section(main)).expect(main).main;
+    let load = |main: &str| {
+        config_with_sections(&document_section(main))
+            .expect(main)
+            .document
+    };
 
     let named = load("  title: Memo\n  fields:\n    title: { type: text }\n");
     assert_eq!(named.label.as_deref(), Some("Memo"));
     assert_eq!(named.title, None);
     let (_, warnings) =
-        QuillConfig::from_yaml_with_warnings(&with_header(&main_section("  title: Memo\n")))
+        QuillConfig::from_yaml_with_warnings(&with_header(&document_section("  title: Memo\n")))
             .unwrap();
     assert_eq!(warnings, [], "a published quill's label loads silently");
 
@@ -879,13 +886,13 @@ fn a_text_title_is_the_label_and_any_other_declares_the_title() {
 }
 
 /// A card is a part someone writes. The loader sees the proxy (no body), never
-/// the fact (whether the kind interleaves), so it advises; and `main` keeps the
+/// the fact (whether the kind interleaves), so it advises; and `document` keeps the
 /// key unwarned, a form having no root prose.
 #[test]
-fn a_bodiless_card_kind_warns_and_a_bodiless_main_does_not() {
+fn a_bodiless_card_kind_warns_and_a_bodiless_document_card_does_not() {
     let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(
         r#"schema:
-  main:
+  document:
     fields:
       title: { type: text }
   itinerary:
@@ -925,7 +932,7 @@ fn a_bodiless_card_kind_warns_and_a_bodiless_main_does_not() {
 fn an_over_long_text_warns_at_its_own_path() {
     let quill = quill_from_yaml(&with_header(
         r#"schema:
-  main:
+  document:
     fields:
       citation: { type: richtext, shape: blocks, max: 10 }
       ssn: { type: text, max: 4 }
@@ -956,9 +963,9 @@ fn an_over_long_text_warns_at_its_own_path() {
     assert_eq!(
         found,
         [
-            ("main.ssn".to_string(), serde_json::json!(5)),
-            ("main.zip".to_string(), serde_json::json!(7)),
-            ("main.statements[1]".to_string(), serde_json::json!(4)),
+            ("document.ssn".to_string(), serde_json::json!(5)),
+            ("document.zip".to_string(), serde_json::json!(7)),
+            ("document.statements[1]".to_string(), serde_json::json!(4)),
         ],
         "`Exactly a` is 9 characters and `abc   ` renders as 3"
     );
@@ -974,7 +981,7 @@ fn an_over_long_text_warns_at_its_own_path() {
 #[test]
 fn a_stored_line_break_in_one_line_text_renders_folded_and_stays_stored() {
     let quill = quill_from_yaml(&with_header(
-        "schema:\n  main:\n    fields:\n      address: { type: text }\n      cc:\n        type: array\n        items: { type: text }\n",
+        "schema:\n  document:\n    fields:\n      address: { type: text }\n      cc:\n        type: array\n        items: { type: text }\n",
     ));
     let mut doc = Document::parse(
         "~~~yaml\n$quill: q@1.0\naddress: \"123 ABW/CC\\n100 Main St\"\ncc: [\"a\\nb\"]\n~~~\n",
@@ -995,15 +1002,18 @@ fn a_stored_line_break_in_one_line_text_renders_folded_and_stays_stored() {
     assert_eq!(
         folded,
         [
-            (Severity::Warning, Some("main.address".to_string())),
-            (Severity::Warning, Some("main.cc[0]".to_string())),
+            (Severity::Warning, Some("document.address".to_string())),
+            (Severity::Warning, Some("document.cc[0]".to_string())),
         ]
     );
 
     let conformed = quill.conform(&mut doc).expect("conforms");
     assert!(has_code(&conformed, "conform::field_not_single_line"));
     assert_eq!(
-        doc.main().payload().get("address").and_then(|v| v.as_str()),
+        doc.document_card()
+            .payload()
+            .get("address")
+            .and_then(|v| v.as_str()),
         Some("123 ABW/CC\n100 Main St")
     );
 }
@@ -1015,7 +1025,7 @@ fn a_stored_line_break_in_one_line_text_renders_folded_and_stays_stored() {
 fn an_over_filled_array_warns_at_its_own_path() {
     let quill = quill_from_yaml(&with_header(
         r#"schema:
-  main:
+  document:
     fields:
       rows:
         type: array
@@ -1047,7 +1057,7 @@ fn an_over_filled_array_warns_at_its_own_path() {
 
     assert_eq!(
         found.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
-        ["main.rows", "main.rows[0].tags"],
+        ["document.rows", "document.rows[0].tags"],
         "the outer cap and the inner one each report at their own path"
     );
     assert!(found[0].1.contains("\"max\"") && found[0].1.contains("\"actual\""));
@@ -1082,35 +1092,35 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
     };
     for (schema, code) in [
         (
-            "  main:\n    fields:\n      a: { type: text }\n  note:\n    fields:\n      b: { type: text }\n",
+            "  document:\n    fields:\n      a: { type: text }\n  note:\n    fields:\n      b: { type: text }\n",
             "quill::card_kinds_unsupported",
         ),
         (
-            "  main:\n    body: {}\n    fields:\n      a: { type: text }\n",
+            "  document:\n    body: {}\n    fields:\n      a: { type: text }\n",
             "quill::body_unsupported",
         ),
         (
-            "  main:\n    title:\n    fields:\n      a: { type: text }\n",
+            "  document:\n    title:\n    fields:\n      a: { type: text }\n",
             "quill::title_unsupported",
         ),
         (
-            "  main:\n    fields:\n      a: { type: richtext }\n",
+            "  document:\n    fields:\n      a: { type: richtext }\n",
             "quill::untypable_field",
         ),
         (
-            "  main:\n    fields:\n      a: { type: datetime }\n",
+            "  document:\n    fields:\n      a: { type: datetime }\n",
             "quill::untypable_field",
         ),
         (
-            "  main:\n    fields:\n      a: { type: array, items: { type: number } }\n",
+            "  document:\n    fields:\n      a: { type: array, items: { type: number } }\n",
             "quill::untypable_field",
         ),
         (
-            "  main:\n    fields:\n      a: { type: array, items: { type: text, shape: lines } }\n",
+            "  document:\n    fields:\n      a: { type: array, items: { type: text, shape: lines } }\n",
             "quill::untypable_field",
         ),
         (
-            "  main:\n    fields:\n      a:\n        type: array\n        items:\n          type: object\n          properties:\n            when: { type: datetime }\n",
+            "  document:\n    fields:\n      a:\n        type: array\n        items:\n          type: object\n          properties:\n            when: { type: datetime }\n",
             "quill::untypable_field",
         ),
     ] {
@@ -1119,7 +1129,7 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
             "{code}:\n{schema}"
         );
     }
-    let loads = "  main:\n    fields:\n      name: { type: text }\n      notes: { type: text, shape: lines }\n      \
+    let loads = "  document:\n    fields:\n      name: { type: text }\n      notes: { type: text, shape: lines }\n      \
                  when: { type: date }\n      count: { type: integer }\n      lines: { type: array, items: { type: text } }\n      \
                  rows:\n        type: array\n        items:\n          type: object\n          properties:\n            org: { type: text }\n";
     assert!(
@@ -1132,7 +1142,7 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
 const TITLES: &str = r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
-  main:
+  document:
     title: { default: "Untitled *book*", max: 30 }
     fields: {}
   chapter:
@@ -1160,7 +1170,13 @@ fn a_title_reaches_the_plate_where_its_kind_prints_one() {
         let plate = quill.compile_data(&doc, test_date()).unwrap();
         let resolved = quill.resolve(&doc, test_date());
         assert_eq!(
-            resolved.main.title.as_ref().unwrap().value.as_json(),
+            resolved
+                .document_card
+                .title
+                .as_ref()
+                .unwrap()
+                .value
+                .as_json(),
             &plate["$title"]
         );
         for (card, plate) in resolved
@@ -1209,7 +1225,7 @@ fn a_title_a_kind_cannot_use_warns() {
     let one = |code: &str, path: &str| vec![(Some(code.to_string()), Some(path.to_string()))];
     assert_eq!(
         codes("# A title of more than thirty characters\n\n~~~yaml\n$quill: q@1.0\n~~~\n"),
-        one("validation::over_length", "main.title")
+        one("validation::over_length", "document.title")
     );
     for title in ["[a]", "{a: 1}", "\"a\\n\\nb\""] {
         let source =
@@ -1226,7 +1242,7 @@ fn a_title_a_kind_cannot_use_warns() {
         .parse("~~~yaml\n$quill: q@1.0\ntitle: \"a\\n\\nb\"\n~~~\n")
         .unwrap();
     let paths = parsed.warnings.iter().map(|w| w.path.as_deref());
-    assert_eq!(paths.collect::<Vec<_>>(), [Some("main.title"); 2]);
+    assert_eq!(paths.collect::<Vec<_>>(), [Some("document.title"); 2]);
 }
 
 /// A kind that says nothing of a title takes one with no warning, and a typed
@@ -1238,7 +1254,7 @@ fn a_title_fits_every_kind() {
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
-  main:
+  document:
     fields:
       title: { type: text }
   chapter:
@@ -1269,7 +1285,7 @@ schema:
         .unwrap();
     assert!(card.set("title", serde_json::json!("one\n\ntwo")).is_err());
     assert_eq!(
-        doc.main().title_markdown().as_deref(),
+        doc.document_card().title_markdown().as_deref(),
         Some(r"Plain \*stars\*")
     );
     assert_eq!(
@@ -1549,7 +1565,7 @@ fn a_stored_heading_keeps_its_level() {
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
-  main:
+  document:
     body: { description: The text. }
     fields:
       intro: { type: richtext, shape: blocks }
@@ -1599,7 +1615,7 @@ schema:
         check(&doc);
         assert_eq!(quill.conform(&mut doc).unwrap(), []);
         check(&doc);
-        assert!(doc.main().body_markdown().contains(&text));
+        assert!(doc.document_card().body_markdown().contains(&text));
         check(&quill.parse(&doc.to_markdown()).unwrap().document);
     }
 }
@@ -1612,14 +1628,19 @@ fn a_plain_heading_in_a_field_draws_no_warning() {
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
-  main:
+  document:
     fields: { intro: { type: richtext, shape: blocks } }
 "#,
     );
     let source = "~~~yaml\n$quill: q@1.0\nintro: |\n  # note :: One\n\n  ## Two\n~~~\n";
     let parsed = quill.parse(source).unwrap();
     assert_eq!(parsed.warnings, []);
-    let intro = parsed.document.main().payload().get("intro").unwrap();
+    let intro = parsed
+        .document
+        .document_card()
+        .payload()
+        .get("intro")
+        .unwrap();
     assert_eq!(heading_levels(intro.as_json()), [1, 2]);
 }
 
@@ -1664,7 +1685,7 @@ fn a_blocks_title_stands_on_its_line_and_reads_back() {
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
-  main: { title: { description: t }, fields: {} }
+  document: { title: { description: t }, fields: {} }
   literal: { fields: { title: { type: text } } }
 "#,
     );
@@ -1672,7 +1693,7 @@ schema:
                   # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n";
     let doc = quill.parse(source).unwrap().document;
     let written = doc.to_markdown();
-    for line in ["# a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
+    for line in ["# document :: a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
         assert!(written.contains(line), "{written}");
     }
     let read = quill.parse(&written).unwrap();
@@ -1695,16 +1716,16 @@ fn a_title_reports_what_it_loses() {
     let title = "The <blink>Long</blink> Night";
     let source = format!("~~~yaml\n$quill: q@1.0\ntitle: {title}\n~~~\n");
     let parsed = quill.parse(&source).unwrap();
-    assert_eq!(dropped(&parsed), [Some("main.title".to_string())]);
+    assert_eq!(dropped(&parsed), [Some("document.title".to_string())]);
     let authored = serde_json::json!({ "title": title });
     let parsed = quill.from_authoring(&authored).unwrap();
-    assert_eq!(dropped(&parsed), [Some("main.title".to_string())]);
+    assert_eq!(dropped(&parsed), [Some("document.title".to_string())]);
 
     let mut row = serde_json::to_value(&parsed.document).unwrap();
     row["main"]["title"]["anchors"] = serde_json::json!([{"id": "c1", "start": 4, "end": 8}]);
     let mut doc: Document = serde_json::from_value(row).unwrap();
     let set = quill.writer(&mut doc).set("title", "").unwrap();
-    assert_eq!(doc.main().title(), None);
+    assert_eq!(doc.document_card().title(), None);
     assert_eq!(set.dropped_anchors.len(), 1);
 }
 
@@ -1729,5 +1750,8 @@ fn a_title_waiting_as_a_string_reads_as_its_line() {
         assert!(receipt.applied.is_empty(), "{:?}", receipt.applied);
     }
     let blank = "~~~yaml\n$quill: q@1.0\ntitle: \"&#32;\"\n~~~\n";
-    assert_eq!(quill.parse(blank).unwrap().document.main().title(), None);
+    assert_eq!(
+        quill.parse(blank).unwrap().document.document_card().title(),
+        None
+    );
 }

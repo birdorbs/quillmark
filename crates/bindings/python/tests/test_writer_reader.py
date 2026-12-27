@@ -22,8 +22,8 @@ def test_writer_set_all_reports_every_unknown_field():
     with raises_edit_code("edit::unknown_field") as exc_info:
         quill.writer(doc).set_all({"project": "ok", "stray1": "x", "stray2": "y"})
     paths = [d.path for d in exc_info.value.diagnostics]
-    assert "main.stray1" in paths and "main.stray2" in paths
-    assert not has_field(doc.main, "project")
+    assert "document.stray1" in paths and "document.stray2" in paths
+    assert not has_field(doc.document_card, "project")
 
 
 def test_every_mutator_verb_anchors_its_diagnostic_at_one_doc_path():
@@ -42,8 +42,8 @@ def test_every_mutator_verb_anchors_its_diagnostic_at_one_doc_path():
         return excinfo.value.diagnostics[0].path
 
     cases = [
-        ("set", lambda: writer.set("stray", "x"), "main.stray"),
-        ("set_all", lambda: writer.set_all({"stray": "x"}), "main.stray"),
+        ("set", lambda: writer.set("stray", "x"), "document.stray"),
+        ("set_all", lambda: writer.set_all({"stray": "x"}), "document.stray"),
         ("set card=", lambda: writer.set("stray", "x", card=0), "cards.milestone[0].stray"),
         ("add_card", lambda: writer.add_card("milestone", {}, at=99), "$kind"),
         ("move_card", lambda: doc.move_card(9, 0), "cards[9]"),
@@ -109,7 +109,7 @@ def test_writer_revise_document():
     assert sorted(receipt) == ["dropped_anchors", "from", "warnings"]
     assert (receipt["dropped_anchors"], receipt["from"]) == ([], [])
     (dropped,) = receipt["warnings"]
-    assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
+    assert (dropped.code, dropped.path) == ("parse::dropped_construct", "document.bio")
     assert quill.reader(doc).get("bio") == "make it **bold**"
     assert doc.warnings == []
     before = doc.to_markdown()
@@ -151,7 +151,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     doc.apply({"steps": [{"anchor": {"id": "m1", "start": 14, "end": 27}}]})
     context = {
         "id": "m1",
-        "path": "main.body",
+        "path": "document.body",
         "card_id": None,
         "quote": "met on Monday",
         "prefix": "The committee ",
@@ -164,7 +164,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     w = quill.writer(doc)
     receipt = w.revise("Nothing like it.\n\nAt all.")
     assert receipt["dropped_anchors"] == [context]
-    assert doc.reattach([context], {"main.body": receipt["applied"]}) == {"reattached": [], "orphaned": [context]}
+    assert doc.reattach([context], {"document.body": receipt["applied"]}) == {"reattached": [], "orphaned": [context]}
 
     receipt = w.revise_document("~~~yaml\n$quill: staff_profile@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
     assert receipt["dropped_anchors"] == []
@@ -172,7 +172,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     assert out == {"reattached": [{**context, "prefix": "Minutes.\nThe committee "}], "orphaned": []}
     assert doc.reattach([context]) == {"reattached": out["reattached"], "orphaned": []}
     with pytest.raises(ValueError):
-        doc.reattach([{**context, "path": "main.["}])
+        doc.reattach([{**context, "path": "document.["}])
 
 
 def test_reader_interprets_by_declared_type():
@@ -215,7 +215,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       recipients:
         type: array
@@ -311,7 +311,7 @@ def test_get_content_at_path_and_card_selector(element_quill):
         v.get_content_at("lines", [0], card=9)
     with pytest.raises(QuillmarkError) as excinfo:
         v.get_content_at("paragraphs", [1])
-    assert excinfo.value.diagnostics[0].path == "main.paragraphs[1]"
+    assert excinfo.value.diagnostics[0].path == "document.paragraphs[1]"
     with pytest.raises(ValueError, match=r"path\[0\]"):
         v.get_content_at("recipients", [None])
     # A bare str is a sequence of one-character keys, so it would read
@@ -328,7 +328,7 @@ def test_a_title_is_written_and_read_by_the_name_title(tmp_path):
 quill: { name: titled, version: "1.0.0", backend: typst, description: d }
 typst: { plate_file: plate.typ }
 schema:
-  main: { title: { default: Untitled }, fields: {} }
+  document: { title: { default: Untitled }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
   formula: { fields: { title: { type: text } } }
 """
@@ -349,7 +349,7 @@ schema:
     with raises_edit_code("edit::stale_base"):
         writer.revise("Dawn", "title", card=chapter["id"], base_hash=base)
     writer.set("title", None)
-    assert doc.main.get("title") is None
+    assert doc.document_card.get("title") is None
 
     seeded = quill.seed_card("chapter", {"$title": "Dawn"})
     doc.unchecked.insert_card(seeded)

@@ -17,7 +17,7 @@ quill:
   backend: typst
   description: Seed test
 schema:
-  main:
+  document:
     body:
     fields:
       title:
@@ -56,7 +56,7 @@ fn seed_document_emits_one_seeded_card_per_kind() {
     let quill = quill_from_yaml(QUILL);
     let doc = quill.seed_document();
 
-    assert_eq!(doc.main(), &quill.seed_main());
+    assert_eq!(doc.document_card(), &quill.seed_document_card());
     assert_eq!(doc.cards().len(), 1);
     let note = &doc.cards()[0];
     assert_eq!(note.kind(), Some("note"));
@@ -101,7 +101,7 @@ quill:
   backend: typst
   description: Bodyless card test
 schema:
-  main:
+  document:
     fields:
       title:
         type: text
@@ -247,7 +247,7 @@ fn a_document_overlay_replaces_the_kind_seed_whole() {
         .expect("doc should parse")
         .document;
     let empty = doc
-        .main()
+        .document_card()
         .seed()
         .and_then(|seed| seed.get("note"))
         .and_then(SeedOverlay::from_json)
@@ -274,15 +274,15 @@ fn a_document_overlay_replaces_the_kind_seed_whole() {
 /// field already renders.
 #[test]
 fn a_defective_kind_seed_fails_the_load() {
-    let quill_yaml = |main: &str, seed: &str| {
+    let quill_yaml = |document_card: &str, seed: &str| {
         format!(
             r#"
 quill: {{ name: bad_seed, version: "1.0.0", backend: typst, description: x }}
 schema:
-  main:
+  document:
     fields:
       title: {{ type: text }}
-{main}
+{document_card}
   note:
     seed: {seed}
     fields:
@@ -301,7 +301,7 @@ schema:
 "#
         )
     };
-    for (main, seed, code) in [
+    for (document_card, seed, code) in [
         ("", "{ bogus: 1 }", "quill::seed_unknown_field"),
         ("", "{ level: high }", "quill::seed_type_mismatch"),
         ("", "{ $body: Text }", "quill::seed_unknown_field"),
@@ -332,8 +332,9 @@ schema:
             "quill::invalid_card_schema",
         ),
     ] {
-        let errors = crate::quill::QuillConfig::from_yaml_with_warnings(&quill_yaml(main, seed))
-            .expect_err(seed);
+        let errors =
+            crate::quill::QuillConfig::from_yaml_with_warnings(&quill_yaml(document_card, seed))
+                .expect_err(seed);
         assert!(
             errors
                 .iter()

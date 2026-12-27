@@ -8,7 +8,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     description: U.S. Air Force and Space Force Official Memorandum. Top-level body paragraphs are auto-numbered and nested bullets auto-lettered, so add no manual numbering.
     body:
       description: Plain paragraphs, numbered for you; a `-` item under one becomes a lettered subparagraph.

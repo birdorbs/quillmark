@@ -393,8 +393,8 @@ impl PyQuill {
         Ok(list.clone())
     }
 
-    /// The empty document: a main card carrying this quill's `$quill` and
-    /// the kind `main`, no field committed, no composable card, no body. The
+    /// The empty document: a document card carrying this quill's `$quill` and
+    /// the kind `document`, no field committed, no composable card, no body. The
     /// type-minimal valid input, and the document a plate is bound to render
     /// (the plate contract). `Document(ref)` is the same document
     /// reached by spelling the reference.
@@ -417,7 +417,7 @@ impl PyQuill {
         })
     }
 
-    /// Seed a starter `Document` from the schema: the main card plus one instance
+    /// Seed a starter `Document` from the schema: the document card plus one instance
     /// of each composable card kind, each carrying its kind's `seed` and every
     /// other field absent (interpolated at render as `default`, else the field's
     /// blank).
@@ -428,10 +428,10 @@ impl PyQuill {
         }
     }
 
-    /// Seed a starter main card (carries `$quill`) from the schema: the
-    /// `main` card of `seed_document()` alone, as a `Document.main` dict.
-    fn seed_main<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        card_to_pydict(py, &self.inner.seed_main())
+    /// Seed a starter document card (carries `$quill`) from the schema: the
+    /// document card of `seed_document()` alone, as a `Document.document_card` dict.
+    fn seed_document_card<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        card_to_pydict(py, &self.inner.seed_document_card())
     }
 
     /// Seed a starter composable card of the given kind (carries its kind),
@@ -472,7 +472,7 @@ pub struct PyDocument {
 
 #[pymethods]
 impl PyDocument {
-    /// A blank document: a main card carrying only `$quill`, an empty body, and
+    /// A blank document: a document card carrying only `$quill`, an empty body, and
     /// no composable cards. Absent fields resolve at render time (`default`, else
     /// the field's blank), so nothing the caller did not set reaches the output.
     /// For one instance of every card kind use `Quill.seed_document()`. Raises
@@ -590,7 +590,7 @@ impl PyDocument {
     }
 
     /// The hash of the body (`field=None`) or richtext field on `card` (`None`
-    /// for the main card): the field's content however it is stored, an absent
+    /// for the document card): the field's content however it is stored, an absent
     /// field the empty content. Richtext only; `writer.hash_at` reads a field
     /// of any type through its schema, and is the `base_hash` the writer's
     /// verbs check. Raises `QuillmarkError` on a bad card index, a malformed
@@ -599,7 +599,7 @@ impl PyDocument {
     fn hash_at(&self, field: Option<&str>, card: Option<CardSel>) -> PyResult<String> {
         let target = Target::resolve(&self.inner, card)?;
         let card = match target.index {
-            None => self.inner.main(),
+            None => self.inner.document_card(),
             Some(i) => self
                 .inner
                 .card(i)
@@ -656,7 +656,7 @@ impl PyDocument {
         )
     }
 
-    /// How many composable cards there are, the main card not counted.
+    /// How many composable cards there are, the document card not counted.
     #[getter]
     fn card_count(&self) -> usize {
         self.inner.cards().len()
@@ -668,16 +668,16 @@ impl PyDocument {
         py_diagnostics(self.parse_warnings.clone())
     }
 
-    /// Main (entry) card as a dict with `kind`, `quill`, `payload_items`,
+    /// The document card as a dict with `kind`, `quill`, `payload_items`,
     /// `ext`, `seed`, and `body`. A snapshot: changing it does not change the
     /// document.
     #[getter]
-    fn main<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        card_to_pydict(py, self.inner.main())
+    fn document_card<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        card_to_pydict(py, self.inner.document_card())
     }
 
-    /// The composable cards in order, each a dict of `main`'s shape with the
-    /// card's `$id` as `id`. Snapshots, as `main` is.
+    /// The composable cards in order, each a dict of `document_card`'s shape with the
+    /// card's `$id` as `id`. Snapshots, as `document_card` is.
     #[getter]
     fn cards<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         let mut result = Vec::new();
@@ -687,7 +687,7 @@ impl PyDocument {
         Ok(result)
     }
 
-    /// One composable card by index, same dict shape as `main`. An out-of-range
+    /// One composable card by index, same dict shape as `document_card`. An out-of-range
     /// `index` raises `edit::index_out_of_range`.
     fn card<'py>(&self, py: Python<'py>, index: isize) -> PyResult<Bound<'py, PyDict>> {
         let len = self.inner.cards().len();
@@ -699,18 +699,23 @@ impl PyDocument {
         card_to_pydict(py, card)
     }
 
-    /// The main card's `$seed[kind]` overlay dict, or `None`. Feeds
-    /// `quill.seed_card(kind, overlay)` without projecting the whole main card,
+    /// The document card's `$seed[kind]` overlay dict, or `None`. Feeds
+    /// `quill.seed_card(kind, overlay)` without projecting the whole document card,
     /// and keeps `seed_card` pure: the quill never reads the document.
     fn seed_overlay<'py>(&self, py: Python<'py>, kind: &str) -> PyResult<Bound<'py, PyAny>> {
-        match self.inner.main().seed().and_then(|seed| seed.get(kind)) {
+        match self
+            .inner
+            .document_card()
+            .seed()
+            .and_then(|seed| seed.get(kind))
+        {
             Some(overlay) => json_to_py(py, overlay),
             None => py.None().into_bound_py_any(py),
         }
     }
 
     /// Remove a payload field, returning its previous value or `None`. `card`
-    /// selects the target, here as on every `card=` verb: `None` the main card,
+    /// selects the target, here as on every `card=` verb: `None` the document card,
     /// a `str` the composable card holding that `$id` (`edit::unknown_card_id`
     /// where none does), an `int` the card at that position (out of range
     /// raises). The content writes, `apply`, `revise` and `replace`,
@@ -739,7 +744,7 @@ impl PyDocument {
     /// `ValueError` otherwise. `$ext` carries out-of-band consumer state and never
     /// reaches the rendered output; pass `{}` for an explicit empty `$ext`. The
     /// whole map is the write, so a consumer holding one namespace merges the
-    /// rest: `{**doc.main["ext"], ns: v}`.
+    /// rest: `{**doc.document_card["ext"], ns: v}`.
     #[pyo3(signature = (value, card=None))]
     fn store_ext(&mut self, value: Bound<'_, PyAny>, card: Option<CardSel>) -> PyResult<()> {
         let card = card_position(&self.inner, card)?;
@@ -764,20 +769,20 @@ impl PyDocument {
         ext_map_to_py(py, prev)
     }
 
-    /// Merge a card-kind's seed `overlay` into the main card's `$seed` map
+    /// Merge a card-kind's seed `overlay` into the document card's `$seed` map
     /// under `card_kind`, preserving sibling kinds. Sets the starting values
     /// new cards of that kind spawn with.
     fn store_seed_overlay(&mut self, card_kind: &str, overlay: Bound<'_, PyAny>) -> PyResult<()> {
         let json = py_to_json(&overlay)?;
         // `$seed` is config-space, so an error here carries no field anchor.
         self.inner
-            .main_mut()
+            .document_card_mut()
             .store_seed_overlay(card_kind, json)
             .map_err(|e| convert_edit_error(e, &quillmark_core::path::DocPath::new()))?;
         Ok(())
     }
 
-    /// Remove `card_kind` from the main card's `$seed` map, returning its
+    /// Remove `card_kind` from the document card's `$seed` map, returning its
     /// overlay or `None`; drops `$seed` entirely once empty. Sibling kinds
     /// survive.
     fn remove_seed_overlay<'py>(
@@ -785,7 +790,12 @@ impl PyDocument {
         py: Python<'py>,
         card_kind: &str,
     ) -> PyResult<Bound<'py, PyAny>> {
-        ext_value_to_py(py, self.inner.main_mut().remove_seed_overlay(card_kind))
+        ext_value_to_py(
+            py,
+            self.inner
+                .document_card_mut()
+                .remove_seed_overlay(card_kind),
+        )
     }
 
     /// Point the document at another quill. Raises `ValueError` on a malformed
@@ -835,7 +845,7 @@ impl PyDocument {
     /// dicts `{id, path, card_id, quote, prefix, suffix}`: the selector a host
     /// stores beside a comment thread and hands back to `reattach`. `path` is
     /// the value's `DocPath` string; `card_id` the `$id` of the card it names,
-    /// `None` on the main card; `quote` the anchored text as stored, an inline
+    /// `None` on the document card; `quote` the anchored text as stored, an inline
     /// island its `U+FFFC` slot, empty for a point; `prefix` and `suffix` up to
     /// 32 characters either side.
     /// Each card's fields come before its body. A table cell's or a note's
@@ -938,8 +948,8 @@ impl PyDocument {
         json_to_py(py, &receipt)
     }
 
-    /// The `Content` at `field` (`None` the body) on `card` (`None` the main
-    /// card), an absent field the empty content. Raises `QuillmarkError` on a
+    /// The `Content` at `field` (`None` the body) on `card` (`None` the document card
+    /// ), an absent field the empty content. Raises `QuillmarkError` on a
     /// bad card index, a malformed field name, or a present field value that is
     /// not content.
     #[pyo3(signature = (field=None, card=None))]
@@ -958,7 +968,7 @@ impl PyDocument {
     }
 
     /// `to_markdown` of the value at `field` (`None` the body) on `card`
-    /// (`None` the main card) alone, a `codec: "plain"` field its literal
+    /// (`None` the document card) alone, a `codec: "plain"` field its literal
     /// text: with `annotated`, a dict of the `markdown` `revise` there reads
     /// back and its `anchors`, each `{id, line}`. Raises as `read`.
     #[pyo3(signature = (field=None, card=None, *, annotated=false))]
@@ -1067,7 +1077,7 @@ impl PyDocument {
 impl PyDocument {
     fn card_at(&self, index: Option<usize>) -> &quillmark_core::document::Card {
         match index {
-            None => self.inner.main(),
+            None => self.inner.document_card(),
             Some(i) => &self.inner.cards()[i],
         }
     }
@@ -1121,16 +1131,16 @@ impl PyDocument {
         card: Option<isize>,
     ) -> PyResult<quillmark_core::document::CardMut<'_>> {
         match card {
-            None => Ok(self.inner.main_mut()),
+            None => Ok(self.inner.document_card_mut()),
             Some(index) => self.card_mut_or_raise(index),
         }
     }
 
-    /// The anchor root the `card` selector names, main for `None`. An index that
+    /// The anchor root the `card` selector names, the document card for `None`. An index that
     /// addresses no card anchors nowhere, the call it precedes raising for it.
     fn addr_base(&self, card: Option<isize>) -> quillmark_core::path::DocPath {
         match card {
-            None => quillmark_core::path::DocPath::main(),
+            None => quillmark_core::path::DocPath::document(),
             Some(index) => usize::try_from(index).map_or_else(
                 |_| quillmark_core::path::DocPath::new(),
                 |index| card_base(&self.inner, index),
@@ -1158,8 +1168,8 @@ pub(crate) enum CardSel {
     Id(String),
 }
 
-/// The index `card` names, a card id resolved to its card's, `None` the main
-/// card. An id no card holds raises `edit::unknown_card_id`.
+/// The index `card` names, a card id resolved to its card's, `None` the document card
+/// . An id no card holds raises `edit::unknown_card_id`.
 fn card_position(doc: &Document, card: Option<CardSel>) -> PyResult<Option<isize>> {
     match card {
         None => Ok(None),
@@ -1186,7 +1196,7 @@ fn require_card_id(card: &Option<CardSel>, verb: &str) -> PyResult<()> {
 }
 
 /// Which card a `Writer` / `Reader` verb addresses, and the `DocPath` its
-/// diagnostics anchor at: `None` is the main card.
+/// diagnostics anchor at: `None` is the document card.
 struct Target {
     index: Option<usize>,
     base: quillmark_core::path::DocPath,
@@ -1197,7 +1207,7 @@ impl Target {
         match card_position(doc, card)? {
             None => Ok(Target {
                 index: None,
-                base: quillmark_core::path::DocPath::main(),
+                base: quillmark_core::path::DocPath::document(),
             }),
             Some(i) => {
                 let index = card_index(i, doc.cards().len())?;
@@ -1223,7 +1233,7 @@ pub struct PyUnchecked {
 
 #[pymethods]
 impl PyUnchecked {
-    /// Store `value` as the field `name` on `card` (`None` the main card, a
+    /// Store `value` as the field `name` on `card` (`None` the document card, a
     /// `str` the card holding that `$id`, an `int` the card at that index)
     /// with no schema coercion, which a render applies later. Each content
     /// value in `value`, at any depth, decodes as a body write's does, raising
@@ -1283,7 +1293,7 @@ impl PyUnchecked {
 /// Re-borrows both objects per call, so it is ephemeral by convention: bind,
 /// write, discard.
 ///
-/// Every verb takes `card`: `None` writes the main card, a `str` the
+/// Every verb takes `card`: `None` writes the document card, a `str` the
 /// composable card holding that `$id`, an `int` the card at that index,
 /// raising `edit::unknown_card_id` or `edit::index_out_of_range` when it
 /// addresses none.
@@ -1300,7 +1310,7 @@ impl PyWriter {
 
     fn card_id(doc: &PyDocument, index: Option<usize>) -> Option<String> {
         match index {
-            None => doc.inner.main().id(),
+            None => doc.inner.document_card().id(),
             Some(i) => doc.inner.cards().get(i).and_then(|c| c.id()),
         }
         .map(str::to_string)
@@ -1330,7 +1340,7 @@ impl PyWriter {
     }
 
     /// The hash of the body (`field=None`) or of `field` through its schema on
-    /// `card` (`None` for the main card): the `base_hash` `revise` checks. A `richtext` or `text` field hashes its content
+    /// `card` (`None` for the document card): the `base_hash` `revise` checks. A `richtext` or `text` field hashes its content
     /// however it is stored, any other type its stored value, an absent field as
     /// `None`. Raises `edit::unknown_field` for an
     /// undeclared name.
@@ -1422,7 +1432,7 @@ impl PyWriter {
     }
 
     /// Revise the body (`field=None`) or the content field `field` on `card`
-    /// (`None` for the main card) from authored text; anchors ride the diff. A field
+    /// (`None` for the document card) from authored text; anchors ride the diff. A field
     /// is typed as well: the codec comes from its declared type (`richtext`
     /// diffs markdown, `text` the literal text, the body being `richtext`),
     /// the diffed result is schema-conformed, so a one-paragraph `richtext`
@@ -1475,7 +1485,7 @@ impl PyWriter {
     /// align to the stored ones by kind and text, and each aligned
     /// body and richtext field revises as `revise` does.
     /// Everything else lands as written; an omitted `$ext` keeps the stored one
-    /// on the main card, on a card that aligned by id or text, and on one that aligned
+    /// on the document card, on a card that aligned by id or text, and on one that aligned
     /// by position only when the kind sequence is unchanged. Returns the
     /// receipt as a dict: `dropped_anchors`, each anchor the write dropped as
     /// the selector `reattach` takes, read off the stored document; `warnings`,
@@ -1577,7 +1587,7 @@ impl PyWriter {
 /// `Quill.reader(doc)`: the read twin of `Writer`. Re-borrows both objects per
 /// call, so it is ephemeral by convention: bind, read, discard.
 ///
-/// Every verb takes `card` on `Writer`'s terms: `None` reads the main card, a
+/// Every verb takes `card` on `Writer`'s terms: `None` reads the document card, a
 /// `str` the composable card holding that `$id`, an `int` the one at that index.
 #[pyclass(name = "Reader")]
 pub struct PyReader {
@@ -1877,7 +1887,7 @@ impl PyDiagnostic {
         self.inner.hint.as_deref()
     }
 
-    /// The place in the document, or `None`: `main.<field>`,
+    /// The place in the document, or `None`: `document.<field>`,
     /// `cards.<kind>[<i>].<field>`, or `cards[<i>]` for a card that is not there.
     #[getter]
     fn path(&self) -> Option<&str> {

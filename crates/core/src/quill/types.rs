@@ -277,7 +277,7 @@ pub struct GroupSchema {
     pub title: Option<String>,
 }
 
-/// A card's ordered group registry (`main.ui.groups` or a card kind's
+/// A card's ordered group registry (`document.ui.groups` or a card kind's
 /// `ui.groups`). Declaration order is display order, so it is held as a `Vec`
 /// whichever surface form it was authored in: a sequence of ids
 /// (`[addressing, letterhead]`, titles derived) or a mapping of id to
@@ -390,7 +390,7 @@ pub struct CardSchema {
     pub body: Option<BodyCardSchema>,
     /// What [`Quill::seed_card`](crate::quill::Quill::seed_card) writes into a
     /// new card of this kind where the document carries no `$seed.<kind>`.
-    /// Always absent on `main`.
+    /// Always absent on `document`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<crate::document::SeedOverlay>,
 }

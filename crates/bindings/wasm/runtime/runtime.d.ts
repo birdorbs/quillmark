@@ -95,12 +95,12 @@ export declare function init(source?: InitInput): Promise<CoreSurface>;
 import type { CardAddr } from '../core/wasm.js';
 
 /**
- * The main card's address: a named, {@link CardAddr}-typed alias for the empty
- * address `{}`, so a main-card write names its target. It *is* `{}` (frozen at
+ * The document card's address: a named, {@link CardAddr}-typed alias for the empty
+ * address `{}`, so a document-card write names its target. It *is* `{}` (frozen at
  * runtime), so `{}` and `undefined` stay equally valid. A card selector only,
  * never a field address.
  */
-export declare const MAIN_CARD_ADDR: CardAddr;
+export declare const DOCUMENT_CARD_ADDR: CardAddr;
 
 /**
  * The key carrying the discriminant inside a variant-bearing enum's value. A
@@ -195,7 +195,7 @@ export type {
 export type {
 	FieldSource,
 	ResolvedField,
-	ResolvedMain,
+	ResolvedDocumentCard,
 	ResolvedCard,
 	Resolved
 } from '../core/wasm.js';
@@ -336,7 +336,7 @@ export interface ContentHit {
 export interface FieldRegion {
 	/**
 	 * The field's canonical `DocPath` address (`parseDocPath`-routable), not a
-	 * backend widget name: `main.signature_block`,
+	 * backend widget name: `document.signature_block`,
 	 * `cards.<kind>[<i>].signature_block`, an array element bracketed and a key
 	 * dotted. The same spelling `Diagnostic.path` uses, so the two join on
 	 * string equality.
@@ -1023,7 +1023,7 @@ export declare class DocumentWriter {
 	 */
 	hashAt(addr: Addr | string): string;
 	/**
-	 * Write one main-card field, converting `value` to the field's declared type.
+	 * Write one document-card field, converting `value` to the field's declared type.
 	 * Throws on a value that does not fit, and throws `edit::unknown_field` for a name the schema does not declare.
 	 *
 	 * Content written over content, at any depth of the value, lands a string
@@ -1035,7 +1035,7 @@ export declare class DocumentWriter {
 	 */
 	set(name: string, value: unknown): FieldsSet;
 	/**
-	 * Write several main-card fields as {@link set} does, all or none: nothing is applied on
+	 * Write several document-card fields as {@link set} does, all or none: nothing is applied on
 	 * error (throws a {@link QuillmarkError} carrying one diagnostic per
 	 * offending field, including an `edit::unknown_field` for each undeclared name).
 	 * Returns one `FieldsSet` for the batch, where an anchor one field gives up
@@ -1048,7 +1048,7 @@ export declare class DocumentWriter {
 	 * `applied` the change from the value before, its warnings at the value,
 	 * and the anchors the write dropped or moved. A bare string is `Addr`
 	 * shorthand for `{ field }`; an absent `addr.field` is the body, an absent
-	 * `addr.card` the main card.
+	 * `addr.card` the document card.
 	 *
 	 * The codec comes from the declared type, the body's being `richtext`:
 	 * `richtext` diffs markdown, while `text` diffs the literal text and never

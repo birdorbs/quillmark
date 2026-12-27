@@ -34,14 +34,14 @@ Under `--json` either command prints one object on stdout and nothing else, a re
   "ok": true,
   "files": ["input.pdf"],
   "diagnostics": [
-    { "severity": "warning", "code": "validation::unknown_field", "message": "…", "path": "main.titel", "hint": "…", "args": { "field": "titel" } }
+    { "severity": "warning", "code": "validation::unknown_field", "message": "…", "path": "document.titel", "hint": "…", "args": { "field": "titel" } }
   ]
 }
 ```
 
 `ok` is whether the command succeeded. `files` lists each file written, relative to the working directory. A diagnostic leaves out each member it does not carry:
 
-- `path`: the field, card or body at fault, as `main.date` or `cards.note[0].to`.
+- `path`: the field, card or body at fault, as `document.date` or `cards.note[0].to`.
 - `file`, `line`, `column`: where in a source file. A schema error names a `path` and no line.
 - `args`: the values the message quotes, by name. [Diagnostic codes](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md) lists each code's.
 

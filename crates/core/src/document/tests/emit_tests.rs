@@ -82,7 +82,7 @@ fn an_indented_text_field_survives_emit_and_reparse() {
     let md = doc_with(&[("sample", content.to_value())]).to_markdown();
     let back = Document::parse(&md).expect("re-parses").document;
     let projected = back
-        .main()
+        .document_card()
         .payload()
         .get("sample")
         .and_then(|v| v.as_str())
@@ -116,10 +116,10 @@ fn a_nested_content_cell_projects_and_ext_content_does_not() {
         .expect("stores");
     let mut ext = serde_json::Map::new();
     ext.insert("host".to_string(), content.clone());
-    doc.main_mut().store_ext(ext).expect("ext stores");
+    doc.document_card_mut().store_ext(ext).expect("ext stores");
 
     let md = doc.to_markdown();
     assert!(md.contains("  blurb: and **this**\n"), "{md}");
     let back = Document::parse(&md).expect("re-parses").document;
-    assert_eq!(back.main().ext().unwrap()["host"], content, "{md}");
+    assert_eq!(back.document_card().ext().unwrap()["host"], content, "{md}");
 }

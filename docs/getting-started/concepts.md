@@ -20,7 +20,7 @@ A quill is a directory:
 A document is a set of field values and a body. People write one in the live editor. Code builds one from data. On disk it is Markdown under a `~~~yaml` block of fields, with an optional title line on top:
 
 ```markdown
-# The thermostat
+# document :: The thermostat
 
 ~~~yaml
 $quill: letter

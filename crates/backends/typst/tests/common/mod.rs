@@ -171,7 +171,7 @@ pub fn body_session(body: serde_json::Value) -> LiveSession {
     open(
         &quill_with_plate(
             &yaml(
-                "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
+                "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
             ),
             r#"
 #import "@local/quillmark-helper:0.2.0" as qm

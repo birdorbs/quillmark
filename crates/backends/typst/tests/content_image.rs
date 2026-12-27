@@ -24,7 +24,7 @@ quill:
 typst:
   plate_file: plate.typ
 schema:
-  main:
+  document:
     body:
       description: prose
     fields:
@@ -110,7 +110,7 @@ fn a_content_image_draws_its_attachment_and_its_title_draws_nothing() {
     let session = open(data, attachments);
     assert_eq!(
         codes(session.warnings()),
-        [("image::missing".to_string(), "main.body".to_string())]
+        [("image::missing".to_string(), "document.body".to_string())]
     );
     let document = document_xml(&session);
     assert_eq!(
@@ -161,12 +161,12 @@ fn every_field_warns_on_its_own_path() {
     assert_eq!(
         codes(session.warnings()),
         [
-            ("image::missing".to_string(), "main.intro".to_string()),
+            ("image::missing".to_string(), "document.intro".to_string()),
             (
                 "image::missing".to_string(),
                 "cards.note[0].body".to_string()
             ),
-            ("image::no_alt".to_string(), "main.body".to_string()),
+            ("image::no_alt".to_string(), "document.body".to_string()),
         ]
     );
 }

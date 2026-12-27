@@ -22,7 +22,7 @@ This is not standard semver. The compatibility boundary is `MAJOR.MINOR`: every 
 A document targets a version in the `$quill` line of its first block:
 
 ```markdown
-# Quarterly Report
+# document :: Quarterly Report
 
 ~~~yaml
 $quill: my_quill@1.2

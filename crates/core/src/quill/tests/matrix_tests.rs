@@ -10,7 +10,7 @@ use crate::document::Document;
 use crate::quill::{Quill, QuillConfig, blank, quill_from_yaml, test_date};
 use serde_json::json;
 
-use super::{codes_of, main_section};
+use super::{codes_of, document_section};
 
 /// A four-member roster with one column.
 fn quill_yaml() -> &'static str {
@@ -25,7 +25,7 @@ typst:
   plate_file: plate.typ
 
 schema:
-  main:
+  document:
     fields:
       qualifications:
         type: matrix
@@ -86,7 +86,7 @@ fn load_error(backend: &str, fields: &str) -> String {
     let yaml = format!(
         "quill:\n  name: bad\n  version: \"0.1.0\"\n  backend: {backend}\n  description: bad\n\
          {}",
-        main_section(&format!("  fields:\n{fields}\n"))
+        document_section(&format!("  fields:\n{fields}\n"))
     );
     format!(
         "{:?}",
@@ -143,7 +143,7 @@ fn a_stored_tick_is_refused() {
             codes(&document),
             [(
                 "validation::held_stored".to_string(),
-                "main.qualifications.flight_cc.held".to_string()
+                "document.qualifications.flight_cc.held".to_string()
             )],
             "{spelling}"
         );
@@ -165,7 +165,7 @@ fn the_plate_holds_the_held_set_in_roster_order() {
         codes(&document),
         [(
             "validation::unknown_field".to_string(),
-            "main.qualifications.flight_cc.title".to_string()
+            "document.qualifications.flight_cc.title".to_string()
         )]
     );
     let wire = plate(&document);
@@ -185,7 +185,7 @@ fn a_member_outside_the_roster_is_refused() {
     assert!(
         found.contains(&(
             "validation::enum_violation".to_string(),
-            "main.qualifications.ghost".to_string()
+            "document.qualifications.ghost".to_string()
         )),
         "expected a closed-domain violation, got {found:?}"
     );
@@ -258,7 +258,7 @@ fn a_key_outside_an_open_roster_needs_an_id_and_a_title() {
         );
         assert_eq!(
             diag.path.as_deref(),
-            Some(format!("main.qualifications.{key}").as_str())
+            Some(format!("document.qualifications.{key}").as_str())
         );
         assert_eq!(diag.args.get("open"), Some(&json!(true)), "{spelling}");
         assert!(
@@ -279,7 +279,7 @@ fn a_key_outside_an_open_roster_needs_an_id_and_a_title() {
         titled,
         [(
             "validation::type_mismatch".to_string(),
-            "main.qualifications.wing_ig.title".to_string()
+            "document.qualifications.wing_ig.title".to_string()
         )],
         "an added item's title is a string cell"
     );
@@ -292,7 +292,7 @@ fn a_key_outside_an_open_roster_needs_an_id_and_a_title() {
 #[test]
 fn a_matrix_is_a_cell_with_a_default_and_a_question_mark() {
     assert_eq!(plate(&doc("title: T\n")), json!({}));
-    let field = &config().main.fields["qualifications"];
+    let field = &config().document.fields["qualifications"];
     assert_eq!(
         blank(field).as_json(),
         &json!({}),

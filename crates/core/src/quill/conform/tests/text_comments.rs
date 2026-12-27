@@ -11,7 +11,7 @@ use crate::document::{AnchorSelector, Document, StoredDocument};
 use crate::path::DocPath;
 
 fn note() -> DocPath {
-    "main.note".parse().unwrap()
+    "document.note".parse().unwrap()
 }
 
 fn selector(id: &str, path: DocPath, quote: &str, prefix: &str, suffix: &str) -> AnchorSelector {
@@ -33,7 +33,7 @@ fn anchored() -> Document {
 fn a_string_at_rest_reads_as_authored_and_conforms_to_the_object() {
     let mut doc = Document::parse(MD).expect("transport parse").document;
     assert_eq!(
-        doc.main().payload().get("note").unwrap().as_json(),
+        doc.document_card().payload().get("note").unwrap().as_json(),
         &json!("a *literal* line"),
         "the transport door keeps the authored string"
     );
@@ -122,8 +122,8 @@ fn a_text_revise_carries_its_anchors_by_the_diff() {
 #[test]
 fn a_whole_field_selector_attaches_while_the_field_exists() {
     let (mut doc, _) = parse_bound(&quill(), MD);
-    let qty = selector("q1", "main.qty".parse().unwrap(), "", "", "");
-    let missing = selector("q2", "main.absent".parse().unwrap(), "", "", "");
+    let qty = selector("q1", "document.qty".parse().unwrap(), "", "", "");
+    let missing = selector("q2", "document.absent".parse().unwrap(), "", "", "");
     let out = doc.reattach(&[qty.clone(), missing.clone()], &HashMap::new());
     assert_eq!(out.reattached, [qty.clone()]);
     assert_eq!(out.orphaned, [missing]);
@@ -133,7 +133,7 @@ fn a_whole_field_selector_attaches_while_the_field_exists() {
         "a whole selector writes nothing"
     );
 
-    let quoted = selector("q3", "main.qty".parse().unwrap(), "3", "", "");
+    let quoted = selector("q3", "document.qty".parse().unwrap(), "3", "", "");
     assert_eq!(
         doc.reattach(&[quoted.clone()], &HashMap::new()).orphaned,
         [quoted]

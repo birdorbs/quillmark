@@ -532,7 +532,7 @@ mod tests {
     fn refs<'a>(pairs: &[(&str, &'a str)]) -> Vec<(DocPath, &'a str)> {
         pairs
             .iter()
-            .map(|(field, key)| (DocPath::main().field(field), *key))
+            .map(|(field, key)| (DocPath::document().field(field), *key))
             .collect()
     }
 
@@ -577,12 +577,18 @@ mod tests {
         assert_eq!(
             codes(&resolution),
             [
-                ("image::damaged".to_string(), "main.zero".to_string()),
-                ("image::over_budget".to_string(), "main.three".to_string()),
-                ("image::too_large".to_string(), "main.four".to_string()),
-                ("image::unsupported".to_string(), "main.five".to_string()),
-                ("image::missing".to_string(), "main.six".to_string()),
-                ("image::too_large".to_string(), "main.seven".to_string()),
+                ("image::damaged".to_string(), "document.zero".to_string()),
+                (
+                    "image::over_budget".to_string(),
+                    "document.three".to_string()
+                ),
+                ("image::too_large".to_string(), "document.four".to_string()),
+                (
+                    "image::unsupported".to_string(),
+                    "document.five".to_string()
+                ),
+                ("image::missing".to_string(), "document.six".to_string()),
+                ("image::too_large".to_string(), "document.seven".to_string()),
             ]
         );
         let over = &resolution.warnings[1].args;
@@ -667,8 +673,8 @@ mod tests {
         assert_eq!(
             codes(&resolution),
             [
-                ("image::invalid_key".to_string(), "main.one".to_string()),
-                ("image::invalid_key".to_string(), "main.two".to_string()),
+                ("image::invalid_key".to_string(), "document.one".to_string()),
+                ("image::invalid_key".to_string(), "document.two".to_string()),
             ]
         );
         let [path, web] = &resolution.warnings[..] else {

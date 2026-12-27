@@ -12,7 +12,7 @@ quill:
   version: 1.0.0
   description: Base test quill
 schema:
-  main:
+  document:
     fields:
       subject:
         type: richtext
@@ -62,7 +62,7 @@ fn a_body_revise_lands_under_the_hash_now_and_refuses_a_stale_one() {
 fn a_richtext_field_hashes_its_content_however_it_rests() {
     let config = config();
     let mut doc = parse("~~~yaml\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n");
-    let as_string = doc.main().hash_of("subject").unwrap();
+    let as_string = doc.document_card().hash_of("subject").unwrap();
     assert_eq!(
         as_string,
         content_hash(
@@ -75,7 +75,7 @@ fn a_richtext_field_hashes_its_content_however_it_rests() {
     assert_eq!(w.hash_of("subject").unwrap(), as_string);
     let _ = w.revise(Target::Body, "Body.", None).unwrap();
     assert!(config.conform(&mut doc).unwrap().is_empty());
-    assert_eq!(doc.main().hash_of("subject").unwrap(), as_string);
+    assert_eq!(doc.document_card().hash_of("subject").unwrap(), as_string);
     let mut w = TypedWriter::new(&config, &mut doc);
     let _ = w
         .revise(

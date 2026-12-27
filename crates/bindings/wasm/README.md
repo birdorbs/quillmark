@@ -30,7 +30,7 @@ quill:
   description: A certificate of completion
 
 schema:
-  main:
+  document:
     fields:
       name: { type: text }
       course: { type: text }
@@ -132,7 +132,7 @@ const doc = new Document("certificate");
 const form = document.querySelector("#form");
 const inputTypes = { integer: "number", number: "number", date: "date" };
 
-for (const [name, field] of Object.entries(quill.schema.main.fields)) {
+for (const [name, field] of Object.entries(quill.schema.document.fields)) {
   const label = document.createElement("label");
   const input = document.createElement("input");
   const error = document.createElement("output");
@@ -198,7 +198,7 @@ pages.addEventListener("click", (e) => {
   if (n < 0) return;
   const { widthPt, heightPt } = session.pageSize(n);
   const k = e.target.clientWidth / widthPt;
-  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name", "main.tags[0]", "main.body"
+  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "document.name", "document.tags[0]", "document.body"
 });
 ```
 

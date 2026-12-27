@@ -12,7 +12,7 @@ use word::render;
 fn a_docx_render_carries_a_content_fields_text() {
     let quill = common::quill_with_plate(
         &common::yaml(
-            "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
+            "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
         ),
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.prose\n",
     );

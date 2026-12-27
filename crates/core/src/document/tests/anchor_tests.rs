@@ -14,12 +14,12 @@ use super::revise_tests::{anchor_ids, anchored};
 const SOURCE: &str = "~~~yaml\n$quill: q\n~~~\n\nThe committee met on Monday to plan the roads budget.\n\n\
 # note ::\n\nA note about apples and the orchard rows.\n";
 
-/// [`SOURCE`] with an anchor in the main body, the note's body, and the second
+/// [`SOURCE`] with an anchor in the document-card body, the note's body, and the second
 /// item of the note's `items` list.
 fn document() -> Document {
     let mut doc = parse(SOURCE);
-    let body = anchored(doc.main().body(), "met on Monday", "m1");
-    doc.main_mut().overwrite_body(body);
+    let body = anchored(doc.document_card().body(), "met on Monday", "m1");
+    doc.document_card_mut().overwrite_body(body);
     let mut note = doc.card_mut(0).unwrap();
     let body = anchored(note.body(), "orchard rows", "n1");
     note.overwrite_body(body);
@@ -68,7 +68,7 @@ fn contexts_then_reattach_is_the_identity_and_restores_what_a_store_lost() {
     let mut bare = without_anchors(&doc);
     assert!(bare.anchor_contexts().is_empty());
     let again = AnchorSelector {
-        path: DocPath::main_body(),
+        path: DocPath::document_body(),
         ..selectors[2].clone()
     };
     let out = bare.reattach(&[selectors.clone(), vec![again]].concat(), &HashMap::new());
@@ -96,7 +96,7 @@ fn a_path_naming_no_body_or_content_value_orphans_its_selector() {
         elsewhere("cards.note[3].body"),
         elsewhere("cards.note[0].items[7]"),
         elsewhere("cards.note[0].missing"),
-        elsewhere("main.body"),
+        elsewhere("document.body"),
     ];
     let out = bare.reattach(&selectors, &HashMap::new());
     assert_eq!(out.orphaned, selectors);
@@ -109,23 +109,25 @@ fn an_id_live_anywhere_is_answered_and_not_written() {
     let mut table =
         crate::document::import_body("Lead line.\n\n| a | b |\n|---|---|\n| 1 | 2 |").unwrap();
     anchor_cell(&mut table, "1", Anchor::new("cell1", 0, 1));
-    doc.main_mut().overwrite_field("grid", table).unwrap();
+    doc.document_card_mut()
+        .overwrite_field("grid", table)
+        .unwrap();
     let held = doc.clone();
 
     let cell = AnchorSelector::new(
         "cell1",
-        DocPath::main_body(),
+        DocPath::document_body(),
         "met on Monday",
         "The committee ",
         " to plan the roads",
     );
     let elsewhere = AnchorSelector {
-        path: DocPath::main_body(),
+        path: DocPath::document_body(),
         ..doc.anchor_context("n1").unwrap()
     };
     let out = doc.reattach(&[cell, elsewhere], &HashMap::new());
     assert_eq!(doc, held);
-    let live = AnchorSelector::new("cell1", "main.grid".parse().unwrap(), "1", "", "");
+    let live = AnchorSelector::new("cell1", "document.grid".parse().unwrap(), "1", "", "");
     assert_eq!(doc.anchor_context("cell1"), Some(live.clone()));
     assert_eq!(out.reattached, [live, doc.anchor_context("n1").unwrap()]);
 }

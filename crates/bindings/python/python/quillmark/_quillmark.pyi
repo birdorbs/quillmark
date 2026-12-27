@@ -112,7 +112,7 @@ class Diagnostic:
         """What to change, where there is one to suggest."""
     @property
     def path(self) -> str | None:
-        """The field, as `main.<field>` or `cards.<kind>[<i>].<field>`.
+        """The field, as `document.<field>` or `cards.<kind>[<i>].<field>`.
 
         `cards[<i>]` is a card that is not there.
         """
@@ -164,8 +164,8 @@ class Document:
     """One document: a blank one, or one parsed or loaded. It knows no schema.
 
     No field is required: one left unset renders as its schema `default:`, or blank.
-    Set fields through `quill.writer(doc)`. In every method `card=None` is the main
-    card, a `str` the card with that `$id`, and an `int` the card at that index,
+    Set fields through `quill.writer(doc)`. In every method `card=None` is the
+    document card, a `str` the card with that `$id`, and an `int` the card at that index,
     counted from 0; a negative index names no card. `apply`, `revise` and `replace`
     take a card by `$id` alone.
     """
@@ -216,20 +216,20 @@ class Document:
     def __repr__(self) -> str: ...
     @property
     def card_count(self) -> int:
-        """How many cards follow the main one."""
+        """How many cards follow the document card."""
     @property
     def warnings(self) -> list[Diagnostic]:
         """What the parse or load warned of."""
     @property
-    def main(self) -> dict[str, Any]:
-        """The main card, as a dict of `kind`, `quill`, `title`, `payload_items`, `ext`, `seed` and `body`.
+    def document_card(self) -> dict[str, Any]:
+        """The document card, as a dict of `kind`, `quill`, `title`, `payload_items`, `ext`, `seed` and `body`.
 
         `title` is a content dict. As a field name, `title` reads and writes it.
         A snapshot: changing it does not change the document.
         """
     @property
     def cards(self) -> list[dict[str, Any]]:
-        """The other cards, dicts of `main`'s shape, each with its `id`. Snapshots, as `main` is."""
+        """The other cards, dicts of `document_card`'s shape, each with its `id`. Snapshots, as `document_card` is."""
     def card(self, index: int) -> dict[str, Any]:
         """One of `cards`, by index. One out of range raises `edit::index_out_of_range`."""
     def seed_overlay(self, kind: str) -> Any:
@@ -489,8 +489,8 @@ class Quill:
         """The document with every declared `example` filled in, or `None` where there is none."""
     def seed_document(self) -> Document:
         """A starter to fill in: one card of each kind, holding its `seed`."""
-    def seed_main(self) -> dict[str, Any]:
-        """The starter's main card, as a dict."""
+    def seed_document_card(self) -> dict[str, Any]:
+        """The starter's document card, as a dict."""
     def seed_card(
         self, card_kind: str, overlay: Any | None = None
     ) -> dict[str, Any] | None:

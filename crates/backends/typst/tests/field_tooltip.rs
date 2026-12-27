@@ -6,7 +6,7 @@ use quillmark_core::types::{OutputFormat, RenderOptions};
 mod common;
 
 const SCHEMA: &str = r#"schema:
-  main:
+  document:
     fields:
       approver:
         type: text

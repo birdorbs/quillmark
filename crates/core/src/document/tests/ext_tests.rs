@@ -28,7 +28,7 @@ from: X
 ~~~
 ",
     );
-    let ext = doc.main().ext().expect("$ext present");
+    let ext = doc.document_card().ext().expect("$ext present");
     assert_eq!(ext["presentation"]["title"], json!("Greeting Card"));
     assert_eq!(ext["collapsed"], json!(false));
     assert_eq!(

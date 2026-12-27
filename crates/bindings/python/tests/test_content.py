@@ -32,7 +32,7 @@ def test_a_refused_change_writes_nothing():
     change = {"steps": [{"mark": {"start": 0, "end": 5, "type": "strong", "add": True}}, {"splice": {"at": 99, "insert": "x"}}]}
     with raises_edit_code("edit::content_apply") as err:
         doc.apply(change)
-    assert err.value.diagnostics[0].path == "main.body"
+    assert err.value.diagnostics[0].path == "document.body"
     assert doc.read() == before
     with pytest.raises(ValueError):
         doc.apply({"steps": "nope"})
@@ -60,7 +60,7 @@ def test_revise_and_replace_name_the_anchors_they_drop():
     other = doc.clone()
     receipt = other.replace({"text": "Nothing.", "blocks": [{"id": "b0", "kind": "para"}]})
     assert receipt["dropped_anchors"] == [
-        {"id": "m1", "path": "main.body", "card_id": None, "quote": "met on Monday", "prefix": "The board ", "suffix": " to plan."}
+        {"id": "m1", "path": "document.body", "card_id": None, "quote": "met on Monday", "prefix": "The board ", "suffix": " to plan."}
     ]
     assert "anchors" not in other.read()
 
@@ -98,4 +98,4 @@ def test_the_markdown_import_and_export_and_the_predicates_hold_no_document():
     doc.apply({"steps": [{"anchor": {"id": "a", "start": 0, "end": 5}}]})
     read = export_markdown(doc.read(), annotated=True)
     assert read == {"markdown": '<qm-anchor ref="a"></qm-anchor>hello world', "anchors": [{"id": "a", "line": "hello world"}]}
-    assert doc.to_markdown(annotated=True)["anchors"] == [{"id": "a", "path": "main.body", "card_id": None, "line": "hello world"}]
+    assert doc.to_markdown(annotated=True)["anchors"] == [{"id": "a", "path": "document.body", "card_id": None, "line": "hello world"}]

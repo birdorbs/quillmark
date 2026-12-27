@@ -16,7 +16,7 @@ quill:
   description: Validate surface test
 
 schema:
-  main:
+  document:
     fields:
       title:
         type: text
@@ -55,7 +55,7 @@ quill:
   description: Render-floor leniencies
 
 schema:
-  main:
+  document:
     fields:
       caption:
         type: array
@@ -125,7 +125,7 @@ fn validate_refuses_what_the_render_floor_refuses() {
     ] {
         let doc = lenient_doc(authored);
         let diags = quill.validate(&doc);
-        let path = format!("main.{field}");
+        let path = format!("document.{field}");
         assert!(
             diags.iter().any(|d| {
                 d.code.as_deref() == Some("validation::type_mismatch")
