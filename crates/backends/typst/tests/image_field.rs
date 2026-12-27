@@ -101,6 +101,26 @@ fn an_image_without_alt_warns_unless_the_plate_draws_it_as_decoration() {
 }
 
 #[test]
+fn alt_text_the_plate_gives_answers_for_an_image_without_its_own() {
+    let data = serde_json::json!({ "logo": { "src": "a.png" }, "figure": "" });
+    let warned = |alt: &str| {
+        let mut attachments = Attachments::new();
+        attachments.insert("a.png", common::png(4, 4)).unwrap();
+        let plate = format!(
+            "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.image(qm.data, \"logo\", alt: {alt})"
+        );
+        codes(open(&plate, data.clone(), attachments).warnings())
+    };
+    assert_eq!(warned("\"Acme\""), []);
+    for alt in ["none", "\"\""] {
+        assert_eq!(
+            warned(alt),
+            [("image::no_alt".to_string(), "document.logo".to_string())]
+        );
+    }
+}
+
+#[test]
 fn bytes_that_are_no_png_or_jpeg_draw_nothing() {
     let data = serde_json::json!({ "logo": "", "figure": { "src": "f", "alt": "x" } });
     let mut attachments = Attachments::new();

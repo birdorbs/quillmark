@@ -511,9 +511,9 @@ impl Codegen<'_> {
             "" => "none".to_string(),
             alt => format!("\"{}\"", escape_string(alt)),
         };
-        let mark = |decorative: &str, alt_arg: &str, args: &str| {
+        let mark = |decorative: &str, said: &str, alt_arg: &str, args: &str| {
             let mut out = Frag::from(format!(
-                "_qm-image-mark({decorative}, \"{}\", {alt}, ",
+                "_qm-image-mark({decorative}, \"{}\", {said}, ",
                 escape_string(path)
             ));
             out.append(Frag::window(
@@ -529,11 +529,12 @@ impl Codegen<'_> {
         let mut entry = Frag::from("(decorative: false, ..args) => ");
         entry.append(mark(
             "decorative",
+            &format!("args.at(\"alt\", default: {alt})"),
             &format!("if decorative {{ none }} else {{ {alt} }}"),
             ", ..args",
         ));
         self.ink.push((path.to_string(), entry));
-        (data, Some(mark("false", &alt, "")))
+        (data, Some(mark("false", &alt, &alt, "")))
     }
 }
 
