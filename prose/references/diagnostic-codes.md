@@ -88,7 +88,6 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::array_properties_not_supported`
 - `quill::blank_key`: a `Quill.yaml` key written with no value.
 - `quill::blank_out_of_range`
-- `quill::bodiless_card_kind`
 - `quill::body_unsupported`
 - `quill::bundle_invalid`
 - `quill::bundle_path`

@@ -69,7 +69,6 @@ schema:
   certifications:
     title: Certifications
     description: A short list set in columns. Rename it for awards, languages, clearances or the like.
-    body:
     fields:
       title:
         type: richtext
@@ -97,7 +96,6 @@ schema:
   skills:
     title: Skills
     description: Your skills in labeled groups, set in columns.
-    body:
     fields:
       title:
         type: richtext
@@ -140,7 +138,6 @@ schema:
   experience:
     title: Experience
     description: Your jobs, newest first.
-    body:
     fields:
       title:
         type: richtext
@@ -209,7 +206,6 @@ schema:
   education:
     title: Education
     description: Your schools, newest first.
-    body:
     fields:
       title:
         type: richtext
@@ -251,7 +247,6 @@ schema:
   projects:
     title: Projects
     description: Your projects, each with an optional link.
-    body:
     fields:
       title:
         type: richtext

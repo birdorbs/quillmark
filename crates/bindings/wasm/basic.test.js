@@ -842,22 +842,20 @@ schema:
   document:
     body:
     fields:
+      address:
+        type: object
+        properties:
+          city:
+            type: text
       title:
         type: text
-
-  skills:
-    fields:
-      items:
-        type: array
-        items:
-          type: text
 `
     const quill = Quill.fromTree(
       makeQuill({ name: 'warn_quill', plate: TEST_PLATE, quillYaml: WARNING_QUILL_YAML }),
     )
 
-    expect(quill.warnings.map((d) => d.code)).toEqual(['quill::bodiless_card_kind'])
-    expect(formatDiagnostic(quill.warnings[0])).toContain('(quill::bodiless_card_kind)')
+    expect(quill.warnings.map((d) => d.code)).toEqual(['quill::field_after_object'])
+    expect(formatDiagnostic(quill.warnings[0])).toContain('(quill::field_after_object)')
   })
 })
 

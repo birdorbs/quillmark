@@ -379,7 +379,7 @@ schema:
 
 `label` is what an editor calls the kind, as in an add-card menu. Without one it humanizes the kind's name. The name can stay while the label changes.
 
-**Card or row.** A card is a part someone writes, in document order among other kinds, or one that holds flowing prose. A repeated record someone fills in is a row: an `array` of `object` on its parent. A kind with no `body:` draws the warning `quill::bodiless_card_kind`, which points at that shape. Ignore it for a kind that exists for its position, such as a page break.
+**Card or row.** A card is a part someone writes, in document order among other kinds, or one that holds flowing prose. A repeated record someone fills in is a row: an `array` of `object` on its parent. A section of rows, such as a résumé's jobs, or a page break needs no `body:`.
 
 ### Card-level `title`
 

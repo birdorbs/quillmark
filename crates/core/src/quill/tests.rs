@@ -126,10 +126,8 @@ fn a_config_warning_rides_the_loaded_quill() {
 schema:
   document:
     fields:
+      address: { type: object, properties: { city: { type: text } } }
       title: { type: text }
-  skills:
-    fields:
-      items: { type: array, items: { type: text } }
 "#,
     )]);
 
@@ -139,7 +137,7 @@ schema:
             .iter()
             .filter_map(|d| d.code.as_deref())
             .collect::<Vec<_>>(),
-        ["quill::bodiless_card_kind"]
+        ["quill::field_after_object"]
     );
 }
 
@@ -877,44 +875,6 @@ fn a_text_title_is_the_label_and_any_other_declares_the_title() {
     assert_eq!(
         serde_json::to_value(&described).unwrap()["title"],
         serde_json::json!({ "description": "The subject.", "example": "A *b*", "max": 9 })
-    );
-}
-
-/// A card is a part someone writes. The loader sees the proxy (no body), never
-/// the fact (whether the kind interleaves), so it advises; and `document` keeps the
-/// key unwarned, a form having no root prose.
-#[test]
-fn a_bodiless_card_kind_warns_and_a_bodiless_document_card_does_not() {
-    let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(
-        r#"schema:
-  document:
-    fields:
-      title: { type: text }
-  itinerary:
-    fields:
-      leg: { type: text }
-  note:
-    body:
-    fields:
-      text: { type: text }
-"#,
-    ))
-    .expect("a bodiless card kind still loads");
-
-    let bodiless: Vec<&Diagnostic> = warnings
-        .iter()
-        .filter(|d| d.code.as_deref() == Some("quill::bodiless_card_kind"))
-        .collect();
-    assert_eq!(bodiless.len(), 1, "one kind, one warning: {warnings:?}");
-    assert_eq!(bodiless[0].severity, Severity::Warning);
-    assert!(bodiless[0].message.contains("itinerary"));
-    assert!(
-        bodiless[0]
-            .hint
-            .as_deref()
-            .is_some_and(|h| h.contains("array")),
-        "the hint points at the row shape: {:?}",
-        bodiless[0].hint
     );
 }
 

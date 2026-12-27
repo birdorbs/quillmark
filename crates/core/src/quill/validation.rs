@@ -1035,15 +1035,9 @@ schema:
             cards = indent(cards),
         );
         let (config, warnings) = QuillConfig::from_yaml_with_warnings(&yaml).unwrap();
-        // A bodiless card kind is the shape several of these cases are about,
-        // and its advice is the doctrine's, not a defect in the fixture.
-        let unexpected: Vec<&crate::error::Diagnostic> = warnings
-            .iter()
-            .filter(|d| d.code.as_deref() != Some("quill::bodiless_card_kind"))
-            .collect();
         assert!(
-            unexpected.is_empty(),
-            "config_with produced warnings (test schema is unsupported): {unexpected:?}"
+            warnings.is_empty(),
+            "config_with produced warnings (test schema is unsupported): {warnings:?}"
         );
         config
     }
