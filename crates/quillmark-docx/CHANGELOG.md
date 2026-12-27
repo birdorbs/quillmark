@@ -2,7 +2,7 @@
 
 ## v1.2.2 - 2026-12-27
 
-- fix(docx): name the run font for East Asian text too (#3144)
+- **Symbols such as ■ ▲ ● ✓ keep the document's font in LibreOffice** set to Japanese or Chinese, where they fell back to another font or printed as boxes. A run names its font for East Asian text too (#3144).
 
 ## v1.2.1 - 2026-12-26
 
