@@ -75,7 +75,7 @@ use crate::model::{
 };
 use crate::table::Table;
 use crate::view::CellParts;
-use pulldown_cmark::{Event, Options, Tag, TagEnd};
+use pulldown_cmark::{Event, LinkType, Options, Tag, TagEnd};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -2407,6 +2407,14 @@ fn mark_kind(tag: &Tag) -> Option<MarkKind> {
         Tag::Emphasis => MarkKind::Emph,
         Tag::Strong => MarkKind::Strong,
         Tag::Strikethrough => MarkKind::Strike,
+        // The parser gives `<a@b.example>` the bare address as its destination.
+        Tag::Link {
+            link_type: LinkType::Email,
+            dest_url,
+            ..
+        } => MarkKind::Link {
+            url: admit_url(&format!("mailto:{dest_url}")),
+        },
         Tag::Link { dest_url, .. } => MarkKind::Link {
             url: admit_url(dest_url),
         },
