@@ -1318,7 +1318,6 @@ impl Document {
         self.inner.quill_reference().to_string()
     }
 
-    /// The document card. Allocates and serializes on each call.
     /// The works the document cites, as BibTeX source: `$bibliography` in its
     /// markdown. `undefined` where it has none.
     #[wasm_bindgen(getter, js_name = bibliography)]
@@ -1332,6 +1331,7 @@ impl Document {
         self.inner.bibliography_hash()
     }
 
+    /// The document card. Allocates and serializes on each call.
     #[wasm_bindgen(getter, js_name = documentCard, unchecked_return_type = "Card")]
     pub fn document_card(&self) -> Result<JsValue, JsValue> {
         card_to_js(self.inner.document_card())
@@ -1734,7 +1734,6 @@ impl Document {
         )
     }
 
-    /// Replace the QUILL reference string. Throws if `ref_str` is invalid.
     /// Replace the document's bibliography with BibTeX source, stored as given.
     /// `null` or blank text removes it. `opts` names the hash the writer read
     /// (`bibliographyHash`): a bibliography that hashes otherwise throws
@@ -1757,6 +1756,7 @@ impl Document {
             .map_err(|e| edit_error_to_js(&e, &quillmark_core::path::DocPath::document()))
     }
 
+    /// Replace the QUILL reference string. Throws if `ref_str` is invalid.
     #[wasm_bindgen(js_name = setQuillRef)]
     pub fn set_quill_ref(&mut self, ref_str: &str) -> Result<(), JsValue> {
         let qr: quillmark_core::version::QuillReference = ref_str

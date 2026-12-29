@@ -15,7 +15,8 @@
 //! The tag changes when the bytes the writer emits change, a dropped key or a
 //! retired kind included. A bump that only adds vocabulary members needs only
 //! the tag: it aliases the newest tree, and the reader matches both tags into
-//! it. Otherwise:
+//! it. One that adds an optional key aliases the tree too, and the reader
+//! refuses the key under the older tag. Otherwise:
 //!
 //! 1. Freeze the newest tree: leave its definitions and serde derives as they
 //!    are, and replace any field whose type tracks the live crate
@@ -64,7 +65,8 @@ use crate::version::QuillReference;
 pub const STORAGE_V0_157_0: &str = "quillmark/document@0.157.0";
 
 /// The tag before [`STORAGE_V0_157_0`], read through the same tree. A row of
-/// it holds no `bibliography`, a key a `0.155` reader refuses.
+/// it holds no `bibliography`, a key a `0.155` reader refuses, and so does the
+/// read of this tag.
 pub const STORAGE_V0_155_0: &str = "quillmark/document@0.155.0";
 
 /// The tag before [`STORAGE_V0_155_0`], read: a card's title is its field
@@ -189,14 +191,15 @@ const STORED_DOCUMENT_KIND: &str = "main";
 /// card can be named so.
 const RENAMED_DOCUMENT_KIND: &str = "document_";
 
-/// Frozen `0.155.0` representation of a [`Document`].
+/// The `0.157.0` representation of a [`Document`], and the `0.155.0` one
+/// where it holds no `bibliography`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentV0_155_0 {
     pub main: CardV0_155_0,
     #[serde(default)]
     pub cards: Vec<CardV0_155_0>,
-    /// BibTeX source. Written under [`STORAGE_V0_157_0`].
+    /// BibTeX source, under [`STORAGE_V0_157_0`] alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bibliography: Option<String>,
 }
@@ -789,6 +792,12 @@ impl TryFrom<DocumentV0_155_0> for Document {
 /// value the read rewrote to its canonical form.
 pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError> {
     match stored {
+        StoredDocument::V0_155_0(payload) if payload.bibliography.is_some() => {
+            Err(StorageError::Malformed(format!(
+                "a `{STORAGE_V0_155_0}` row holds no `bibliography`: a row with one is \
+                 `{STORAGE_V0_157_0}`"
+            )))
+        }
         StoredDocument::V0_157_0(payload) | StoredDocument::V0_155_0(payload) => {
             document_from_stored(payload)
         }

@@ -134,8 +134,9 @@ impl Document {
     /// revise as [`Card::revise`] does, so
     /// surviving anchors carry. A body or value whose revise does not
     /// validate keeps its stored value, with a warning. Everything else
-    /// lands as the markdown spells it: scalars, `$quill`, `$seed`, YAML
-    /// comments, inserted cards, and removed cards dropped.
+    /// lands as the markdown spells it: scalars, `$quill`, `$seed`,
+    /// `$bibliography`, YAML comments, inserted cards, and removed cards
+    /// dropped.
     ///
     /// `$ext` lands as spelled. A card that omits it keeps the stored one when
     /// it is the document card, when it aligned by id or text, or when it aligned by

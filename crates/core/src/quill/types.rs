@@ -735,7 +735,7 @@ impl Serialize for FieldType {
 }
 
 fn unknown_type<E: serde::de::Error>(token: &str) -> E {
-    if token == BIBLIOGRAPHY_FIELD {
+    if token.trim().trim_end_matches('?') == BIBLIOGRAPHY_FIELD {
         return E::custom(
             "`bibliography` is no field type: declare `bibliography:` on `document`, beside \
              `title:` and `body:`, and read `$bibliography` in the plate",

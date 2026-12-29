@@ -177,6 +177,21 @@ A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between th
 
 The quill decides how each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. Handles such as `@nibs` and addresses such as `a@b.org` stay text.
 
+The works a document cites are the contents of a `.bib` file, under `$bibliography` in its first block:
+
+```yaml
+$quill: ieee_paper
+$bibliography: |
+  @article{einstein1905,
+    author = {Einstein, Albert},
+    title = {Ist die Trägheit eines Körpers von seinem Energieinhalt abhängig?},
+    journal = {Annalen der Physik},
+    year = 1905
+  }
+```
+
+A quill that prints no list of works keeps the text and warns.
+
 ## Tables
 
 A pipe table holds one header row and each column's alignment. For widths, merged cells or placement, write HTML:

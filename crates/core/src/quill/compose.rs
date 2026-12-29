@@ -933,6 +933,14 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
             .collect();
         let known = diags.len();
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
+        if config.bibliography.is_some() && doc.bibliography().is_none() {
+            let slot = DocPath::bibliography().to_string();
+            for diag in diags[known..].iter_mut() {
+                if diag.path.as_deref() == Some(slot.as_str()) {
+                    diag.hint = Some(UNMARKED_BIBLIOGRAPHY_HINT.to_string());
+                }
+            }
+        }
         // A block of no declared field may be a YAML sample a card's line took.
         let sample = card.kind() != Some("document")
             && !authored.iter().any(|(name, _)| declared.contains_key(name));
@@ -943,6 +951,9 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     }
     diags
 }
+
+const UNMARKED_BIBLIOGRAPHY_HINT: &str =
+    "The document's bibliography is written `$bibliography`: add the `$` to the key.";
 
 const SAMPLE_HINT: &str = "In Markdown, a `yaml` block right below a card's `#` line is its fields. \
      To show it as a sample, put a sentence above it, or an empty `~~~yaml` block.";

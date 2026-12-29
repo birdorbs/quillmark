@@ -86,11 +86,14 @@ fn a_comment_beside_the_key_stays_off_the_field_above() {
 }
 
 #[test]
-fn a_0_155_0_row_loads_with_none() {
+fn a_0_155_0_row_loads_with_none_and_is_refused_with_one() {
     let mut doc = parse(SOURCE);
-    doc.set_bibliography(None, None).unwrap();
     let mut row = serde_json::to_value(&doc).unwrap();
     row["schema"] = json!(STORAGE_V0_155_0);
+    assert!(serde_json::from_value::<Document>(row.clone()).is_err());
+
+    doc.set_bibliography(None, None).unwrap();
+    row.as_object_mut().unwrap().remove("bibliography");
     assert_eq!(serde_json::from_value::<Document>(row).unwrap(), doc);
 }
 

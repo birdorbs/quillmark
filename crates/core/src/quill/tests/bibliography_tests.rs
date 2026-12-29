@@ -68,6 +68,21 @@ fn one_the_quill_does_not_declare_is_kept_and_warned_of() {
 }
 
 #[test]
+fn a_key_without_its_dollar_is_pointed_at_the_slot() {
+    let hint = |schema: &str, fields: &str| {
+        let doc = parsed(&format!("~~~yaml\n$quill: q@1.0\n{fields}~~~\n"));
+        let warned = quill(schema).validate(&doc);
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert_eq!(warned[0].code.as_deref(), Some("validation::unknown_field"));
+        warned[0].hint.clone().unwrap()
+    };
+    let bare = "bibliography: \"@book{a, title={A}}\"\n";
+    assert!(hint(DECLARED, bare).contains("`$bibliography`"));
+    assert!(!hint(UNDECLARED, bare).contains("`$bibliography`"));
+    assert!(!hint(DECLARED, "bibliografy: x\n").contains("`$bibliography`"));
+}
+
+#[test]
 fn it_is_the_documents_alone() {
     let errors = QuillConfig::from_yaml_with_warnings(&with_header(
         "\nschema:\n  document:\n    fields: {}\n  note:\n    bibliography:\n    fields: {}\n",
@@ -81,8 +96,11 @@ fn it_is_the_documents_alone() {
 
 #[test]
 fn the_old_field_type_is_refused_with_the_slot() {
-    let errors = quill_with_field("    refs: { type: bibliography }\n").expect_err("no type");
-    assert!(errors[0].message.contains("on `document`"), "{errors:?}");
+    for token in ["bibliography", "bibliography?"] {
+        let errors =
+            quill_with_field(&format!("    refs: {{ type: {token} }}\n")).expect_err("no type");
+        assert!(errors[0].message.contains("on `document`"), "{errors:?}");
+    }
 }
 
 #[test]
@@ -111,4 +129,9 @@ fn an_authoring_document_carries_it_and_its_schema_describes_it() {
     assert_eq!(slot["description"], "The works cited.");
     let none = self::quill(UNDECLARED).config().authoring_schema();
     assert_eq!(none["properties"]["bibliography"]["maxLength"], 0);
+
+    let declared = &quill.config().schema()["document"]["bibliography"];
+    assert_eq!(declared["description"], "The works cited.");
+    let undeclared = self::quill(UNDECLARED).config().schema();
+    assert!(undeclared["document"].get("bibliography").is_none());
 }
