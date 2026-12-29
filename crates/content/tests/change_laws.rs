@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use quillmark_content::attrs::FigureAttrs;
 use quillmark_content::change::{
     AnchorStep, ApplyError, Assoc, Change, ContainerStep, IslandStep, MapResult, Mapping, MarkStep,
-    SetBlock, Splice, Step, apply, compose, compose_in, invert, map_pos, map_pos_in,
+    SetBlock, Splice, Step, apply, compose, compose_in, map_pos, map_pos_in,
 };
 use quillmark_content::diff::{align, diff, diff_range, replace, revise};
 use quillmark_content::markdown::{
@@ -714,10 +714,10 @@ fn a_step_sets_and_removes_a_reserved_name_and_refuses_another_unknown_one() {
                       {"mark": {"start": 0, "end": 2, "type": "x-glow", "add": false}}]}"#,
     )
     .unwrap();
-    let done = apply(&d, &c).unwrap().content;
-    assert_eq!(done.blocks[0].kind.tag(), "x-callout");
+    let done = apply(&d, &c).unwrap();
+    assert_eq!(done.content.blocks[0].kind.tag(), "x-callout");
     assert_eq!(
-        done.marks,
+        done.content.marks,
         [Mark::new(
             2,
             5,
@@ -727,7 +727,7 @@ fn a_step_sets_and_removes_a_reserved_name_and_refuses_another_unknown_one() {
             }
         )]
     );
-    assert_eq!(apply(&done, &invert(&c, &d).unwrap()).unwrap().content, d);
+    assert_eq!(apply(&done.content, &done.inverse).unwrap().content, d);
 
     let unknown = r#"{"steps": [{"mark": {"start": 0, "end": 2, "type": "glow", "add": false}}]}"#;
     assert!(matches!(
@@ -819,7 +819,7 @@ fn a_typed_or_deleted_run_composes_into_one_splice() {
         for &(at, delete, insert) in keys {
             let step = Change::new(vec![Step::Splice(Splice::new(at, delete, insert))]);
             let done = apply(&doc, &step).unwrap();
-            undo = compose(&invert(&done.applied, &doc).unwrap(), &undo);
+            undo = compose(&done.inverse, &undo);
             (doc, total) = (done.content, compose(&total, &done.applied));
         }
         let [Step::Splice(s)] = &total.steps[..] else {
@@ -832,7 +832,9 @@ fn a_typed_or_deleted_run_composes_into_one_splice() {
         assert_eq!(apply(&d, &total).unwrap().content, doc);
         assert_eq!(apply(&doc, &undo).unwrap().content, d);
         assert_eq!(
-            apply(&doc, &invert(&total, &d).unwrap()).unwrap().content,
+            apply(&doc, &apply(&d, &total).unwrap().inverse)
+                .unwrap()
+                .content,
             d
         );
     }
@@ -1094,7 +1096,7 @@ fn the_receipt_and_the_inverse_carry_each_steps_precondition() {
             Step::Island(IslandStep::Insert { block: Some(b), .. }),
         ] if world == "world" && hello == "hello" && *b == d.blocks[0].id
     ));
-    let undo = invert(&c, &d).unwrap();
+    let undo = &done.inverse;
     let guarded = |s: &Step| match s {
         Step::Mark(MarkStep::Add { quote, .. } | MarkStep::Remove { quote, .. })
         | Step::Anchor(AnchorStep::Place { quote, .. } | AnchorStep::Move { quote, .. }) => {
@@ -1381,7 +1383,6 @@ proptest! {
         let c = Change::new(steps);
         if let Ok(done) = apply(&d, &c) {
             prop_assert_eq!(done.content.validate(), Ok(()));
-            let _ = invert(&c, &d).unwrap();
         }
         let _ = map_pos(&c, &Pos::At(3), Assoc::After);
     }
@@ -1526,8 +1527,7 @@ mod diffs {
                 let done = apply(from, &change).unwrap();
                 assert_eq!(&done.content, to);
                 assert!(done.dropped.is_empty(), "{:?}", done.dropped);
-                let undo = invert(&change, from).unwrap();
-                assert_eq!(&apply(to, &undo).unwrap().content, from);
+                assert_eq!(&apply(to, &done.inverse).unwrap().content, from);
             }
         }
     }

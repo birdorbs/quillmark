@@ -123,20 +123,6 @@ pub(crate) fn receipt_to_py<'py>(
     Ok(out)
 }
 
-/// The change that undoes `change` on `before`. Raises `QuillmarkError`
-/// (`edit::content_apply`) where `change` does not apply to `before`.
-#[pyfunction]
-pub fn invert<'py>(
-    py: Python<'py>,
-    change: &Bound<'_, PyAny>,
-    before: &Bound<'_, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let before = content_from_py(before, "invert")?;
-    let change = change_from_py(change, "invert")?;
-    let undo = change::invert(&change, &before).map_err(change_error)?;
-    json_to_py(py, &undo.to_value())
-}
-
 /// A change taking `before` to `after`, word-aligned, for a writer with no
 /// steps of its own. Raises `QuillmarkError` (`edit::content_apply`) where
 /// `after` is not a valid value.

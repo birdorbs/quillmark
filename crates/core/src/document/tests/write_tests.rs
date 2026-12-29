@@ -1,4 +1,4 @@
-use quillmark_content::change::{AnchorStep, Change, Splice, Step, apply, invert};
+use quillmark_content::change::{AnchorStep, Change, Splice, Step, apply};
 use quillmark_content::model::{Anchor, Block, BlockKind};
 use quillmark_content::structural::StructuralEdit;
 use quillmark_content::units::{Units, Utf16};
@@ -135,7 +135,8 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
         island,
         block: None,
     })]);
-    doc.document_card_mut()
+    let inserted = doc
+        .document_card_mut()
         .apply(Target::Body, &insert, None)
         .unwrap();
     let held = doc.clone();
@@ -158,13 +159,8 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
     );
     assert_eq!(doc, held);
 
-    let removed = invert(
-        &insert,
-        &parse(SOURCE).document_card().read(Target::Body).unwrap(),
-    )
-    .unwrap();
     doc.document_card_mut()
-        .apply(Target::Body, &removed, None)
+        .apply(Target::Body, &inserted.inverse, None)
         .unwrap();
     assert!(doc.document_card().body().islands.is_empty());
 }

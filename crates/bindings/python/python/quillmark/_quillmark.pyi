@@ -30,7 +30,6 @@ __all__ = [
     "diff",
     "export_markdown",
     "import_markdown",
-    "invert",
     "is_inline",
     "is_lines",
     "is_plain",
@@ -350,8 +349,6 @@ class Receipt(TypedDict):
     # write minted for it.
     minted: dict[str, str]
 
-def invert(change: Change, before: Content) -> Change:
-    """Return the change that undoes `change`, made on `before`."""
 def diff(before: Content, after: Content) -> Change:
     """Return the change that takes one content value to another."""
 

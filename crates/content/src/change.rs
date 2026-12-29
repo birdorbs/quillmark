@@ -345,12 +345,6 @@ impl Splice {
     }
 }
 
-/// The change that undoes `change` on the value it applies to:
-/// [`Applied::inverse`].
-pub fn invert(change: &Change, before: &Content) -> Result<Change, ApplyError> {
-    Ok(apply(before, change)?.inverse)
-}
-
 /// Run `change` on `before`, all or none: the value it leaves, the change in
 /// its normalized form, its inverse and what it dropped, or the first step
 /// that fails.

@@ -11,7 +11,6 @@ use crate::types::Diagnostic;
 use quillmark_content::blocks::BlockOp;
 use quillmark_content::change::{self, Assoc, Change};
 use quillmark_content::markdown::ImportWarning;
-use quillmark_content::mint;
 use quillmark_content::model::Content;
 use quillmark_content::structural::{self, StructuralEdit, Wrap};
 use quillmark_content::units::{self, Utf16};
@@ -1072,25 +1071,6 @@ fn string_opt(opts: &JsValue, key: &str, verb: &str) -> Result<Option<String>, J
     v.as_string().map(Some).ok_or_else(|| {
         WasmError::from(format!("{verb}: {key} must be a string when given")).to_js_value()
     })
-}
-
-/// The change that undoes `change` on `before`, a placeholder in `change`
-/// read as the id a write of it to `before` mints. Throws
-/// `edit::content_apply` where `change` does not apply to `before`.
-#[wasm_bindgen(js_name = invert, unchecked_return_type = "Change")]
-pub fn invert(
-    #[wasm_bindgen(unchecked_param_type = "Change")] change: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "Content")] before: JsValue,
-) -> Result<JsValue, JsValue> {
-    let before = content_in(before, "invert")?;
-    let change = mint::fill(&change_in(change, "invert")?, &[&before]).map_err(apply_error)?;
-    let change = units::change_to_scalars(&change.change, &before, Utf16).map_err(apply_error)?;
-    let after = change::apply(&before, &change)
-        .map_err(apply_error)?
-        .content;
-    let undo = change::invert(&change, &before).map_err(apply_error)?;
-    let undo = units::change_from_scalars(&undo, &after, Utf16).map_err(apply_error)?;
-    serialize_or_throw(&undo.to_value(), "invert")
 }
 
 /// A change taking `before` to `after`, word-aligned, for a writer with no

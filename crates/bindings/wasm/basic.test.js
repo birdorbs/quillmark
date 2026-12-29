@@ -12,7 +12,6 @@ import {
   importMarkdown,
   exportMarkdown,
   normalize,
-  invert,
   diff,
   diffRange,
   inheritedMarks,
@@ -525,11 +524,11 @@ describe('Document apply: the write primitive', () => {
     expect(doc.read({})).toEqual(after)
     doc.replace({}, before)
 
-    // The change as written, its new block under a placeholder, inverts too.
+    // The change as written, its new block under a placeholder, undoes too.
     const written = { steps: [{ splice: { at: 4, delete: '', insert: '\n', blocks: [{ id: '?0', kind: 'para' }] } }] }
-    doc.apply({}, written)
+    const opened = doc.apply({}, written)
     expect(doc.read({}).blocks).toHaveLength(2)
-    doc.apply({}, invert(written, before))
+    doc.apply({}, opened.inverse)
     expect(doc.read({})).toEqual(before)
   })
 
