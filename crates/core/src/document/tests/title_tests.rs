@@ -486,7 +486,14 @@ fn a_title_keeps_the_no_break_space_it_opens_with() {
 /// answers, and the change undoes to the title that stood.
 #[test]
 fn a_write_that_blanks_a_title_clears_it() {
-    let doc = parse("# a \u{a0}\n\n~~~yaml\n$quill: q\n~~~\n");
+    let mut doc = parse("# a \u{a0}\n\n~~~yaml\n$quill: q\n~~~\n");
+    let mut anchored = doc.document_card().title().unwrap();
+    anchored
+        .anchors
+        .push(quillmark_content::model::Anchor::new("c1", 1, 1));
+    doc.document_card_mut()
+        .replace(Target::Title, &anchored, None)
+        .unwrap();
     let delete = Edit::Structural(StructuralEdit::DeleteRange { start: 0, end: 1 });
     for edit in [delete, Edit::Revise("\u{a0}")] {
         let mut cleared = doc.clone();

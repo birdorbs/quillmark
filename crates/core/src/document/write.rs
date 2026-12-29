@@ -434,7 +434,7 @@ impl Card {
         if target.field() == Some(TITLE_FIELD) && applied.content.is_blank() {
             // A blank title is none, so the write is the one that clears it.
             let none = Content::empty();
-            let cleared = diff::replace(&now, &none).map_err(|e| EditError::change(e.into()))?;
+            let cleared = diff::diff(&now, &none).map_err(|e| EditError::change(e.into()))?;
             applied = change::apply(&now, &cleared).map_err(EditError::change)?;
             applied.dropped = change::lost_anchors(&now, &none, |_| true);
             applied.moved = Default::default();
