@@ -337,6 +337,11 @@ class Receipt(TypedDict):
     """What a content write changed. `hash` is the next write's `base`."""
 
     applied: Change
+    # Takes the value back to the one the write read, applied with
+    # `base=hash`; its own receipt's `inverse` redoes the write. A field the
+    # write first set is left holding empty content, not removed, and one of
+    # more than 16384 steps is refused with `edit::too_many_steps`.
+    inverse: Change
     hash: str
     dropped_anchors: list[ReceiptDroppedAnchor]
     moved_anchors: list[MovedAnchor]

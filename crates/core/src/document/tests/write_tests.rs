@@ -1,7 +1,9 @@
 use quillmark_content::change::{AnchorStep, Change, Splice, Step, apply, invert};
 use quillmark_content::model::{Anchor, Block, BlockKind};
+use quillmark_content::structural::StructuralEdit;
+use quillmark_content::units::{Units, Utf16};
 
-use crate::document::{EditError, Target};
+use crate::document::{Document, Edit, EditError, Receipt, Target};
 
 use super::parse;
 
@@ -34,8 +36,7 @@ fn apply_lands_a_change_and_answers_its_inverse() {
         doc.document_card().hash_of(Target::Body).unwrap()
     );
 
-    let undo = invert(&receipt.applied, &before).unwrap();
-    assert_eq!(apply(body, &undo).unwrap().content, before);
+    assert_eq!(apply(body, &receipt.inverse).unwrap().content, before);
 }
 
 /// A base the value has moved on from refuses each verb with the hash now and
@@ -404,4 +405,76 @@ fn structural_edits_and_placeholders_mint_past_the_value() {
             .iter()
             .any(|b| b.id == new && matches!(b.kind, BlockKind::Heading { level: 2, .. }))
     );
+}
+
+/// Lands `edit`, then its receipt's inverse, then that receipt's: each at the
+/// hash the write before it answered, the first back to the value read and the
+/// second to the one written.
+fn undoes_and_redoes(
+    doc: &mut Document,
+    target: Target<'_>,
+    edit: Edit<'_>,
+    u: impl Units,
+) -> (Receipt, Receipt) {
+    let read = |doc: &Document| doc.document_card().read(target).unwrap();
+    let back = |doc: &mut Document, receipt: &Receipt| {
+        let undo = Edit::Apply(receipt.inverse.clone());
+        doc.document_card_mut()
+            .write_in(target, undo, Some(receipt.hash.as_str()), u)
+            .unwrap()
+    };
+    let before = read(doc);
+    let done = doc
+        .document_card_mut()
+        .write_in(target, edit, None, u)
+        .unwrap();
+    let after = read(doc);
+    assert_ne!(after, before);
+    let undone = back(doc, &done);
+    assert_eq!(read(doc), before);
+    let redone = back(doc, &undone);
+    assert_eq!(read(doc), after);
+    assert_eq!(redone.hash, done.hash);
+    (done, redone)
+}
+
+/// Every kind of edit answers its inverse, in the units of its write, and a
+/// block a write minted returns under the id it had.
+#[test]
+fn a_receipts_inverse_undoes_and_redoes_each_kind_of_edit() {
+    let body = "😀 *one* 😀 two\n\n- 😀 three\n\n| a😀 | b |\n| - | - |\n| c | d |\n";
+    let source = format!("~~~yaml\n$quill: q\n~~~\n\n{body}");
+    let other = quillmark_content::markdown::from_markdown("two 😀\n\n> 😀 **three** and *four*")
+        .unwrap()
+        .content;
+    let edits = [
+        Edit::Apply(Change::new(vec![Step::Splice(Splice::new(
+            3, "one", "1😀",
+        ))])),
+        Edit::Structural(StructuralEdit::SplitBlock { at: 7, id: None }),
+        Edit::Revise("😀 one, *two* 😀\n\n1. 😀 three\n2. four\n"),
+        Edit::Replace(other),
+    ];
+    for edit in edits {
+        let mut doc = parse(&source);
+        let c1 = Step::Anchor(AnchorStep::Place {
+            anchor: Anchor::new("c1", 2, 5),
+            quote: None,
+        });
+        doc.document_card_mut()
+            .apply(Target::Body, &Change::new(vec![c1]), None)
+            .unwrap();
+        let mints = matches!(edit, Edit::Structural(_));
+        let (done, redone) = undoes_and_redoes(&mut doc, Target::Body, edit.clone(), Utf16);
+        assert_eq!(done.minted.len(), usize::from(mints));
+        assert!(redone.minted.is_empty());
+    }
+
+    let mut doc = parse(&source);
+    let same = doc.document_card().body().clone();
+    let receipt = doc
+        .document_card_mut()
+        .replace(Target::Body, &same, None)
+        .unwrap();
+    assert!(receipt.inverse.is_empty());
 }

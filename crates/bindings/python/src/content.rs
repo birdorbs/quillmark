@@ -108,6 +108,7 @@ pub(crate) fn receipt_to_py<'py>(
         .collect();
     let out = PyDict::new(py);
     out.set_item("applied", json_to_py(py, &receipt.applied.to_value())?)?;
+    out.set_item("inverse", json_to_py(py, &receipt.inverse.to_value())?)?;
     out.set_item("hash", receipt.hash)?;
     out.set_item(
         "dropped_anchors",

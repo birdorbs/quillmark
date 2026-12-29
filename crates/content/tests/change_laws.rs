@@ -583,11 +583,16 @@ proptest! {
     fn every_change_inverts_exactly(d in document(), ops in ops()) {
         let c = change_for(&d, &ops);
         let after = apply(&d, &c).unwrap();
-        let undo = invert(&c, &d).unwrap();
+        let undo = after.inverse;
         let back = apply(&after.content, &undo);
         prop_assert!(back.is_ok(), "undo refused: {:?}\nchange {:?}\nundo {:?}", back, c, undo);
-        prop_assert_eq!(back.unwrap().content, d, "change {:?}", c);
+        let back = back.unwrap();
+        prop_assert_eq!(undo.is_empty(), after.content == d, "change {:?}", c);
+        prop_assert_eq!(&back.content, &d, "change {:?}", c);
         prop_assert!(Mapping::from_change(&undo).is_ok(), "the inverse does not map: {:?}", undo);
+        let redone = apply(&d, &back.inverse);
+        prop_assert!(redone.is_ok(), "redo refused: {:?}\nchange {:?}\nredo {:?}", redone, c, back.inverse);
+        prop_assert_eq!(redone.unwrap().content, after.content, "change {:?}", c);
     }
 
     #[test]

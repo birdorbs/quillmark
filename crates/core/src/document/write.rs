@@ -112,8 +112,19 @@ pub enum Edit<'a> {
 /// What a write did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Receipt {
-    /// The change in its normalized form, which [`change::invert`] undoes.
+    /// The change in its normalized form.
     pub applied: Change,
+    /// The change that takes the value back to the one the write read:
+    /// applied at [`hash`](Self::hash), it undoes the write, and its own
+    /// receipt's inverse redoes it. No steps where the write changed nothing.
+    ///
+    /// It restores the value, not whether the field is present: undoing the
+    /// first write to an absent field leaves it holding empty content, which
+    /// a `default:` does not fill, until the host removes it. One of more than
+    /// [`MAX_CHANGE_STEPS`] steps, as a rewrite of a long value answers, is
+    /// refused as any such change is, so a host keeps the value itself to undo
+    /// that.
+    pub inverse: Change,
     /// The value's new hash, the next write's base.
     pub hash: String,
     /// Each anchor the value held and holds nowhere now, as it read before,
@@ -131,26 +142,47 @@ pub struct Receipt {
     counted: Counted,
 }
 
-/// What a receipt's `applied` counts its offsets over, when it counts them in
-/// scalars and holds what [`Receipt::in_units`] converts them on.
+/// Whether a receipt's changes count in the units its write was given, or in
+/// scalars, with the values [`Receipt::in_units`] converts them on.
 #[derive(Debug, Clone, PartialEq)]
 enum Counted {
     Host,
-    Content(Arc<Content>),
+    Scalars {
+        before: Arc<Content>,
+        after: Arc<Content>,
+    },
 }
 
 impl Receipt {
-    /// The receipt with `applied` counted in `u`. A writer's revise answers
-    /// its change in scalars, and this converts it on the value it read; a
-    /// receipt [`Card::write`] or [`Card::write_in`] answered comes back as
-    /// it is, in the units its write was given.
+    /// The receipt with `applied` and `inverse` counted in `u`. A writer's
+    /// revise answers them in scalars, and this converts each on the value it
+    /// applies to; a receipt [`Card::write`] or [`Card::write_in`] answered
+    /// comes back as it is, in the units its write was given.
     pub fn in_units(mut self, u: impl Units) -> Receipt {
-        self.applied = match std::mem::replace(&mut self.counted, Counted::Host) {
-            Counted::Host => return self,
-            Counted::Content(before) => units::change_from_scalars(&self.applied, &before, u)
-                .expect("a receipt's change applies to the value it read"),
-        };
+        if let Counted::Scalars { before, after } =
+            std::mem::replace(&mut self.counted, Counted::Host)
+        {
+            self.applied = units::change_from_scalars(&self.applied, &before, u)
+                .expect("a receipt's change applies to the value it read");
+            self.inverse = units::change_from_scalars(&self.inverse, &after, u)
+                .expect("a receipt's inverse applies to the value it left");
+        }
         self
+    }
+
+    /// The receipt with the change from `after`, the value the write left, to
+    /// `stored` for its inverse: for a write whose `applied` reads the value
+    /// other than as it is stored.
+    pub(super) fn restoring(
+        mut self,
+        after: &Content,
+        stored: &Content,
+    ) -> Result<Receipt, EditError> {
+        let back = diff::diff(after, stored).map_err(|e| EditError::change(e.into()))?;
+        self.inverse = change::apply(after, &back)
+            .map_err(EditError::change)?
+            .applied;
+        Ok(self)
     }
 
     /// The receipt's warnings as diagnostics at `at`: a
@@ -361,7 +393,7 @@ impl Card {
 
     /// [`write`](Self::write) for a host counting offsets in `u`: an
     /// [`Edit::Apply`]'s change, an [`Edit::Structural`]'s offsets and the
-    /// receipt's `applied` are in `u`.
+    /// receipt's `applied` and `inverse` are in `u`.
     pub fn write_in<'o>(
         &mut self,
         target: Target<'_>,
@@ -441,15 +473,18 @@ impl Card {
             applied.content = none;
             minted = BTreeMap::new();
         }
-        let shown = match u {
-            Some(u) => {
-                units::change_from_scalars(&applied.applied, &now, u).map_err(EditError::change)?
-            }
-            None => applied.applied.clone(),
+        let (done, inverse) = match u {
+            Some(u) => (
+                units::change_from_scalars(&applied.applied, &now, u).map_err(EditError::change)?,
+                units::change_from_scalars(&applied.inverse, &applied.content, u)
+                    .map_err(EditError::change)?,
+            ),
+            None => (applied.applied, applied.inverse),
         };
         let hash = self.land(target, &now, applied.content)?;
         Ok(Receipt {
-            applied: shown,
+            applied: done,
+            inverse,
             hash,
             dropped_anchors: applied.dropped,
             moved_anchors: applied.moved,
@@ -460,7 +495,7 @@ impl Card {
     }
 
     /// [`revise`](Self::revise) with no base, its receipt counted in scalars
-    /// on the value it read, which [`Receipt::in_units`] converts.
+    /// on the values it read and left, which [`Receipt::in_units`] converts.
     pub(crate) fn revise_counted(
         &mut self,
         target: Target<'_>,
@@ -468,7 +503,10 @@ impl Card {
     ) -> Result<Receipt, EditError> {
         let before = self.read(target)?;
         let mut receipt = self.write(target, Edit::Revise(markdown), WriteOptions::default())?;
-        receipt.counted = Counted::Content(Arc::new(before));
+        receipt.counted = Counted::Scalars {
+            before: Arc::new(before),
+            after: Arc::new(self.read(target)?),
+        };
         Ok(receipt)
     }
 
@@ -485,7 +523,7 @@ impl Card {
         write(self)?;
         let after = self.read(target)?;
         let hash = self.hash_now(target, &after);
-        receipt(before, &after, hash, warnings)
+        receipt(before, after, hash, warnings)
     }
 
     /// The hash of `now`, the value at `target`: the one the last write left
@@ -623,20 +661,24 @@ fn steps_in(change: &Change) -> usize {
 /// `after`, which hashes to `hash`: the change between them, in scalars.
 pub(super) fn receipt(
     before: Content,
-    after: &Content,
+    after: Content,
     hash: String,
     warnings: Vec<ImportWarning>,
 ) -> Result<Receipt, EditError> {
-    let change = diff::diff(&before, after).map_err(|e| EditError::change(e.into()))?;
+    let change = diff::diff(&before, &after).map_err(|e| EditError::change(e.into()))?;
     let applied = change::apply(&before, &change).map_err(EditError::change)?;
-    let dropped_anchors = change::lost_anchors(&before, after, |_| true);
+    let dropped_anchors = change::lost_anchors(&before, &after, |_| true);
     Ok(Receipt {
         applied: applied.applied,
+        inverse: applied.inverse,
         hash,
         dropped_anchors,
         moved_anchors: applied.moved,
         warnings,
         minted: applied.minted,
-        counted: Counted::Content(Arc::new(before)),
+        counted: Counted::Scalars {
+            before: Arc::new(before),
+            after: Arc::new(after),
+        },
     })
 }

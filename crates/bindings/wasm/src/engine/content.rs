@@ -204,9 +204,15 @@ export type Step =
     | { nested: { island: string; slot: string; change: Change } };
 
 /**
- * What a write did. `applied` is the change in its normalized form, which
- * `invert(applied, before)` undoes; `hash` is the value's new hash, the next
- * write's `base`. `droppedAnchors` names each anchor the value held and holds
+ * What a write did. `applied` is the change in its normalized form; `inverse`
+ * the change that takes the value back to the one the write read: applied with
+ * `base: hash` it undoes the write, and its own receipt's `inverse` redoes it.
+ * It has no steps where the write changed nothing. It restores the value, not
+ * whether the field is present: undoing the first write to an absent field
+ * leaves it holding empty content until `removeField`. One of more than 16384
+ * steps, as a rewrite of a long value answers, is refused with
+ * `edit::too_many_steps`, so a host keeps the value itself to undo that. `hash` is the value's new
+ * hash, the next write's `base`. `droppedAnchors` names each anchor the value held and holds
  * nowhere now, as it read before: every one a `revise` or `replace` lost, and
  * for an `apply` every one but those its `anchor` steps removed.
  * `movedAnchors` names each surviving one the write moved, a point included,
@@ -222,6 +228,7 @@ export type Step =
  */
 export interface Receipt {
     applied: Change;
+    inverse: Change;
     hash: string;
     droppedAnchors: DroppedAnchor[];
     movedAnchors: MovedAnchor[];
@@ -352,6 +359,7 @@ export interface Repaired {
 #[serde(rename_all = "camelCase")]
 pub(super) struct ReceiptJs {
     applied: Value,
+    inverse: Value,
     hash: String,
     dropped_anchors: Vec<DroppedAnchorJs>,
     moved_anchors: Vec<MovedJs>,
@@ -597,6 +605,7 @@ pub(super) fn receipt_js(
     let warnings = super::diags(receipt.diagnostics(Some(path)));
     ReceiptJs {
         applied: receipt.applied.to_value(),
+        inverse: receipt.inverse.to_value(),
         hash: receipt.hash,
         dropped_anchors: receipt
             .dropped_anchors

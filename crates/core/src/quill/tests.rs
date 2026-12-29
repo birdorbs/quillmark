@@ -1589,6 +1589,15 @@ fn a_formatted_text_title_revises_in_its_words() {
     let (cut, receipt) = revise("Energy $E=mc^2$");
     assert_eq!(held(&cut), [pair("head", "Energy")]);
     assert_eq!(receipt.dropped_anchors.len(), 1);
+
+    // The inverse restores the formatting the plain words went over.
+    let mut doc = chapter_titled(cut.to_value());
+    let _ = doc
+        .card_mut(0)
+        .unwrap()
+        .apply("title".into(), &receipt.inverse, Some(&*receipt.hash))
+        .unwrap();
+    assert_eq!(doc.cards()[0].title().unwrap(), title);
 }
 
 /// A revise with no quill at hand that keeps a title's words keeps the hash.

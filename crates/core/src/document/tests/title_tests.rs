@@ -508,14 +508,15 @@ fn a_write_that_blanks_a_title_clears_it() {
             loaded.document_card().hash_of(Target::Title),
             Ok(receipt.hash)
         );
-        let undo = quillmark_content::change::invert(
-            &receipt.applied,
-            &doc.document_card().read(Target::Title).unwrap(),
-        );
-        let mut document_card = cleared.document_card_mut();
-        document_card
-            .apply(Target::Title, &undo.unwrap(), None)
+        let undone = cleared
+            .document_card_mut()
+            .apply(Target::Title, &receipt.inverse, None)
             .unwrap();
         assert_eq!(cleared, doc);
+        cleared
+            .document_card_mut()
+            .apply(Target::Title, &undone.inverse, None)
+            .unwrap();
+        assert_eq!(cleared.document_card().title(), None);
     }
 }
