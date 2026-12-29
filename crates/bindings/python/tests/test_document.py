@@ -188,3 +188,20 @@ def test_ext_mutators_on_main_and_card():
     assert doc.remove_ext() is None
     with raises_edit_code("edit::index_out_of_range"):
         doc.remove_ext(card=5)
+
+
+def test_a_document_holds_one_bibliography_guarded_by_its_hash():
+    doc = Document.parse(
+        '~~~yaml\n$quill: q\n$bibliography: "@book{a, title={A}}"\n~~~\n'
+    )
+    assert doc.bibliography == "@book{a, title={A}}"
+    read = doc.bibliography_hash()
+    doc.set_bibliography("@book{b, title={B}}", base_hash=read)
+    with raises_edit_code("edit::stale_base") as exc_info:
+        doc.set_bibliography(None, base_hash=read)
+    diagnostic = exc_info.value.diagnostics[0]
+    assert diagnostic.path == "document.bibliography"
+    assert diagnostic.args == {"current": doc.bibliography_hash()}
+    assert Document.from_stored(doc.to_stored()).bibliography == "@book{b, title={B}}"
+    doc.set_bibliography(None)
+    assert doc.bibliography is None

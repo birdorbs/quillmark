@@ -11,8 +11,9 @@ use crate::path::{DocPath, DocSeg};
 use crate::quill::{Shape, TITLE_KEY};
 use crate::value::{PathSegment, QuillValue};
 
+use super::BIBLIOGRAPHY_KEY;
 use super::fences::{UnclosedRoot, card_line_for, scan_sections};
-use super::meta::{extract_meta_items, meta_key, yaml_type_name};
+use super::meta::{extract_meta_items, meta_key, read_bibliography, yaml_type_name};
 use super::payload::{Payload, PayloadItem, TITLE_FIELD, as_title, is_broken};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
@@ -365,6 +366,8 @@ pub(super) struct MetadataBlock {
     pub(super) yaml_value: Option<serde_json::Value>, // Parsed YAML payload as JSON
     /// Typed `$` system-metadata payload items in source order.
     pub(super) meta_items: Vec<PayloadItem>,
+    /// What the block holds under [`BIBLIOGRAPHY_KEY`].
+    pub(super) bibliography: Option<serde_json::Value>,
     /// Pre-scan items (comments + field keys) in source order.
     pub(super) pre_items: Vec<PreItem>,
     /// Pre-scan nested comments (with structural paths).
@@ -438,8 +441,8 @@ pub(super) fn build_block(
         }
     }
     let content = content.to_string();
-    let (meta, mut yaml_value) = if content.is_empty() {
-        (Vec::new(), None)
+    let (meta, bibliography, mut yaml_value) = if content.is_empty() {
+        (Vec::new(), None, None)
     } else {
         let mut parsed = match crate::value::parse_yaml::<serde_json::Value>(&content) {
             Ok(parsed) => parsed,
@@ -461,8 +464,11 @@ pub(super) fn build_block(
             }
         };
         refuse_line_keys(&parsed, line)?;
+        let bibliography = parsed
+            .as_object_mut()
+            .and_then(|map| map.shift_remove(BIBLIOGRAPHY_KEY));
         let meta = extract_meta_items(&mut parsed)?;
-        (meta, Some(parsed))
+        (meta, bibliography, Some(parsed))
     };
 
     // Field-count check (spec §8), after `$`-key extraction so the bound is on
@@ -536,6 +542,7 @@ pub(super) fn build_block(
         start: block_start,
         yaml_value,
         meta_items: meta,
+        bibliography,
         pre_items: pre.items,
         pre_nested_comments: pre.nested_comments,
         unsupported_tags: pre.unsupported_tags,
@@ -611,6 +618,7 @@ pub(super) fn decompose_with_warnings(
 
     let scan = scan_sections(markdown)?;
     let mut warnings = scan.warnings;
+    let mut bibliography = None;
     if scan.sections.is_empty() {
         return Err(crate::error::ParseError::MissingQuill(
             missing_root_message(markdown, scan.unclosed_root.as_ref()),
@@ -628,6 +636,9 @@ pub(super) fn decompose_with_warnings(
         let mut payload = Payload::new();
         if let Some(mut block) = section.block {
             let mapping = payload_mapping(markdown, &mut block)?;
+            if let Some(value) = block.bibliography.take() {
+                bibliography = read_bibliography(value, section.kind.as_deref())?;
+            }
             check_meta(&block.meta_items, &mapping, section.kind.as_deref())?;
             warnings.extend(tag_warnings(&at, &block));
             payload = build_payload(
@@ -659,6 +670,7 @@ pub(super) fn decompose_with_warnings(
         Document {
             document_card,
             cards,
+            bibliography: bibliography.filter(|text| !text.trim().is_empty()),
         },
         warnings,
         sources,
@@ -763,16 +775,22 @@ fn build_payload(
     }
 
     let mut items: Vec<PayloadItem> = Vec::new();
+    // Whether the key above holds no item here, so that a comment beside it
+    // would read as the item above's.
+    let mut keyless = false;
 
     for item in pre_items {
         match item {
             PreItem::Comment { text, inline } => {
+                let inline = inline && !std::mem::take(&mut keyless);
                 items.push(PayloadItem::Comment { text, inline });
             }
             PreItem::Field { key } => {
+                keyless = false;
                 if key.starts_with('$') {
-                    if let Some(meta) = take_meta_item(&mut typed, &key) {
-                        items.push(meta);
+                    match take_meta_item(&mut typed, &key) {
+                        Some(meta) => items.push(meta),
+                        None => keyless = true,
                     }
                     continue;
                 }

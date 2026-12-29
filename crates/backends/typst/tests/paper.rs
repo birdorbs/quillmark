@@ -14,8 +14,7 @@ const HEAD: &str = r#"
 #set page(width: 300pt, height: auto, margin: 10pt)
 "#;
 
-const SCHEMA: &str =
-    "schema:\n  document:\n    body:\n    fields:\n      references: { type: bibliography }\n";
+const SCHEMA: &str = "schema:\n  document:\n    body:\n    bibliography:\n";
 
 const REFS: &str = "@article{lee, author={Lee, Ann}, title={One}, journal={J}, year={2020}}\n\
      @article{kim, author={Kim, Bo}, title={Two}, journal={J}, year={2021}}\n";
@@ -28,7 +27,7 @@ fn quill(checks: &str) -> Quill {
 }
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
-    let data = serde_json::json!({ "$body": common::content(markdown), "references": refs });
+    let data = serde_json::json!({ "$body": common::content(markdown), "$bibliography": refs });
     let session =
         common::try_open(quill, &data).unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
@@ -103,7 +102,7 @@ fn an_unknown_reference_draws_as_typed_and_warns() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
 
-const DRAWN: &str = "#bibliography(bytes(qm.data.references), title: none)";
+const DRAWN: &str = "#bibliography(qm.data.at(\"$bibliography\"), title: none)";
 
 #[test]
 fn a_citation_reaches_the_bibliography_the_plate_draws() {

@@ -206,6 +206,16 @@ class Document:
         """The `$quill` reference, `"name"` or `"name@version"`."""
     def set_quill_ref(self, ref_str: str) -> None:
         """Point the document at another quill."""
+    @property
+    def bibliography(self) -> str | None:
+        """The works the document cites, as BibTeX: `$bibliography` in its Markdown. `None` where it has none."""
+    def set_bibliography(self, text: str | None, *, base_hash: str | None = None) -> None:
+        """Replace the bibliography, stored as given. `None` or blank text removes it.
+
+        `base_hash` is the `bibliography_hash()` you read. One that hashes otherwise raises `edit::stale_base`.
+        """
+    def bibliography_hash(self) -> str:
+        """The hash of the bibliography: the `base_hash` of `set_bibliography`."""
     def clone(self) -> Document:
         """A copy."""
     def equals(self, other: Document) -> bool:
@@ -467,7 +477,7 @@ class Quill:
     def to_authoring(self, doc: Document) -> dict[str, Any]:
         """Return a document as the JSON `from_authoring` reads."""
     def from_authoring(self, value: dict[str, Any]) -> Document:
-        """Make a document from a dict of `title`, `fields`, `body` and `cards`."""
+        """Make a document from a dict of `title`, `fields`, `body`, `bibliography` and `cards`."""
     def writer(self, doc: Document) -> Writer:
         """Bind a writer to `doc`."""
     def reader(self, doc: Document) -> Reader:

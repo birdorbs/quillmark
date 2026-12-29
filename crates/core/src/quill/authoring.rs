@@ -8,7 +8,8 @@ use super::seed::own_reference;
 use super::{CardSchema, FieldSchema, Quill, QuillConfig};
 use crate::document::edit::resolve_field_write;
 use crate::document::{
-    Card, Document, EditError, Parsed, TITLE_FIELD, import_body_at, payload::as_title,
+    BIBLIOGRAPHY_FIELD, Card, Document, EditError, Parsed, TITLE_FIELD, import_body_at,
+    payload::as_title,
 };
 use crate::error::{Diagnostic, Severity};
 use crate::path::DocPath;
@@ -28,8 +29,8 @@ impl QuillConfig {
 }
 
 impl Quill {
-    /// `doc` as an authoring document: `{title, fields, body, cards: [{kind,
-    /// title, fields, body}]}`, every field in the values form
+    /// `doc` as an authoring document: `{title, fields, body, bibliography, cards:
+    /// [{kind, title, fields, body}]}`, every field in the values form
     /// ([`TypedReader::get`](crate::reader::TypedReader::get)) and every title
     /// and body as Markdown, a title under `fields` where the kind declares a
     /// field of that name. Sparse, as the values form is: an absent field stays absent, and a
@@ -44,6 +45,9 @@ impl Quill {
     /// exports and importing the export stores the same values.
     pub fn to_authoring(&self, doc: &Document) -> JsonValue {
         let mut root = authoring_card(doc.document_card(), Some(&self.config.document));
+        if let Some(text) = doc.bibliography() {
+            root.insert(BIBLIOGRAPHY_FIELD.to_string(), text.into());
+        }
         if !doc.cards().is_empty() {
             let cards = doc
                 .cards()
@@ -86,10 +90,14 @@ impl Quill {
             return Err(errors);
         };
         for key in root.keys() {
-            if !matches!(key.as_str(), "title" | "fields" | "body" | "cards") {
+            if !matches!(
+                key.as_str(),
+                "title" | "fields" | "body" | BIBLIOGRAPHY_FIELD | "cards"
+            ) {
                 errors.push(shape_error(
                     &pointer("", key),
-                    "is not an authoring document key; expected `title`, `fields`, `body` or `cards`",
+                    "is not an authoring document key; expected `title`, `fields`, `body`, \
+                     `bibliography` or `cards`",
                 ));
             }
         }
@@ -105,6 +113,17 @@ impl Quill {
             &mut errors,
             &mut warnings,
         );
+
+        match root.get(BIBLIOGRAPHY_FIELD) {
+            None | Some(JsonValue::Null) => {}
+            Some(JsonValue::String(text)) => document
+                .set_bibliography(Some(text), None)
+                .expect("a write with no base is not refused"),
+            Some(_) => errors.push(shape_error(
+                &pointer("", BIBLIOGRAPHY_FIELD),
+                "must be a string of BibTeX",
+            )),
+        }
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],

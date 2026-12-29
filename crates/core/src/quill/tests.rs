@@ -1,4 +1,5 @@
 mod authoring_tests;
+mod bibliography_tests;
 mod example_tests;
 mod matrix_tests;
 mod optional_tests;
@@ -363,6 +364,13 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  title: { example: }\n", "blank_key"),
         (
             "  title:\n  fields:\n    title: { type: text }\n",
+            "reserved_field_name",
+        ),
+        ("  bibliography: { style: ieee }\n", "invalid_bibliography"),
+        ("  bibliography: ieee\n", "invalid_bibliography"),
+        ("  bibliography: { example: }\n", "blank_key"),
+        (
+            "  bibliography:\n  fields:\n    bibliography: { type: text }\n",
             "reserved_field_name",
         ),
         (
@@ -1057,6 +1065,10 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
         (
             "  document:\n    title:\n    fields:\n      a: { type: text }\n",
             "quill::title_unsupported",
+        ),
+        (
+            "  document:\n    bibliography:\n    fields:\n      a: { type: text }\n",
+            "quill::bibliography_unsupported",
         ),
         (
             "  document:\n    fields:\n      a: { type: richtext }\n",

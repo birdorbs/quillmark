@@ -168,10 +168,11 @@ A body's figures, references, citations, footnotes, equations and tables are Typ
 #set math.equation(numbering: "(1)")
 
 #qm.data.at("$body", default: none)
-#if qm.data.references != none { bibliography(qm.data.references, style: "ieee") }
+#let works = qm.data.at("$bibliography")
+#if works != none { bibliography(works, style: "ieee") }
 ```
 
-- A [`bibliography` field](quill-yaml-reference.md#bibliography) arrives as `bytes`, or `none` where no entry reads. A citation whose bibliography the plate never draws prints as typed.
+- `$bibliography` is there where the quill declares [`bibliography:`](quill-yaml-reference.md#bibliography): `bytes`, or `none` where the document has none or no entry reads. A citation whose bibliography the plate never draws prints as typed.
 - A figure holding a table is `kind: table`, a code block `kind: raw`, and an image `kind: image`. Restyle one with `#show figure.where(kind: raw): set figure(supplement: [Code])`.
 - Equations draw in the built-in Noto Sans Math. For another math font, bundle it and write `#show math.equation: set text(font: "Libertinus Math")`.
 

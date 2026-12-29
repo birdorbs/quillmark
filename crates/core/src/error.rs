@@ -853,6 +853,10 @@ mod args_reference {
             crate::quill::compose::unknown_card_warning(&card, "ghost", &["sig"]).args,
         );
         add(
+            "validation::bibliography_disabled",
+            crate::quill::compose::bibliography_disabled_warning().args,
+        );
+        add(
             "validation::body_disabled",
             crate::quill::compose::body_disabled_warning(&path.body(), "sig").args,
         );

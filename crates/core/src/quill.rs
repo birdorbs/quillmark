@@ -40,10 +40,10 @@ pub use schema::{
 pub use tree::FileTreeNode;
 pub(crate) use types::cell;
 pub use types::{
-    BlockConstruct, BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType, GroupRegistry,
-    GroupSchema, MATRIX_HELD_KEY, MATRIX_RESERVED_COLUMNS, MATRIX_TITLE_KEY, NumberRange, Shape,
-    TITLE_KEY, TitleCardSchema, UiCardSchema, UiFieldSchema, VARIANT_DISCRIMINANT_KEY,
-    VariantFields,
+    BibliographySchema, BlockConstruct, BodyCardSchema, CardSchema, FieldLayout, FieldSchema,
+    FieldType, GroupRegistry, GroupSchema, MATRIX_HELD_KEY, MATRIX_RESERVED_COLUMNS,
+    MATRIX_TITLE_KEY, NumberRange, Shape, TITLE_KEY, TitleCardSchema, UiCardSchema, UiFieldSchema,
+    VARIANT_DISCRIMINANT_KEY, VariantFields,
 };
 pub use validation::ValidationError;
 

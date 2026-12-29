@@ -1,7 +1,7 @@
 //! Quill schema and core type definitions.
 use std::sync::LazyLock;
 
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, TITLE_FIELD};
 
 use std::collections::HashMap;
 
@@ -162,6 +162,26 @@ pub struct BodyCardSchema {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// A made-up body in markdown, which imports without a drop: the body
+    /// [`Quill::example_document`](crate::quill::Quill::example_document)
+    /// commits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub example: Option<String>,
+}
+
+/// The keys [`BibliographySchema`] deserializes, for the hint on a rejected
+/// `bibliography:` section.
+pub(crate) const BIBLIOGRAPHY_SCHEMA_KEYS: &[&str] = &["description", "example"];
+
+/// The document's bibliography, `bibliography:` under `document`: declared, the
+/// plate reads the document's works as `$bibliography`; absent, a bibliography
+/// a writer adds is kept and prints nowhere.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BibliographySchema {
+    /// What the document cites, for the writer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Made-up works as BibTeX, which
     /// [`Quill::example_document`](crate::quill::Quill::example_document)
     /// commits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -545,9 +565,6 @@ pub enum FieldType {
     /// supplies, as `{src, alt}`. `src` is the attachment's key and `alt` the
     /// picture's description. The bytes never enter the document.
     Image,
-    /// The document's references as BibTeX source, a string. An entry that does
-    /// not read is left out of the render and warned of.
-    Bibliography,
 }
 
 /// How much a `text` or `richtext` value holds, each rung admitting what the
@@ -622,20 +639,9 @@ impl FieldType {
         }
     }
 
-    pub(crate) const NAMES: [&'static str; 13] = [
-        "number",
-        "integer",
-        "boolean",
-        "array",
-        "object",
-        "date",
-        "datetime",
-        "text",
-        "richtext",
-        "enum",
-        "matrix",
-        "image",
-        "bibliography",
+    pub(crate) const NAMES: [&'static str; 12] = [
+        "number", "integer", "boolean", "array", "object", "date", "datetime", "text", "richtext",
+        "enum", "matrix", "image",
     ];
 
     /// The `type:` token alone. An `enum`'s domain and a text type's
@@ -659,7 +665,6 @@ impl FieldType {
                 open: false,
             }),
             "image" => Some(FieldType::Image),
-            "bibliography" => Some(FieldType::Bibliography),
             _ => None,
         }
     }
@@ -678,7 +683,6 @@ impl FieldType {
             FieldType::Enum { .. } => "enum",
             FieldType::Matrix { .. } => "matrix",
             FieldType::Image => "image",
-            FieldType::Bibliography => "bibliography",
         }
     }
 
@@ -702,8 +706,7 @@ impl FieldType {
             | FieldType::RichText { .. }
             | FieldType::Text { .. }
             | FieldType::Enum { .. }
-            | FieldType::Image
-            | FieldType::Bibliography => true,
+            | FieldType::Image => true,
             FieldType::Array | FieldType::Object | FieldType::Matrix { .. } => false,
         }
     }
@@ -732,6 +735,12 @@ impl Serialize for FieldType {
 }
 
 fn unknown_type<E: serde::de::Error>(token: &str) -> E {
+    if token.trim().trim_end_matches('?') == BIBLIOGRAPHY_FIELD {
+        return E::custom(
+            "`bibliography` is no field type: declare `bibliography:` on `document`, beside \
+             `title:` and `body:`, and read `$bibliography` in the plate",
+        );
+    }
     E::custom(format!(
         "unknown field type: {token:?}; expected one of {}",
         FieldType::NAMES.join(", ")

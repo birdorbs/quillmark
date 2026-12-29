@@ -427,6 +427,7 @@ describe('Document-model path: parseDocPath / formatDocPath', () => {
       ],
     ],
     ['document.body', [{ seg: 'document' }, { seg: 'body' }]],
+    ['document.bibliography', [{ seg: 'document' }, { seg: 'bibliography' }]],
     ['cards[3]', [{ seg: 'card', kind: null, index: 3 }]],
     [
       'cards.indorsement[0].signature_block',

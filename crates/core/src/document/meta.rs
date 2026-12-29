@@ -7,6 +7,7 @@ use std::str::FromStr;
 
 use serde_json::Value as JsonValue;
 
+use super::BIBLIOGRAPHY_KEY;
 use super::payload::{MetaKey, PayloadItem};
 use crate::error::ParseError;
 use crate::version::QuillReference;
@@ -84,7 +85,7 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadI
             other => {
                 return Err(ParseError::InvalidStructure(format!(
                     "Unknown `{}` system-metadata key: a fields block accepts only `$quill`, \
-                     `$id`, `$ext`, and `$seed`",
+                     `$id`, `$ext`, `$seed`, and `$bibliography`",
                     other
                 )));
             }
@@ -93,6 +94,26 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadI
     }
 
     Ok(out)
+}
+
+/// Read the value written under [`BIBLIOGRAPHY_KEY`] in the block of a card of
+/// `kind`, or of the document. It is a slot of the document, so a card's block
+/// may not hold one. A list or a mapping is refused, which keeps both free to
+/// mean a source that is not BibTeX text.
+pub(super) fn read_bibliography(
+    value: JsonValue,
+    kind: Option<&str>,
+) -> Result<Option<String>, ParseError> {
+    if let Some(kind) = kind {
+        return Err(ParseError::InvalidStructure(format!(
+            "The `{kind}` card's fields must not declare `{BIBLIOGRAPHY_KEY}`: only the block at \
+             the top of the file holds the document's bibliography."
+        )));
+    }
+    match value {
+        JsonValue::Null => Ok(None),
+        value => require_string(&format!("`{BIBLIOGRAPHY_KEY}` value"), value).map(Some),
+    }
 }
 
 fn require_string(label: &str, value: JsonValue) -> Result<String, ParseError> {

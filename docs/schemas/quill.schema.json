@@ -201,6 +201,24 @@
       },
       "additionalProperties": false
     },
+    "bibliography": {
+      "description": "The works the document cites, as BibTeX. Declared bare or with keys, it reaches the plate as `$bibliography`.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "description": {
+          "description": "What the document cites, for the writer.",
+          "type": "string"
+        },
+        "example": {
+          "description": "Made-up works as BibTeX, for an example document.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "document": {
       "description": "The document itself.",
       "type": "object",
@@ -224,6 +242,9 @@
         },
         "body": {
           "$ref": "#/definitions/body"
+        },
+        "bibliography": {
+          "$ref": "#/definitions/bibliography"
         }
       },
       "additionalProperties": false,
@@ -414,7 +435,6 @@
             "enum",
             "matrix",
             "image",
-            "bibliography",
             "number?",
             "integer?",
             "boolean?",
@@ -425,8 +445,7 @@
             "richtext?",
             "enum?",
             "matrix?",
-            "image?",
-            "bibliography?"
+            "image?"
           ]
         },
         "title": {

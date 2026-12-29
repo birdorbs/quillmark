@@ -247,6 +247,12 @@ impl Document {
     pub fn hash(&self) -> String {
         value_hash(&serde_json::to_value(self).expect("a document serializes"))
     }
+
+    /// The hash of the bibliography, an absent one the hash of `null`: the
+    /// base [`set_bibliography`](Self::set_bibliography) checks.
+    pub fn bibliography_hash(&self) -> String {
+        value_hash(&self.bibliography().into())
+    }
 }
 
 /// `doc` conformed against `config`, for a hash or a spelling that does not

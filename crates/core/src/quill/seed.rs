@@ -149,14 +149,16 @@ pub(crate) fn empty_document(quill: &Quill) -> Document {
 
 pub(crate) fn seed_document(quill: &Quill) -> Document {
     // A fresh document carries no `$seed`, so every kind seeds from its own.
-    document_with(quill, |_| None)
+    document_with(quill, |_| None, None)
 }
 
 /// The document card and one card per kind, each committing `overlay(schema)` in
-/// place of its kind's `seed:`, else that seed, as [`seed_document`]'s do.
+/// place of its kind's `seed:`, else that seed, as [`seed_document`]'s do, and
+/// `bibliography`.
 pub(crate) fn document_with(
     quill: &Quill,
     overlay: impl Fn(&CardSchema) -> Option<SeedOverlay>,
+    bibliography: Option<String>,
 ) -> Document {
     let document_card = document_card_with(quill, overlay(&quill.config().document).as_ref());
     let cards = quill
@@ -165,7 +167,7 @@ pub(crate) fn document_with(
         .iter()
         .map(|schema| new_card(schema, overlay(schema).as_ref()))
         .collect();
-    Document::from_parts(document_card, cards)
+    Document::from_parts(document_card, cards, bibliography)
 }
 
 #[cfg(test)]

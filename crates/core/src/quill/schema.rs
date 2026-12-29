@@ -6,9 +6,10 @@ use indexmap::IndexMap;
 
 use super::formats::{DATE_PATTERN, DATETIME_PATTERN};
 use super::{
-    CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY, VARIANT_DISCRIMINANT_KEY,
+    BibliographySchema, CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY,
+    VARIANT_DISCRIMINANT_KEY,
 };
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, TITLE_FIELD};
 use crate::value::QuillValue;
 
 /// The `contentMediaType` marking a richtext field in the transform schema. The
@@ -57,9 +58,8 @@ pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 /// cells.
 pub const QUILLMARK_IMAGE_KEY: &str = "quillmark:image";
 
-/// Transform-schema keyword marking a `bibliography` field: a string of BibTeX
-/// source, which a backend hands its plate as a file and an editor offers a
-/// reference picker for.
+/// Transform-schema keyword marking the document's bibliography: a string of
+/// BibTeX source, which a backend hands its plate as a file.
 pub const QUILLMARK_BIBLIOGRAPHY_KEY: &str = "quillmark:bibliography";
 
 /// The `{type: string, enum: ["", …]}` an enum projects to: a plain enum's own
@@ -97,7 +97,8 @@ fn discriminant_schema(field: &FieldSchema) -> serde_json::Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaCodec {
     /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: the plate
-    /// seam backends lower, with `$title` and `$body` among a card's properties and each
+    /// seam backends lower, with `$title` and `$body` among a card's properties,
+    /// `$bibliography` among the document's and each
     /// kind under `$defs` as `<kind>_card`.
     Content,
     /// Each leaf as its codec's text, `richtext` Markdown marked
@@ -133,7 +134,7 @@ pub const AUTHORING_KIND_KEY: &str = "kind";
 /// `Quill::validate`'s `validation::body_disabled` warning.
 ///
 /// Under [`SchemaCodec::Text`] it describes the authoring document instead:
-/// `{title, fields, body, cards: [{kind, title, fields, body}]}`, `title` under
+/// `{title, fields, body, bibliography, cards: [{kind, title, fields, body}]}`, `title` under
 /// `fields` where the kind declares a field of that name, each card kind a `$defs`
 /// entry the `cards` items select by `kind`.
 pub fn build_transform_schema(config: &QuillConfig, codec: SchemaCodec) -> QuillValue {
@@ -176,11 +177,31 @@ fn content_envelope(config: &QuillConfig) -> serde_json::Value {
             )
         })
         .collect();
+    let mut document = properties(&config.document);
+    if config.bibliography.is_some() {
+        document.insert(BIBLIOGRAPHY_KEY.to_string(), bibliography_schema(None));
+    }
     serde_json::json!({
         "type": "object",
-        "properties": properties(&config.document),
+        "properties": document,
         "$defs": defs,
     })
+}
+
+/// The document's bibliography, under `declared`'s description and example.
+fn bibliography_schema(declared: Option<&BibliographySchema>) -> serde_json::Value {
+    let mut schema = serde_json::Map::new();
+    label(
+        &mut schema,
+        None,
+        declared.and_then(|b| b.description.as_deref()),
+    );
+    schema.insert("type".to_string(), serde_json::json!(["string", "null"]));
+    schema.insert(QUILLMARK_BIBLIOGRAPHY_KEY.to_string(), true.into());
+    if let Some(example) = declared.and_then(|b| b.example.as_deref()) {
+        schema.insert("examples".to_string(), serde_json::json!([example]));
+    }
+    schema.into()
 }
 
 fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
@@ -206,6 +227,13 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     } else {
         serde_json::json!({ "type": ["array", "null"], "items": { "oneOf": kinds } })
     };
+    properties.insert(
+        BIBLIOGRAPHY_FIELD.to_string(),
+        match &config.bibliography {
+            Some(declared) => bibliography_schema(Some(declared)),
+            None => serde_json::json!({ "type": ["string", "null"], "maxLength": 0 }),
+        },
+    );
     properties.insert("cards".to_string(), cards);
     root.insert("properties".to_string(), properties.into());
     root.insert("additionalProperties".to_string(), false.into());
@@ -580,10 +608,6 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
             );
             schema.insert("required".to_string(), serde_json::json!(["src"]));
             close(&mut schema, codec);
-        }
-        FieldType::Bibliography => {
-            schema.insert("type".to_string(), "string".into());
-            schema.insert(QUILLMARK_BIBLIOGRAPHY_KEY.to_string(), true.into());
         }
         // Distinct markers for the two date types drive the Typst backend's
         // per-type lowering (3-component vs 6-component `datetime(..)`).
