@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.3 - 2026-12-30
+
+- fix(docx): a content-sized column holds figures as Word draws them (#3177)
+- fix(docx): a drawing above a table that opens the page is anchored above it (#3176)
+- fix(docx): a list marker set left of the text edge hangs there (#3175)
+- fix(docx): a row whose cells each hold one unbreakable block is kept whole (#3174)
+
 ## v1.2.2 - 2026-12-27
 
 - **Symbols such as ■ ▲ ● ✓ keep the document's font in LibreOffice** set to Japanese or Chinese, where they fell back to another font or printed as boxes. A run names its font for East Asian text too (#3144).
