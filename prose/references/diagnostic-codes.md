@@ -177,6 +177,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::seed_type_mismatch`
 - `quill::seed_unknown_field`
 - `quill::table_column_not_leaf`
+- `quill::text_cut_by_comment`: a ` #` ends an unquoted `title`, `description` or `example`.
 - `quill::title_on_items`
 - `quill::title_template`
 - `quill::title_unsupported`

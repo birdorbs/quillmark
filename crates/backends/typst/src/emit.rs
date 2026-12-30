@@ -435,24 +435,28 @@ pub(crate) fn emit_content(
     Ok(Emission::new(e.out, e.segments))
 }
 
-/// Lower an [`is_inline`] content to pure inline markup, omitting the block
-/// terminator (`\n\n`, a `parbreak()`) so the field composes in an inline slot
-/// without Typst's "parbreak may not occur inside of a paragraph" warning.
-/// Anything not [`is_inline`] falls back to [`emit_content`].
+/// Lower an [`is_lines`] content with no break after its last line, neither a
+/// `linebreak()` a closing newline left nor the block terminator (`\n\n`, a
+/// `parbreak()`). One paragraph is then pure inline markup, which composes in
+/// an inline slot without Typst's "parbreak may not occur inside of a
+/// paragraph" warning. Anything not [`is_lines`] falls back to
+/// [`emit_content`].
 ///
-/// [`is_inline`]: quillmark_content::model::Content::is_inline
-pub(crate) fn emit_content_inline(
+/// [`is_lines`]: quillmark_content::model::Content::is_lines
+pub(crate) fn emit_content_lines(
     c: &Content,
     scope: &str,
     draw: Option<Draw<'_>>,
 ) -> Result<Emission, EmitError> {
-    if !c.is_inline() {
+    if !c.is_lines() {
         return emit_content(c, scope, draw);
     }
     let rt = &View::of(c);
-    // `is_inline` guarantees depth 0, so `emit_content`'s nesting guard is moot.
+    // `is_lines` guarantees depth 0, so `emit_content`'s nesting guard is moot.
     let mut e = Emit::new(rt, scope, draw);
-    e.emit_segment(0..rt.lines.len());
+    let inked = e.line_usv.iter().rposition(|(start, end)| start < end);
+    e.emit_block_level(0..inked.map_or(1, |last| last + 1), 0);
+    e.out.truncate(e.out.trim_end_matches('\n').len());
     Ok(Emission::new(e.out, e.segments))
 }
 
@@ -1608,7 +1612,7 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
             // typed, so titles that refer to each other end.
             let title = held
                 .title
-                .and_then(|t| emit_content_inline(t, "", None).ok());
+                .and_then(|t| emit_content_lines(t, "", None).ok());
             let title = title.map_or(String::new(), |t| format!("title: [{}], ", t.markup));
             out.push_str(&format!(
                 "#_qm-xref(\"{}\", (field: \"{}\", key: \"{key}\"), shared: {entry}, {after}{title}{typed})",
@@ -2005,14 +2009,14 @@ mod tests {
     }
 
     #[test]
-    fn inline_falls_back_to_block_for_non_inline_content() {
-        for md in ["# Heading", "one\n\ntwo", "- item"] {
+    fn lines_fall_back_to_block_for_content_of_other_blocks() {
+        for md in ["# Heading", "- item"] {
             let rt = from_markdown(md).expect("import").content;
-            assert!(!rt.is_inline(), "{md:?} is not inline");
+            assert!(!rt.is_lines(), "{md:?} is not lines");
             assert_eq!(
-                emit_content_inline(&rt, "t", None).expect("emit").markup,
+                emit_content_lines(&rt, "t", None).expect("emit").markup,
                 emit_content(&rt, "t", None).expect("emit").markup,
-                "non-inline {md:?} must fall back to block lowering"
+                "{md:?} must fall back to block lowering"
             );
         }
     }

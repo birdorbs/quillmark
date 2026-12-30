@@ -1237,6 +1237,17 @@ fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
 }
 
 #[test]
+fn a_box_keeps_the_hyphens_typed_in_it() {
+    let w = render(&format!(
+        "{PAGE}Write to #box(\"legal-notices@regional-office.example\").\n"
+    ));
+    assert_eq!(
+        w.texts(),
+        ["Write to legal-notices@regional-office.example."]
+    );
+}
+
+#[test]
 fn a_link_to_a_position_keeps_its_text_and_is_reported() {
     let w = render(&format!(
         "{PAGE}As #link((page: 1, x: 0pt, y: 0pt))[the scope] says, and #link(\"https://example.com\")[the site].\n"

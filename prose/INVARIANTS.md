@@ -219,4 +219,6 @@ Rejected:
 
 **A Typst minor is a docx major.** `export` takes Typst's types, and a caller compiles with the same Typst. Rejected: a feature per Typst minor, which asks for a reader per Typst kept compiling side by side.
 
+**Word export is a best effort, never a perfect copy of the page.** Word lays text out by its own rules, so no export can match Typst everywhere, least of all in how text flows. A difference in flow is expected and is no defect by itself. A fix earns its place by what a person who edits or reads the file gains, weighed against what it adds to the export. What the file loses still falls under "No silent drop". Rejected: chasing the PDF case by case, which adds a probe or a special case for each layout and makes every other document pay for it.
+
 **A Word file carries what a paragraph property can hold, and leaves line and page breaks to Word.** Positions, the space between elements, indents, alignment, number formats, keeps and forced breaks are carried as measured, which is what a document standard is made of. Which word ends a line and which line ends a page are Word's. Rejected: Typst's own line and page breaks, which hold only if the quill adopts Word's line model and moves its PDF ink to do it.

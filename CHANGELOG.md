@@ -9,8 +9,19 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 - feat(core)!: a field a quill's backend cannot render fails the load as `quill::field_unsupported`, with `backend`, `field` and `type` in its `args`. It replaces `quill::untypable_field`, `quill::image_unsupported` and `quill::open_matrix_unsupported`. A load lists every such field, where it listed the first of each sort
 - feat(typst)!: a plate no longer sees an undeclared key or a card of an undeclared kind, at any depth; both stay in the document and still warn as `validation::unknown_field` and `validation::unknown_card`. `qm.data.at("$cards")` is always present
 - feat(typst)!: a label on a card of an undeclared kind names nothing: a reference to it warns `ref::unresolved`, where it warned `ref::unprinted`, and a declared card with the same label takes the reference with no `label::duplicate`
+- fix(typst)!: a `shape: lines` value ends with its last line, where a line break and a paragraph break followed it, so what a plate prints next in the same paragraph joins that line. A value of one paragraph prints inside `par(..)` with no warning
+- feat(core): `quill::text_cut_by_comment` warns where a ` #` ends an unquoted `title`, `description` or `example` in `Quill.yaml`
+- feat(typst): `qm.warn(none, message)` warns about the document, at no field
+- fix(typst)!: `typst::missing_glyph` is one warning for each field, at the field's address, and one for the plate's own text, where it was one for the document. It leaves out a character another loaded font has
+- fix(typst): the hint of an unknown font family gives the name Typst files the quill's own font under, such as `text(font: "Figtree", weight: 600)` for Figtree SemiBold
+- fix(core): a mistyped value nested in an `example:` or a `default:` is named by its place, such as `[0].dishes[1].diet`
+- fix(typst): the hint of a link in a header or footer says that a bare URL is a link, and `qm.ink` with a date pattern says when the document holds no date at the address
 - fix(core)!: an `image` field under an enum's `variants:` draws, has a region and is named by `quill.references`, where it was skipped silently. A host supplies its attachment, and one it leaves out warns `image::missing`
 - fix(core)!: a card kind's `seed:` that names an image under `variants:` fails the load as `quill::image_literal`, as any other image in a `seed:` does. An `example:` that names one fails under that code, where it failed as `quill::example_type_mismatch`
+
+**Word export**
+
+- fix(docx): a hyphen in a `box` stays the hyphen typed, where it became U+2011 and a copied email address failed. Word may end a line there
 
 **JavaScript, Python and Rust**
 
