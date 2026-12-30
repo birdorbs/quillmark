@@ -3,15 +3,16 @@
 use crate::attachment::Attachments;
 use crate::error::{Diagnostic, RenderError, RenderResult};
 use crate::link::PageLink;
+use crate::plate::Plate;
 use crate::quill::{BlockConstruct, CalendarDate, FieldSchema, FieldType, Quill, Shape};
 use crate::region::{ContentHit, RenderedRegion};
 use crate::types::{OutputFormat, RenderOptions};
 use crate::widget::{TextFit, Widget};
 
-/// An output backend: what turns a quill's plate data into a document.
+/// An output backend: what turns a document typed by its quill into a rendered one.
 ///
 /// A backend answers with values. [`compiler`](Self::compiler) reads the quill
-/// once, [`Compiler::compile`] turns one set of plate data into a [`Compiled`],
+/// once, [`Compiler::compile`] turns one [`Plate`] into a [`Compiled`],
 /// and [`LiveSession`](crate::session::LiveSession) owns everything between compiles: which compile is
 /// served, the attachments, and what an edit changed. So a backend holds no
 /// session state and cannot get it wrong.
@@ -98,25 +99,21 @@ pub struct Refusal {
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct CompileInput<'a> {
-    /// The plate data, as [`QuillConfig::compile_data`](crate::quill::QuillConfig::compile_data)
-    /// builds it.
-    pub data: &'a serde_json::Value,
-    /// The bytes the data's image references name. A backend that draws no
+    /// The document, typed by its quill: every value the compile may read, each
+    /// with its type and its addresses.
+    pub plate: &'a Plate<'a>,
+    /// The bytes the plate's image references name. A backend that draws no
     /// images ignores them.
     pub attachments: &'a Attachments,
-    /// The render date, which `data` was built with. A backend whose plates can
+    /// The render date, which `plate` was built with. A backend whose plates can
     /// ask for the date answers with it.
     pub today: CalendarDate,
 }
 
 impl<'a> CompileInput<'a> {
-    pub fn new(
-        data: &'a serde_json::Value,
-        attachments: &'a Attachments,
-        today: CalendarDate,
-    ) -> Self {
+    pub fn new(plate: &'a Plate<'a>, attachments: &'a Attachments, today: CalendarDate) -> Self {
         Self {
-            data,
+            plate,
             attachments,
             today,
         }
@@ -524,6 +521,29 @@ pub fn declined_construct(
         "construct" => construct.as_str(),
         "count" => count,
     })
+}
+
+/// One [`declined_construct`] per content value of `plate` and construct of
+/// `declined` it holds, in the order of [`Plate::contents`].
+pub(crate) fn declined_constructs(
+    backend: &str,
+    declined: &[BlockConstruct],
+    plate: &Plate<'_>,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    if declined.is_empty() {
+        return diags;
+    }
+    for at in plate.contents() {
+        let counts = BlockConstruct::tally(at.content);
+        for &construct in declined {
+            let count = counts[construct as usize];
+            if count > 0 {
+                diags.push(declined_construct(backend, construct, count, at.path));
+            }
+        }
+    }
+    diags
 }
 
 /// English enough for Quillmark's own sentence; a consumer wording this

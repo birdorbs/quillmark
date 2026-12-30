@@ -32,15 +32,6 @@ impl Quill {
         self.config().compile_data(doc, today)
     }
 
-    /// [`QuillConfig::compile_checked`] on this quill's config.
-    pub fn compile_checked(
-        &self,
-        doc: &Document,
-        today: CalendarDate,
-    ) -> Result<serde_json::Value, RenderError> {
-        self.config().compile_checked(doc, today)
-    }
-
     /// [`QuillConfig::dry_run`] on this quill's config.
     pub fn dry_run(&self, doc: &Document) -> Result<(), RenderError> {
         self.config().dry_run(doc)
@@ -146,22 +137,6 @@ impl QuillConfig {
             fields,
             cards,
         })
-    }
-
-    /// [`compile_data`](Self::compile_data) behind the `$quill` pairing check.
-    /// Every door that turns a document into plate data for *this* schema goes
-    /// through here (`Engine::open` for a session's first compile,
-    /// [`LiveSession::update`](crate::session::LiveSession::update) for each
-    /// edit), so the pairing cannot be checked at one and skipped at the other.
-    /// [`compile_data`](Self::compile_data) stays available unchecked where no
-    /// render follows and the pairing is the caller's to assert.
-    pub fn compile_checked(
-        &self,
-        doc: &Document,
-        today: CalendarDate,
-    ) -> Result<serde_json::Value, RenderError> {
-        self.check_quill_reference(doc)?;
-        self.compile_data(doc, today)
     }
 
     /// Validate without backend compilation.
@@ -1334,10 +1309,10 @@ fn validate_declined(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         return Vec::new();
     }
     let any_day = CalendarDate::new(2000, 1, 1).expect("a calendar date");
-    let Ok(plate) = config.compile_data(doc, any_day) else {
+    let Ok(plate) = config.plate(doc, any_day) else {
         return Vec::new();
     };
-    config.declined_in_plate(&plate, declined)
+    crate::backend::declined_constructs(&config.backend, declined, &plate)
 }
 
 /// Call `f` on every content leaf `json` holds under `field`, with its path,
@@ -1358,37 +1333,6 @@ fn each_content_leaf(
 }
 
 impl QuillConfig {
-    /// One [`backend::declined_construct`](crate::backend::declined_construct)
-    /// per content field and construct of `declined`, what this config's backend
-    /// typesets nothing for, in `data`, the plate JSON
-    /// [`compile_data`](Self::compile_data) built from this config.
-    pub fn declined_in_plate(
-        &self,
-        data: &serde_json::Value,
-        declined: &[super::BlockConstruct],
-    ) -> Vec<Diagnostic> {
-        let backend = self.backend.as_str();
-        let mut diags = Vec::new();
-        if declined.is_empty() {
-            return diags;
-        }
-        self.each_plate_content(
-            data,
-            &mut |at: &DocPath, content: &quillmark_content::model::Content| {
-                let counts = super::BlockConstruct::tally(content);
-                for &construct in declined {
-                    let count = counts[construct as usize];
-                    if count > 0 {
-                        diags.push(crate::backend::declined_construct(
-                            backend, construct, count, at,
-                        ));
-                    }
-                }
-            },
-        );
-        diags
-    }
-
     /// Call `each` on every image reference of the plate JSON `data`, in
     /// document order: an `image` field's `src` at the field's path, and a
     /// content image's url at its content field's.
@@ -1436,16 +1380,11 @@ impl QuillConfig {
         let Some(epoch) = CalendarDate::new(1970, 1, 1) else {
             return Vec::new();
         };
-        let Ok(data) = self.compile_data(doc, epoch) else {
+        let Ok(plate) = self.plate(doc, epoch) else {
             return Vec::new();
         };
-        let mut keys = Vec::new();
-        self.each_plate_image(&data, &mut |_, key| {
-            if crate::attachment::is_key(key) {
-                keys.push(key.to_string());
-            }
-        });
-        crate::attachment::distinct(keys.iter().map(String::as_str))
+        let keys = plate.images().into_iter().map(|image| image.key);
+        crate::attachment::distinct(keys.filter(|key| crate::attachment::is_key(key)))
     }
 
     /// Call `each` on every content field and body of the plate JSON `data`, at

@@ -19,7 +19,7 @@ fn open(plate: &str, data: serde_json::Value, attachments: Attachments) -> LiveS
     LiveSession::open(
         &TypstBackend::default(),
         &quill,
-        &data,
+        &common::document(&quill, &data),
         common::test_date(),
         attachments,
     )

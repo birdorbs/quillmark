@@ -256,10 +256,12 @@ mod tests {
     #[test]
     fn an_update_checks_the_families_it_brings() {
         let today = quillmark_core::quill::CalendarDate::new(2026, 1, 1).expect("a calendar day");
+        let quill = quill("");
+        let doc = |md: &str| test_support::document(&quill, &data(md));
         let mut session = quillmark_core::session::LiveSession::open(
             &crate::TypstBackend::default(),
-            &quill(""),
-            &data("plain"),
+            &quill,
+            &doc("plain"),
             today,
             quillmark_core::attachment::Attachments::new(),
         )
@@ -272,7 +274,7 @@ mod tests {
         };
         assert_eq!(unknown(session.warnings()), 0);
         session
-            .update_data(&data("<qm-span family=\"Nope\">a</qm-span>"))
+            .update(&doc("<qm-span family=\"Nope\">a</qm-span>"))
             .expect("update");
         assert_eq!(unknown(session.warnings()), 1);
     }

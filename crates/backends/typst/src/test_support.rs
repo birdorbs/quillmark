@@ -36,6 +36,10 @@ pub(crate) fn quill(schema: &str, plate: &str, files: &[(&str, &[u8])]) -> Quill
 pub(crate) const PROSE: &str =
     "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n";
 
+#[path = "../tests/common/document.rs"]
+mod document;
+pub(crate) use document::document;
+
 /// The shape the seam carries for a richtext field.
 pub(crate) fn content(markdown: &str) -> serde_json::Value {
     let imported = quillmark_content::markdown::from_markdown(markdown).expect("import");

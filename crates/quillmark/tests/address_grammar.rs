@@ -15,6 +15,8 @@ use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
+#[path = "../../backends/typst/tests/common/document.rs"]
+mod document;
 
 /// Every position the schema admits, containers nested inside containers and a
 /// variant cell holding a typed table among them, declared on `document` and again
@@ -257,10 +259,11 @@ fn bound(call: &str, address: &str) -> String {
 }
 
 fn compile(plate: &str) -> Result<quillmark::LiveSession, String> {
+    let quill = quill(plate);
     LiveSession::open(
         &TypstBackend::default(),
-        &quill(plate),
-        &data(),
+        &quill,
+        &document::document(&quill, &data()),
         common::test_date(),
         quillmark_core::attachment::Attachments::new(),
     )

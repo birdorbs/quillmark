@@ -80,7 +80,8 @@ impl Backend for WebBackend {
 
 impl Compiler for WebCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let text = input.data["$body"]["text"].as_str().unwrap_or_default();
+        let body = input.plate.document.body.as_ref();
+        let text = body.map_or("", |body| body.content.text.as_str());
         Ok(Box::new(WebPage(format!(
             "<html lang={}><p>{text}",
             self.lang

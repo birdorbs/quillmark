@@ -167,9 +167,7 @@ fn cards(cards: &str, checks: &str) -> Vec<(String, String)> {
     let plate = format!("{HEAD}{PRINTS}{checks}");
     let quill = common::quill_with_plate(&common::yaml(CARDS), &plate);
     let doc = quill.parse(&format!("~~~yaml\n$quill: t@0.1\n~~~\n\n{cards}"));
-    let today = common::test_date();
-    let data = quill.compile_checked(&doc.expect("parse").document, today);
-    let session = common::try_open(&quill, &data.expect("plate data"));
+    let session = common::open_document(&quill, &doc.expect("parse").document);
     let session = session.unwrap_or_else(|e| panic!("{cards:?} compiles: {e}"));
     let options = RenderOptions::default().with_output_format(OutputFormat::SVG);
     let warnings = session.render(&options).expect("render").warnings;

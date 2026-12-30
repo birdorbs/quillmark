@@ -195,13 +195,13 @@ fn coverage(
     let rendered = Engine::new()
         .render_with(quill, document, today, images, &options)
         .map_err(|e| e.into_diagnostics())?;
-    let data = quill
-        .compile_checked(document, today)
+    let plate = quill
+        .plate_checked(document, today)
         .map_err(|e| e.into_diagnostics())?;
     let card_kinds: Vec<Option<&str>> = document.cards().iter().map(|card| card.kind()).collect();
     let doc_path =
         |addr: String| plate_addr_to_doc_path(&addr, &card_kinds).map_or(addr, |p| p.to_string());
-    let coverage = quillmark_core::region::coverage(quill.config(), &data, &rendered.regions)
+    let coverage = quillmark_core::region::coverage(&plate, &rendered.regions)
         .into_iter()
         .map(|c| FieldCoverage {
             field: doc_path(c.field),

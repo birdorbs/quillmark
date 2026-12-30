@@ -246,7 +246,7 @@ struct FormCompiler {
 
 impl Compiler for FormCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let field_specs = resolve_field_specs(&self.form.bound, input.data);
+        let field_specs = resolve_field_specs(&self.form.bound, &input.plate.to_json());
         let (field_specs, raster) = match &self.last {
             Some((specs, raster)) if **specs == field_specs => (specs.clone(), raster.clone()),
             _ => {

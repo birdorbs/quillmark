@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use quillmark_core::{
     attachment::Attachments,
     error::{Diagnostic, RenderError},
+    plate::Plate,
     quill::Quill,
 };
 
@@ -50,9 +51,8 @@ pub struct Workspace {
     pub warnings: Vec<Diagnostic>,
 }
 
-/// The workspace for `source` rendering `json_data`, the plate JSON
-/// [`Quill::compile_checked`] returns, drawing `attachments` as a render
-/// handed them draws them.
+/// The workspace for `source` rendering `plate`, a document typed by it, drawing
+/// `attachments` as a render handed them draws them.
 ///
 /// The generated helper package lands under `packages/` beside every vendored
 /// package, at the `{namespace}/{name}/{version}` path Typst's package
@@ -66,7 +66,7 @@ pub struct Workspace {
 /// each plate refusal a render's `open` raises.
 pub fn workspace(
     source: &Quill,
-    json_data: &serde_json::Value,
+    plate: &Plate<'_>,
     library: &FontLibrary,
     attachments: &Attachments,
 ) -> Result<Workspace, RenderError> {
@@ -80,8 +80,9 @@ pub fn workspace(
             ),
         ));
     }
-    let plate = crate::read_plate(source)?;
-    let world = crate::quill_world(source, &plate, library)?;
+    let json_data = &plate.to_json();
+    let source_plate = crate::read_plate(source)?;
+    let world = crate::quill_world(source, &source_plate, library)?;
     crate::check_helper_imports(&world)?;
     let mut warnings = world.load_warnings().to_vec();
     let mut refs = Vec::new();
@@ -174,7 +175,7 @@ pub fn workspace(
     });
     Ok(Workspace {
         files,
-        plate_file: plate.file,
+        plate_file: source_plate.file,
         warnings,
     })
 }
@@ -189,11 +190,11 @@ pub fn workspace(
 /// writes stays out too, so the generated file is the one Typst reads.
 pub fn standalone(
     source: &Quill,
-    json_data: &serde_json::Value,
+    plate: &Plate<'_>,
     library: &FontLibrary,
     attachments: &Attachments,
 ) -> Result<Workspace, RenderError> {
-    let mut ws = workspace(source, json_data, library, attachments)?;
+    let mut ws = workspace(source, plate, library, attachments)?;
     let generated = ws.files.len();
     for (path, contents) in source.files().flatten() {
         let path = PathBuf::from(path);

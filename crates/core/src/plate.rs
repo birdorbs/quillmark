@@ -220,9 +220,9 @@ impl QuillConfig {
         })
     }
 
-    /// [`plate`](Self::plate) behind the `$quill` pairing check, as
-    /// [`compile_checked`](Self::compile_checked) is
-    /// [`compile_data`](Self::compile_data)'s.
+    /// [`plate`](Self::plate) behind the `$quill` pairing check, which a
+    /// session's first compile and each edit go through alike. `plate` stays
+    /// for where no render follows and the pairing is the caller's to assert.
     pub fn plate_checked(
         &self,
         doc: &Document,

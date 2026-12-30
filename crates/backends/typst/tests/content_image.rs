@@ -63,10 +63,11 @@ fn quill() -> Quill {
 }
 
 fn open(data: serde_json::Value, attachments: Attachments) -> LiveSession {
+    let quill = quill();
     LiveSession::open(
         &TypstBackend::default(),
-        &quill(),
-        &data,
+        &quill,
+        &common::document(&quill, &data),
         common::test_date(),
         attachments,
     )

@@ -126,11 +126,12 @@ fn compile_plate(
     schema_meta: &SchemaMeta,
 ) -> Result<CompiledPlate, RenderError> {
     let CompileInput {
-        data,
+        plate,
         attachments,
         today,
         ..
     } = input;
+    let data = &plate.to_json();
     world.set_today(today);
     let mut refs = Vec::new();
     config.each_plate_image(data, &mut |at, key| {
@@ -515,8 +516,9 @@ impl Backend for TypstBackend {
 #[doc(hidden)]
 pub mod testing {
     use super::*;
+    use quillmark_core::document::Document;
 
-    /// The plain and the probed compile of `source` over `json_data`, each
+    /// The plain and the probed compile of `source` over a document, each
     /// as its pages' SVG, its ink hashes and its warnings. Their PDFs differ:
     /// the probed one marks the background the probes set as an artifact.
     pub struct ProbeCheck {
@@ -532,9 +534,10 @@ pub mod testing {
 
     pub fn probe_check(
         source: &Quill,
-        json_data: &serde_json::Value,
+        doc: &Document,
         today: CalendarDate,
     ) -> Result<ProbeCheck, RenderError> {
+        let json_data = &source.plate(doc, today)?.to_json();
         let plate = read_plate(source)?;
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
@@ -569,12 +572,13 @@ pub mod testing {
         })
     }
 
-    /// The Word export's Layout IR of `source` rendered with `json_data`.
+    /// The Word export's Layout IR of `source` rendered with `doc`.
     pub fn layout(
         source: &Quill,
-        json_data: &serde_json::Value,
+        doc: &Document,
         today: CalendarDate,
     ) -> Result<quillmark_docx::layout::LayoutDoc, RenderError> {
+        let json_data = &source.plate(doc, today)?.to_json();
         let plate = read_plate(source)?;
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
@@ -582,9 +586,9 @@ pub mod testing {
         world.set_index(DocIndex::read(source.config(), json_data).0);
         world.inject_helper_package(json_data, &meta)?;
         let (live, _) = compile::compile_document(&world)?;
-        let doc = crate::docx::probed(&live, &world).map_err(RenderError::from_diag)?;
+        let probed = crate::docx::probed(&live, &world).map_err(RenderError::from_diag)?;
         Ok(quillmark_docx::from_typst::read::read(
-            &doc,
+            &probed,
             &world,
             &crate::docx::options(None),
         ))
