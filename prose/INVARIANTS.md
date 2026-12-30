@@ -55,7 +55,12 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `quillmark check <quill>` holds a quill outside the fixtures to this.
 
-**An acroform quill declares only what its boxes answer as typed text.** No card kind, no `body:`, and no `richtext`, `datetime` or array of anything but one-line `text`, refused at load. A form is a fixed set of boxes, each printing one run of typed text, so any other value is one a reader could enter in an editor and never see on the page, or in the PDF's own box and not type at all. Rejected: binding card slots by `$cards.<kind>.<n>`, since a card added past the last slot prints nowhere; and richtext lowered to plain text, whose markup the page never draws and a box cannot type.
+**A backend answers for each declaration it does not render, and a refusal fails the quill.** `Backend::refuses` is asked about every field at every depth and about each slot, so what a quill declares reaches the page or stops the load, and never renders as nothing. A backend matches the declarations and the field types with no wildcard, so a new type stops its build until it answers.
+
+- The built-in backends' answers are one table in core, because a quill loads with no backend at hand. A refusal only a backend held would leave an author a quill that loads and cannot render.
+- A backend core does not name is asked when a session opens, under the same codes. Its quill loads unwarned until then.
+
+**An acroform quill declares only what its boxes answer as typed text.** No card kind, no `title:`, `body:` or `bibliography:`, no open matrix, and no `richtext`, `datetime`, `image` or array of anything but one-line `text` or records, refused at load. A form is a fixed set of boxes, each printing one run of typed text, so any other value is one a reader could enter in an editor and never see on the page, or in the PDF's own box and not type at all. Rejected: binding card slots by `$cards.<kind>.<n>`, since a card added past the last slot prints nowhere; and richtext lowered to plain text, whose markup the page never draws and a box cannot type.
 
 **A declared type change is a new quill version.** The next bound load rewrites every stored value in a retyped field, and scalar to content is lossy: markup in the string is consumed as structure. Nothing enforces the version bump, because an in-place schema edit at the same version matches every check.
 

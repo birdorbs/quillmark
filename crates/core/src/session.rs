@@ -1,5 +1,7 @@
 use crate::attachment::Attachments;
-use crate::backend::{Backend, CompileInput, Compiled, Compiler, Pages, unsupported_format};
+use crate::backend::{
+    Backend, CompileInput, Compiled, Compiler, Pages, config_keys, unsupported_format,
+};
 use crate::link::PageLink;
 use crate::quill::{BlockConstruct, CalendarDate, Quill, QuillConfig};
 use crate::widget::{TextFit, Widget};
@@ -85,6 +87,10 @@ impl LiveSession {
     /// Born bound: a session cannot exist without the schema it renders, so
     /// every [`update`](Self::update) compiles its document's plate by
     /// `source`'s config.
+    ///
+    /// A `source` declaring something `backend` cannot render
+    /// ([`Backend::refuses`]) fails here as it fails to load for a built-in
+    /// backend.
     pub fn open(
         backend: &dyn Backend,
         source: &Quill,
@@ -92,6 +98,12 @@ impl LiveSession {
         today: CalendarDate,
         attachments: Attachments,
     ) -> Result<Self, RenderError> {
+        if config_keys(backend.id()).is_none() {
+            let refused = source.config().refused_by(backend);
+            if !refused.is_empty() {
+                return Err(RenderError::new(refused));
+            }
+        }
         let mut compiler = backend.compiler(source)?;
         let live = compiler
             .compile(CompileInput::new(json_data, &attachments, today))
@@ -483,6 +495,7 @@ fn check_paths(backend: &str, artifacts: &[Artifact]) -> Result<(), RenderError>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::{Declared, Refusal};
     use crate::error::Severity;
     use crate::quill::{blank_doc as doc, test_date};
     use std::sync::Mutex;
@@ -617,6 +630,9 @@ schema:
         }
         fn declines(&self) -> &[BlockConstruct] {
             &[]
+        }
+        fn refuses(&self, _: Declared<'_>) -> Option<Refusal> {
+            None
         }
         fn compiler(&self, _: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
             Ok(self.0.lock().unwrap().take().expect("one session"))

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
+
+**Quills**
+
+- feat(core)!: a field a quill's backend cannot render fails the load as `quill::field_unsupported`, with `backend`, `field` and `type` in its `args`. It replaces `quill::untypable_field`, `quill::image_unsupported` and `quill::open_matrix_unsupported`. A load lists every such field, where it listed the first of each sort
+
+**JavaScript, Python and Rust**
+
+- feat(core)!: a Rust `Backend` answers `refuses` for each field, slot and card kind it cannot render, and a quill that declares one fails when a session opens
+
 ## v0.157.0 - 2026-12-30
 
 Upgrade path: [0.156 → 0.157](docs/migrations/0.156-to-0.157.md). A document has one bibliography, which its quill declares as `bibliography:` on `document` and its file holds under `$bibliography`; the `bibliography` field type is gone. Every quill with such a field needs the change, released versions included, and a stored document that filled one keeps its BibTeX in the old field until you move it. A card takes a label, which a reference in any card names it by. Stored documents move to `quillmark/document@0.157.0`, so upgrade every reader of a store before any writer.

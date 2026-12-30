@@ -35,7 +35,7 @@ use std::sync::Arc;
 
 pub use library::FontLibrary;
 use quillmark_core::{
-    backend::{Backend, CompileInput, Compiled, Compiler, FontFace, Pages},
+    backend::{Backend, CompileInput, Compiled, Compiler, Declared, FontFace, Pages, Refusal},
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{
         BlockConstruct, CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill,
@@ -473,6 +473,10 @@ impl Backend for TypstBackend {
 
     fn declines(&self) -> &[BlockConstruct] {
         quillmark_core::backend::declines(self.id())
+    }
+
+    fn refuses(&self, declared: Declared<'_>) -> Option<Refusal> {
+        quillmark_core::backend::refuses(self.id(), declared)
     }
 
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {

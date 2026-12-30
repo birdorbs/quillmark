@@ -119,8 +119,8 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_type_mismatch`
 - `quill::field_after_object`
 - `quill::field_parse_error`
+- `quill::field_unsupported`
 - `quill::image_literal`
-- `quill::image_unsupported`
 - `quill::implicit_group`
 - `quill::invalid_author`
 - `quill::invalid_backend`
@@ -156,7 +156,6 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::nested_group_not_supported`
 - `quill::object_empty_properties`
 - `quill::object_missing_properties`
-- `quill::open_matrix_unsupported`
 - `quill::optional_default`
 - `quill::optional_namespace`
 - `quill::requires_unmet`
@@ -186,7 +185,6 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::unknown_group`
 - `quill::unknown_key`
 - `quill::unknown_section`
-- `quill::untypable_field`
 - `quill::variant_empty`
 - `quill::variant_field_collision`
 - `quill::variant_placement`
@@ -525,6 +523,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `parse::invalid_structure` | — | fallback |
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
+| `quill::field_unsupported` | `backend`, `field`, `type` | structured, coarser |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
 | `image::damaged` | `key` | structured |
 | `image::invalid_key` | `key`, `scheme`? | structured |

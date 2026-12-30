@@ -15,7 +15,7 @@ use form::{FORM_YAML, FormSpec};
 use quillmark_core::quill::{FileTreeNode, QuillConfig};
 use quillmark_core::{
     backend::{
-        Backend, CompileInput, Compiled, Compiler, Pages, check_raster_ppi,
+        Backend, CompileInput, Compiled, Compiler, Declared, Pages, Refusal, check_raster_ppi,
         page_selection_not_supported, raster_scale, selected_pages,
     },
     error::{Diagnostic, RenderError, RenderResult, Severity},
@@ -61,6 +61,10 @@ impl Backend for AcroformBackend {
 
     fn declines(&self) -> &[BlockConstruct] {
         quillmark_core::backend::declines(self.id())
+    }
+
+    fn refuses(&self, declared: Declared<'_>) -> Option<Refusal> {
+        quillmark_core::backend::refuses(self.id(), declared)
     }
 
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
