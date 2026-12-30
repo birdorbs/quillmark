@@ -14,7 +14,7 @@ use typst::syntax::package::PackageSpec;
 use crate::helper::{self, HELPER_NAME, HELPER_NAMESPACE, HELPER_VERSION};
 use crate::images::Decoded;
 use crate::index::DocIndex;
-use crate::{FontLibrary, SchemaMeta, world};
+use crate::{FontLibrary, world};
 
 /// The workspace directory `--package-path` names.
 pub const PACKAGES_DIR: &str = "packages";
@@ -80,30 +80,31 @@ pub fn workspace(
             ),
         ));
     }
-    let json_data = &plate.to_json();
     let source_plate = crate::read_plate(source)?;
     let world = crate::quill_world(source, &source_plate, library)?;
     crate::check_helper_imports(&world)?;
     let mut warnings = world.load_warnings().to_vec();
-    let mut refs = Vec::new();
-    source.config().each_plate_image(json_data, &mut |at, key| {
-        refs.push((at.clone(), key.to_string()))
-    });
+    let refs = plate.images();
     let mut decoded = Decoded::default();
     let resolution = attachments.resolve(
-        refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+        refs.iter().map(|image| (image.path.clone(), image.key)),
         |key, file, format| decoded.of(key, file, format).1,
     );
     warnings.extend(resolution.warnings.iter().cloned());
 
-    let meta = SchemaMeta::from_config(source.config());
-    let (index, reference_warnings) = DocIndex::read(source.config(), json_data);
+    let (index, reference_warnings) = DocIndex::read(plate);
     warnings.extend(reference_warnings);
     let mut families = world.families().clone();
     for (family, alias) in &mut families.offered {
         alias.clone_from(family);
     }
-    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution, &index)?;
+    let (lib_typ, _) = helper::generate_lib_typ(
+        plate,
+        &helper::address_tables(source.config()),
+        &families,
+        &resolution,
+        &index,
+    )?;
     let helper_dir = PathBuf::from(PACKAGES_DIR)
         .join(HELPER_DIR)
         .join(HELPER_VERSION);

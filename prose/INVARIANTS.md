@@ -174,7 +174,7 @@ Rejected:
 
 ## The Typst backend
 
-**A declared type means the same thing at every depth.** Every type lowers to its native Typst value unless it has a canonical rendering, and only content does; a date lowers to a native `datetime`, because every rendering of a date is the plate's typographic decision. The lowering dispatches on the schema node beside each value, never on a table of field names, which is what makes it depth-invariant.
+**A declared type means the same thing at every depth.** Every type lowers to its native Typst value unless it has a canonical rendering, and only content does; a date lowers to a native `datetime`, because every rendering of a date is the plate's typographic decision. The lowering matches the typed value the plate holds, never a table of field names, which is what makes it depth-invariant.
 
 **Every Typst figure a content figure lowers to has a number.** Journal templates write one `show figure` rule and call `numbering` in it, so a figure with `numbering: none` fails their render. A figure with neither caption nor label lowers to a plain block. Rejected: an unnumbered figure with a caption, which no spelling gives.
 

@@ -488,13 +488,7 @@ impl<'q> Plate<'q> {
     /// Every content value, a blank one included: a card's title, its fields',
     /// then its body.
     pub fn contents(&self) -> Vec<ContentAt<'_>> {
-        let mut out = Vec::new();
-        for card in self.every_card() {
-            out.extend(card.title.as_ref().map(Slot::at));
-            each_field(&card.fields, &mut |field| out.extend(field.content()));
-            out.extend(card.body.as_ref().map(Slot::at));
-        }
-        out
+        self.every_card().flat_map(PlateCard::contents).collect()
     }
 
     /// Every image reference: the ones a card's title draws, each field's, then
@@ -577,6 +571,15 @@ impl<'q> Plate<'q> {
 }
 
 impl PlateCard<'_> {
+    /// This card's share of [`Plate::contents`].
+    pub fn contents(&self) -> Vec<ContentAt<'_>> {
+        let mut out = Vec::new();
+        out.extend(self.title.as_ref().map(Slot::at));
+        each_field(&self.fields, &mut |field| out.extend(field.content()));
+        out.extend(self.body.as_ref().map(Slot::at));
+        out
+    }
+
     fn write_fields(&self, map: &mut serde_json::Map<String, Json>) {
         if let Some(title) = &self.title {
             map.insert(TITLE_KEY.to_string(), title.content.to_value());

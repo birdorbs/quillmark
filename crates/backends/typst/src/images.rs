@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use quillmark_core::attachment::ImageFormat;
 use quillmark_core::error::{Diagnostic, Severity};
+use quillmark_core::plate::Plate;
 use typst::foundations::Bytes;
 use typst::visualize::{ExchangeFormat, RasterImage};
 use typst_layout::PagedDocument;
@@ -50,10 +51,10 @@ pub(crate) const NO_ALT: &str = "__qm_alt__";
 /// text and did not mark decorative, at the address's document path. The
 /// helper raises it rather than the PDF/UA-1 attempt, which runs at PDF export
 /// alone, so a live session carries it while the writer still edits.
-pub(crate) fn alt_warnings(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Diagnostic> {
+pub(crate) fn alt_warnings(doc: &PagedDocument, plate: &Plate<'_>) -> Vec<Diagnostic> {
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
-    for (path, _) in field_markers(doc, data, NO_ALT) {
+    for (path, _) in field_markers(doc, plate, NO_ALT) {
         if !seen.insert(path.clone()) {
             continue;
         }

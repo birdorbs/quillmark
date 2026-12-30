@@ -7,28 +7,28 @@
 //! § "The Typst backend".
 //!
 //! Output is **canonical**: dict keys emit in sorted order at every level (via
-//! [`sorted`]), so equal data produces byte-equal source regardless of the
-//! caller's field order. `$cards` array order is semantic and preserved. A
-//! `matrix` node fixes its key order with `quillmark:roster` and gets it
-//! ([`ordered`]); that order is a property of the schema, so byte-equality holds
-//! there too.
+//! [`sorted`]), so equal plates produce byte-equal source regardless of the
+//! document's field order. `$cards` array order is semantic and preserved. A
+//! matrix keeps its plate's member order, the roster's and then the ids', which
+//! no document's key order moves.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
-use crate::SchemaMeta;
 use crate::emit::{
     Emission, EmitError, SegmentMap, emit_content, emit_content_inline, escape_string,
 };
 use crate::families::Families;
 use crate::index::DocIndex;
+use quillmark_content::model::Content;
 use quillmark_core::attachment::Resolution;
-use quillmark_core::document::LABEL_KEY;
+use quillmark_core::document::BIBLIOGRAPHY_KEY;
+use quillmark_core::path::DocPath;
+use quillmark_core::plate::{Field, Member, Plate, PlateCard, Slot, Value};
 use quillmark_core::quill::{
-    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_BIBLIOGRAPHY_KEY,
-    QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
+    CalendarDate, CalendarDateTime, CardSchema, ChildStep, FieldSchema, FieldType, ImageRef,
+    PLATE_PATH_KEY as PATH_KEY, QuillConfig, Shape, TITLE_KEY, VARIANT_DISCRIMINANT_KEY,
 };
-use quillmark_core::region::plate_addr_to_doc_path;
 
 pub const HELPER_VERSION: &str = "0.2.0";
 pub const HELPER_NAMESPACE: &str = "local";
@@ -52,31 +52,18 @@ pub struct ContentMap {
 }
 
 /// The source plus each ink window's [`ContentMap`]: every content block, then
-/// every entry of the `_qm-ink` table. `Err` only on data the seam already
-/// refuses: a content past the nesting bound, or a non-blank date that will not
-/// parse ([`EmitError`]).
+/// every entry of the `_qm-ink` table. `address_tables` is [`address_tables`] of
+/// the plate's quill. `Err` only on a content past the nesting bound, which
+/// import already refuses ([`EmitError`]).
 pub fn generate_lib_typ(
-    data: &serde_json::Value,
-    meta: &SchemaMeta,
+    plate: &Plate<'_>,
+    address_tables: &str,
     families: &Families,
     images: &Resolution,
     index: &DocIndex,
 ) -> Result<(String, Vec<ContentMap>), EmitError> {
-    let empty = serde_json::Map::new();
-    let data_obj = data.as_object().unwrap_or(&empty);
-    let mut cg = Codegen::new(meta, images, index);
-    cg.card_kinds = data_obj
-        .get("$cards")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
-        .collect();
-    let data_literal = cg.emit_data(data_obj);
-    // The recursive walk returns infallibly and records its failure here.
-    if let Some(e) = cg.emit_error.take() {
-        return Err(e);
-    }
+    let mut cg = Codegen::new(images, index);
+    let data_literal = cg.emit_data(plate)?;
     let ink_literal = ink_literal(cg.ink);
     let bibliography = index.bibliography().map_or_else(
         || "none".to_string(),
@@ -113,7 +100,7 @@ pub fn generate_lib_typ(
     for (slot, value) in [
         ("{version}", HELPER_VERSION),
         ("{version}", HELPER_VERSION),
-        ("{meta_literal}", meta.meta_literal()),
+        ("{meta_literal}", address_tables),
         ("{offered_literal}", offered_literal.as_str()),
         ("{bibliography}", bibliography.as_str()),
         ("{content_blocks}", cg.blocks.as_str()),
@@ -172,33 +159,26 @@ fn rebase_segment(mut s: SegmentMap, shift: usize) -> SegmentMap {
 
 /// Accumulates the generated helper across one render.
 struct Codegen<'m> {
-    meta: &'m SchemaMeta,
     /// Which attachment keys this compile may draw: a call to Typst's `image`
     /// on a file that is not there is fatal, so codegen emits one only for a
     /// key that passed the header check and the pixel budget.
     images: &'m Resolution,
     index: &'m DocIndex,
-    /// Each card's kind, which a plate address's ordinal counts by.
-    card_kinds: Vec<Option<&'m str>>,
     blocks: String,
     windows: Vec<(String, Range<usize>, Vec<SegmentMap>)>,
     counter: usize,
-    emit_error: Option<EmitError>,
     /// `(schema address, entry)` per address with ink. Backs `_qm-ink`.
     ink: Vec<(String, Frag)>,
 }
 
 impl<'m> Codegen<'m> {
-    fn new(meta: &'m SchemaMeta, images: &'m Resolution, index: &'m DocIndex) -> Self {
+    fn new(images: &'m Resolution, index: &'m DocIndex) -> Self {
         Self {
-            meta,
             images,
             index,
-            card_kinds: Vec::new(),
             blocks: String::new(),
             windows: Vec::new(),
             counter: 0,
-            emit_error: None,
             ink: Vec::new(),
         }
     }
@@ -235,271 +215,255 @@ impl<'m> Codegen<'m> {
         id
     }
 
-    /// The native cell. Blank ⇒ `none`, so a plate's `!= none` guard is
-    /// untouched. A non-blank value that will not parse raises
-    /// `backend::invalid_date` from here, the one site that parses, which is what
-    /// makes the check total over depth.
-    fn date_field(&mut self, path: &str, s: &str, kind: DateKind) -> Option<String> {
-        match datetime_constructor(s, kind) {
-            Some(constructor) => Some(constructor),
-            None if s.is_empty() => None,
-            None => {
-                self.emit_error.get_or_insert(EmitError::InvalidDate {
-                    field: path.to_string(),
-                    value: s.to_string(),
-                });
-                None
-            }
-        }
-    }
-
-    /// The data cell and, for a non-blank content, the block binding it
-    /// references. A blank content lowers to `""`, not a block.
-    fn content_field(
+    /// The data cell of `content` at `address` and, where it is not blank, the
+    /// block binding the cell references. A blank content lowers to `""`, not a
+    /// block. `inline` lowers to pure inline markup, with no block terminator to
+    /// warn inside a paragraph.
+    fn content(
         &mut self,
-        path: &str,
-        value: &serde_json::Value,
+        address: &str,
+        at: &DocPath,
+        content: &Content,
         inline: bool,
-    ) -> (String, Option<String>) {
+    ) -> Result<(String, Option<Frag>), EmitError> {
+        if content.is_blank() {
+            return Ok((EMPTY.to_string(), None));
+        }
         let emit = if inline {
             emit_content_inline
         } else {
             emit_content
         };
         let scope = format!("_qm_c{}", self.counter);
-        let at = plate_addr_to_doc_path(path, &self.card_kinds);
-        match quillmark_content::model::Content::from_value_lenient(value).map(|r| r.content) {
-            Ok(rt) if !rt.is_blank() => match emit(
-                &rt,
-                &scope,
-                Some(crate::emit::Draw {
-                    images: self.images,
-                    field: path,
-                    index: self.index,
-                    at: at.as_ref(),
-                    labels: &Default::default(),
-                }),
-            ) {
-                Ok(ec) => {
-                    let mut id = self.content_block(path, ec, inline && rt.is_inline());
-                    if let Some(label) = at.and_then(|at| self.index.title_name(&at)) {
-                        let label = escape_string(&label);
-                        self.blocks
-                            .push_str(&format!("#let {id}_l = _qm-title(\"{label}\", {id})\n"));
-                        id.push_str("_l");
-                    }
-                    (id.clone(), Some(id))
-                }
-                Err(e) => {
-                    self.emit_error.get_or_insert(e);
-                    ("\"\"".to_string(), None)
-                }
-            },
-            Ok(_) => ("\"\"".to_string(), None),
-            Err(_) => (lit(value), None),
-        }
-    }
-
-    fn emit_data(&mut self, obj: &serde_json::Map<String, serde_json::Value>) -> String {
-        let mut dict = Container::default();
-        for (key, value) in sorted(obj) {
-            let access = format!("data.at(\"{}\")", escape_string(key));
-            if key == "$cards" {
-                if let Some(cards) = value.as_array() {
-                    dict.items
-                        .push(format!("\"$cards\": {}", self.emit_cards(cards, &access)));
-                    continue;
-                }
-            }
-            let node = self.meta.field_node(key);
-            dict.push(key, self.emit_value(key, &access, node, value).0);
-        }
-        dict.finish(Some(""))
-    }
-
-    /// A card with no string `$kind` passes through as a value literal, assigned
-    /// no ordinal or `$path`.
-    fn emit_cards(&mut self, cards: &[serde_json::Value], access: &str) -> String {
-        let mut ordinals: HashMap<String, usize> = HashMap::new();
-        let mut out = Vec::with_capacity(cards.len());
-        for (i, card) in cards.iter().enumerate() {
-            let obj = match card.as_object() {
-                Some(o) => o,
-                None => {
-                    out.push(lit(card));
-                    continue;
-                }
-            };
-            match obj.get("$kind").and_then(|v| v.as_str()) {
-                Some(kind) => {
-                    let n = ordinals.entry(kind.to_string()).or_insert(0);
-                    let prefix = format!("$cards.{kind}.{n}.");
-                    *n += 1;
-                    out.push(self.emit_card(obj, kind, &prefix, &format!("{access}.at({i})")));
-                }
-                None => out.push(lit(card)),
-            }
-        }
-        wrap_array(out)
-    }
-
-    fn emit_card(
-        &mut self,
-        obj: &serde_json::Map<String, serde_json::Value>,
-        kind: &str,
-        prefix: &str,
-        access: &str,
-    ) -> String {
-        let props = self.meta.card_props(kind);
-        let mut dict = Container::default();
-        for (key, value) in sorted(obj).into_iter().filter(|(key, _)| *key != LABEL_KEY) {
-            let node = props.and_then(|p| p.get(key));
-            let lowered = self.emit_value(
-                &format!("{prefix}{key}"),
-                &format!("{access}.at(\"{}\")", escape_string(key)),
-                node,
-                value,
-            );
-            dict.push(key, lowered.0);
-        }
-        dict.finish(Some(prefix))
-    }
-
-    /// Lower one value against the schema node that declares it, recursing on
-    /// shape, into its data expression and, where [`inks`] holds for the node,
-    /// the ink an array of it holds in its place. `path` is the value's schema
-    /// address and `access` the expression reading it off `data`, so every
-    /// `_qm-ink` entry keys on an address the recursion produced and reads the
-    /// value the data literal holds.
-    ///
-    /// A value whose shape contradicts its declaration reaches here through a
-    /// direct `update`, never the seam, and falls to its literal with `none` ink.
-    fn emit_value(
-        &mut self,
-        path: &str,
-        access: &str,
-        node: Option<&serde_json::Value>,
-        value: &serde_json::Value,
-    ) -> (String, Option<Frag>) {
-        let (expr, ink) = match (lowering(node), value) {
-            (Lower::Content { inline }, serde_json::Value::Object(_)) => {
-                let (expr, block) = self.content_field(path, value, inline);
-                let ink = block.map(Frag::from);
-                if let Some(ink) = &ink {
-                    self.ink.push((path.to_string(), ink.clone()));
-                }
-                (expr, ink)
-            }
-            (Lower::Date(kind), serde_json::Value::String(s)) => {
-                // The window covers exactly the `text(..)` call: the node whose
-                // span the produced glyphs carry.
-                let text =
-                    |args: &str| Frag::window(path, format!("text({access}.display({args}))"));
-                match self.date_field(path, s, kind) {
-                    Some(constructor) => {
-                        let mut entry = Frag::from("(..args) => ");
-                        entry.append(text("..args"));
-                        self.ink.push((path.to_string(), entry));
-                        (constructor, Some(text("")))
-                    }
-                    None => {
-                        self.ink
-                            .push((path.to_string(), Frag::from("(..args) => none")));
-                        ("none".to_string(), None)
-                    }
-                }
-            }
-            // A blank date still answers a pattern, with `none`.
-            (Lower::Date(_), serde_json::Value::Null) => {
-                self.ink
-                    .push((path.to_string(), Frag::from("(..args) => none")));
-                ("none".to_string(), None)
-            }
-            (Lower::Array(items), serde_json::Value::Array(elems)) => {
-                let (exprs, elem_inks): (Vec<String>, Vec<Option<Frag>>) = elems
-                    .iter()
-                    .enumerate()
-                    .map(|(i, elem)| {
-                        self.emit_value(
-                            &format!("{path}.{i}"),
-                            &format!("{access}.at({i})"),
-                            items,
-                            elem,
-                        )
-                    })
-                    .unzip();
-                let ink = inks(items).then(|| {
-                    Frag::wrap(
-                        elem_inks
-                            .into_iter()
-                            .map(|i| i.unwrap_or_else(|| Frag::from("none")))
-                            .collect(),
-                        "()",
-                    )
-                });
-                if let Some(ink) = &ink {
-                    self.ink.push((path.to_string(), ink.clone()));
-                }
-                (wrap_array(exprs), ink)
-            }
-            (Lower::Object(props, order, added), serde_json::Value::Object(obj)) => {
-                let mut dict = Container::default();
-                for (key, elem) in ordered(obj, &order) {
-                    let node = props.get(key).or(added);
-                    let lowered = self.emit_value(
-                        &format!("{path}.{key}"),
-                        &format!("{access}.at(\"{}\")", escape_string(key)),
-                        node,
-                        elem,
-                    );
-                    dict.push(key, lowered.0);
-                }
-                // A matrix's own dictionary keeps exactly its members as keys:
-                // `roster` reads it through the dictionary declaring it.
-                let prefix = format!("{path}.");
-                (
-                    dict.finish((!is_matrix(node)).then_some(prefix.as_str())),
-                    None,
-                )
-            }
-            (Lower::Image, _) => self.image_field(path, value),
-            (Lower::Bibliography, _) => ("_qm-bibliography".to_string(), None),
-            (
-                Lower::Native,
-                serde_json::Value::String(_)
-                | serde_json::Value::Number(_)
-                | serde_json::Value::Bool(_),
-            ) if node.is_some() && value.as_str() != Some("") => {
-                let ink = Frag::window(path, format!("[#({access})]"));
-                self.ink.push((path.to_string(), ink.clone()));
-                (lit(value), Some(ink))
-            }
-            _ => (lit(value), None),
+        let draw = crate::emit::Draw {
+            images: self.images,
+            field: address,
+            index: self.index,
+            at,
+            labels: &Default::default(),
         };
-        let ink = ink.or_else(|| inks(node).then(|| Frag::from("none")));
-        (expr, ink)
+        let emission = emit(content, &scope, Some(draw))?;
+        let mut id = self.content_block(address, emission, inline && content.is_inline());
+        if let Some(label) = self.index.title_name(at) {
+            let label = escape_string(&label);
+            self.blocks
+                .push_str(&format!("#let {id}_l = _qm-title(\"{label}\", {id})\n"));
+            id.push_str("_l");
+        }
+        let ink = Frag::from(id.clone());
+        self.ink.push((address.to_string(), ink.clone()));
+        Ok((id, Some(ink)))
     }
-}
 
-impl Codegen<'_> {
+    fn slot(&mut self, slot: &Slot, inline: bool) -> Result<String, EmitError> {
+        let (cell, _) = self.content(&slot.address, &slot.path, &slot.content, inline)?;
+        Ok(cell)
+    }
+
+    /// The `data` dictionary. Every `$` key sorts ahead of the fields.
+    fn emit_data(&mut self, plate: &Plate<'_>) -> Result<String, EmitError> {
+        let card = &plate.document;
+        let mut dict = Container::default();
+        if plate.bibliography.is_some() {
+            dict.push(BIBLIOGRAPHY_KEY, "_qm-bibliography".to_string());
+        }
+        if let Some(body) = &card.body {
+            dict.push("$body", self.slot(body, false)?);
+        }
+        let cards = plate.cards.iter().enumerate();
+        let cards = cards
+            .map(|(i, card)| self.emit_card(card, &format!("data.at(\"$cards\").at({i})")))
+            .collect::<Result<_, _>>()?;
+        dict.push("$cards", wrap_array(cards));
+        dict.push("$quill", string_literal(&plate.quill));
+        self.title_and_fields(card, "data", &mut dict)?;
+        Ok(dict.finish(Some("")))
+    }
+
+    fn emit_card(&mut self, card: &PlateCard<'_>, access: &str) -> Result<String, EmitError> {
+        let mut dict = Container::default();
+        if let Some(body) = &card.body {
+            dict.push("$body", self.slot(body, false)?);
+        }
+        dict.push("$kind", string_literal(&card.schema.name));
+        self.title_and_fields(card, access, &mut dict)?;
+        Ok(dict.finish(Some(&card.address)))
+    }
+
+    fn title_and_fields(
+        &mut self,
+        card: &PlateCard<'_>,
+        access: &str,
+        dict: &mut Container,
+    ) -> Result<(), EmitError> {
+        if let Some(title) = &card.title {
+            dict.push(TITLE_KEY, self.slot(title, true)?);
+        }
+        self.fields(&card.fields, access, dict)
+    }
+
+    fn fields(
+        &mut self,
+        fields: &[Field<'_>],
+        access: &str,
+        dict: &mut Container,
+    ) -> Result<(), EmitError> {
+        for field in sorted(fields) {
+            let (cell, _) = self.emit_field(field, &member_access(access, &field.name))?;
+            dict.push(&field.name, cell);
+        }
+        Ok(())
+    }
+
+    /// Lower one field into its data expression and the ink an array of it
+    /// holds in its place, `None` where it has none. `access` is the expression
+    /// reading the field off `data`, so every `_qm-ink` entry reads the value
+    /// the data literal holds.
+    fn emit_field(
+        &mut self,
+        field: &Field<'_>,
+        access: &str,
+    ) -> Result<(String, Option<Frag>), EmitError> {
+        let address = field.address.as_str();
+        Ok(match &field.value {
+            Value::None => {
+                match &field.schema.r#type {
+                    FieldType::Date | FieldType::DateTime => self.no_date(address),
+                    FieldType::Image => self.no_image(address),
+                    FieldType::Number
+                    | FieldType::Integer
+                    | FieldType::Boolean
+                    | FieldType::Enum { .. }
+                    | FieldType::Text { .. }
+                    | FieldType::RichText { .. }
+                    | FieldType::Array
+                    | FieldType::Object
+                    | FieldType::Matrix { .. } => {}
+                }
+                (NONE.to_string(), None)
+            }
+            Value::Text(content) | Value::RichText(content) => {
+                self.content(address, &field.path, content, is_inline(field.schema))?
+            }
+            Value::Integer(number) | Value::Number(number) => {
+                self.printed(address, access, number_literal(number))
+            }
+            Value::Boolean(answer) => self.printed(address, access, answer.to_string()),
+            Value::Enum(member) => self.choice(address, access, member),
+            Value::Variant { chosen, fields } => {
+                let mut cells = Container::default();
+                self.fields(fields, access, &mut cells)?;
+                let (cell, _) = self.choice(
+                    &format!("{address}.{VARIANT_DISCRIMINANT_KEY}"),
+                    &member_access(access, VARIANT_DISCRIMINANT_KEY),
+                    chosen,
+                );
+                cells.push(VARIANT_DISCRIMINANT_KEY, cell);
+                cells.sort();
+                (cells.finish(Some(address)), None)
+            }
+            Value::Date(date) => self.date(address, access, date.map(date_literal)),
+            Value::DateTime(at) => self.date(address, access, at.map(datetime_literal)),
+            Value::Image(image) => self.image(address, image.as_ref()),
+            Value::Array(elements) => {
+                let mut cells = Vec::with_capacity(elements.len());
+                let mut inks = Vec::with_capacity(elements.len());
+                for (i, element) in elements.iter().enumerate() {
+                    let (cell, ink) = self.emit_field(element, &format!("{access}.at({i})"))?;
+                    cells.push(cell);
+                    inks.push(ink.unwrap_or_else(|| Frag::from(NONE)));
+                }
+                let ink = has_ink(field.schema).then(|| Frag::wrap(inks, "()"));
+                if let Some(ink) = &ink {
+                    self.ink.push((address.to_string(), ink.clone()));
+                }
+                (wrap_array(cells), ink)
+            }
+            Value::Object(fields) => {
+                let mut dict = Container::default();
+                self.fields(fields, access, &mut dict)?;
+                (dict.finish(Some(address)), None)
+            }
+            // A matrix's own dictionary keeps exactly its members as keys:
+            // `roster` reads it through the dictionary declaring it.
+            Value::Matrix(members) => {
+                let mut dict = Container::default();
+                for member in members.iter().filter(|member| member.held) {
+                    let cell = self.emit_member(member, &member_access(access, &member.id))?;
+                    dict.push(&member.id, cell);
+                }
+                (dict.finish(None), None)
+            }
+        })
+    }
+
+    fn emit_member(&mut self, member: &Member<'_>, access: &str) -> Result<String, EmitError> {
+        let mut dict = Container::default();
+        self.fields(&member.fields, access, &mut dict)?;
+        Ok(dict.finish(Some(&member.address)))
+    }
+
+    /// A scalar cell, whose ink is the value as Typst prints it.
+    fn printed(&mut self, address: &str, access: &str, cell: String) -> (String, Option<Frag>) {
+        let ink = Frag::window(address, format!("[#({access})]"));
+        self.ink.push((address.to_string(), ink.clone()));
+        (cell, Some(ink))
+    }
+
+    /// An enum's cell. The blank has no ink.
+    fn choice(&mut self, address: &str, access: &str, member: &str) -> (String, Option<Frag>) {
+        match member {
+            "" => (EMPTY.to_string(), None),
+            member => self.printed(address, access, string_literal(member)),
+        }
+    }
+
+    /// The native cell, `none` where the date is blank, so a plate's `!= none`
+    /// guard reads it, and the ink that displays it by a pattern.
+    fn date(
+        &mut self,
+        address: &str,
+        access: &str,
+        date: Option<String>,
+    ) -> (String, Option<Frag>) {
+        let Some(date) = date else {
+            self.no_date(address);
+            return (NONE.to_string(), None);
+        };
+        // The window covers exactly the `text(..)` call: the node whose span the
+        // produced glyphs carry.
+        let text = |args: &str| Frag::window(address, format!("text({access}.display({args}))"));
+        let mut entry = Frag::from("(..args) => ");
+        entry.append(text("..args"));
+        self.ink.push((address.to_string(), entry));
+        (date, Some(text("")))
+    }
+
+    /// A blank date's ink, which still answers a pattern.
+    fn no_date(&mut self, address: &str) {
+        self.ink
+            .push((address.to_string(), Frag::from("(..args) => none")));
+    }
+
+    fn no_image(&mut self, address: &str) {
+        self.ink.push((
+            address.to_string(),
+            Frag::from("(decorative: false, ..args) => none"),
+        ));
+    }
+
     /// An image's data cell, its alt text and nothing a plate could hand to
     /// Typst's own `image`, and the ink an array of images holds in its place.
     /// The `_qm-ink` entry takes `decorative` and `image`'s own arguments, and
     /// draws only a key this compile may draw; any other answers `none`.
-    fn image_field(&mut self, path: &str, value: &serde_json::Value) -> (String, Option<Frag>) {
-        let Some(image) = quillmark_core::quill::image_ref(value) else {
-            self.ink.push((
-                path.to_string(),
-                Frag::from("(decorative: false, ..args) => none"),
-            ));
-            return ("none".to_string(), None);
+    fn image(&mut self, address: &str, image: Option<&ImageRef>) -> (String, Option<Frag>) {
+        let Some(image) = image else {
+            self.no_image(address);
+            return (NONE.to_string(), None);
         };
         let data = format!("(alt: \"{}\")", escape_string(&image.alt));
         let Some((slot, format)) = self.images.drawable(&image.src) else {
-            self.ink.push((
-                path.to_string(),
-                Frag::from("(decorative: false, ..args) => none"),
-            ));
+            self.no_image(address);
             return (data, None);
         };
         let file = attachment_file(slot);
@@ -510,10 +474,10 @@ impl Codegen<'_> {
         let mark = |decorative: &str, alt_arg: &str, args: &str| {
             let mut out = Frag::from(format!(
                 "_qm-image-mark({decorative}, \"{}\", ",
-                escape_string(path)
+                escape_string(address)
             ));
             out.append(Frag::window(
-                path,
+                address,
                 format!(
                     "std.image(\"{file}\", format: \"{}\", alt: {alt_arg}{args})",
                     format.as_str()
@@ -528,7 +492,7 @@ impl Codegen<'_> {
             &format!("if decorative {{ none }} else {{ {alt} }}"),
             ", ..args",
         ));
-        self.ink.push((path.to_string(), entry));
+        self.ink.push((address.to_string(), entry));
         (data, Some(mark("false", &alt, "")))
     }
 }
@@ -541,19 +505,31 @@ pub(crate) fn attachment_file(slot: usize) -> String {
     format!("attachments/{slot}")
 }
 
-/// Whether a field declared by `node` has ink: every declared type a plate
-/// prints, and an array of them. A container does not; it carries `$path` for
-/// its own cells' ink to address by.
-fn inks(node: Option<&serde_json::Value>) -> bool {
-    let Some(n) = node else {
-        return false;
-    };
-    match lowering(node) {
-        Lower::Content { .. } | Lower::Date(_) | Lower::Image => true,
-        Lower::Array(items) => inks(items),
-        Lower::Object(..) | Lower::Bibliography => false,
-        Lower::Native => node_type(n) != Some("object"),
+/// Whether a field `schema` declares has ink: every type a plate prints, and an
+/// array of them. A container does not; it carries `$path` for its own cells'
+/// ink to address by.
+fn has_ink(schema: &FieldSchema) -> bool {
+    match &schema.r#type {
+        FieldType::Text { .. }
+        | FieldType::RichText { .. }
+        | FieldType::Number
+        | FieldType::Integer
+        | FieldType::Boolean
+        | FieldType::Date
+        | FieldType::DateTime
+        | FieldType::Image => true,
+        FieldType::Enum { .. } => !schema.is_variant_bearing(),
+        FieldType::Array => schema.items.as_deref().is_some_and(has_ink),
+        FieldType::Object | FieldType::Matrix { .. } => false,
     }
+}
+
+/// Whether a content field holds one line, which lowers to inline markup.
+fn is_inline(schema: &FieldSchema) -> bool {
+    matches!(
+        schema.r#type,
+        FieldType::Text { shape: Shape::Line } | FieldType::RichText { shape: Shape::Line }
+    )
 }
 
 /// A span of generated source and the ink windows inside it, as
@@ -642,236 +618,198 @@ fn ink_literal(mut entries: Vec<(String, Frag)>) -> Frag {
     )
 }
 
-/// A dictionary under construction. A data key spelling `$path` is dropped, so
-/// the generated one is the only one.
+/// A dictionary under construction, each key as its literal.
 #[derive(Default)]
 struct Container {
-    items: Vec<String>,
+    items: Vec<(String, String)>,
 }
 
 impl Container {
     fn push(&mut self, key: &str, expr: String) {
-        if key == PATH_KEY {
-            return;
-        }
-        self.items
-            .push(format!("\"{}\": {expr}", escape_string(key)));
+        self.items.push((string_literal(key), expr));
     }
 
-    /// `path` leads as `$path`, for `ink(dict, key)` and `roster(dict, key)` to
-    /// address by. The `{..}` code block is a unit Typst's incremental reparser
-    /// swaps alone, so a value edit inside a card or a row reparses that block,
-    /// not the whole literal.
-    fn finish(mut self, path: Option<&str>) -> String {
-        if let Some(path) = path {
+    fn sort(&mut self) {
+        self.items.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+
+    fn literal(self) -> String {
+        wrap_dict(
             self.items
-                .insert(0, format!("\"{PATH_KEY}\": \"{}\"", escape_string(path)));
+                .into_iter()
+                .map(|(key, expr)| format!("{key}: {expr}"))
+                .collect(),
+        )
+    }
+
+    /// The prefix of the addresses below `address` leads as `$path`, for
+    /// `ink(dict, key)` and `roster(dict, key)` to address by. The `{..}` code
+    /// block is a unit Typst's incremental reparser swaps alone, so a value edit
+    /// inside a card or a row reparses that block, not the whole literal.
+    fn finish(mut self, address: Option<&str>) -> String {
+        if let Some(address) = address {
+            let prefix = match address {
+                "" => EMPTY.to_string(),
+                address => string_literal(&format!("{address}.")),
+            };
+            self.items.insert(0, (string_literal(PATH_KEY), prefix));
         }
-        format!("{{{}}}", wrap_dict(self.items))
+        format!("{{{}}}", self.literal())
     }
 }
 
-/// What a schema node lowers to: the codegen walk's whole dispatch. Why only
-/// the content types lower to content and a date does not:
-/// `prose/INVARIANTS.md` § "The Typst backend".
-enum Lower<'a> {
-    /// `richtext` / `text`, which share everything downstream of this
-    /// classification. `inline` lowers to pure inline markup, with no block
-    /// terminator to warn inside a paragraph.
-    Content {
-        inline: bool,
-    },
-    Date(DateKind),
-    /// `image`: an attachment reference, drawn through `qm.image`.
-    Image,
-    /// The bibliography: the bytes of its entries that read, `none` where none
-    /// does, for a plate's own `bibliography(..)`.
-    Bibliography,
-    /// The element node, absent where an array declares no `items`.
-    Array(Option<&'a serde_json::Value>),
-    /// The declared members, the key order the schema fixes for them
-    /// (`quillmark:roster`, empty where it fixes none), and the node every key
-    /// they do not name lowers against (`additionalProperties`, an open
-    /// matrix's added item).
-    Object(
-        &'a serde_json::Map<String, serde_json::Value>,
-        Vec<&'a str>,
-        Option<&'a serde_json::Value>,
-    ),
-    /// Every other declared type, plus every data key the schema does not
-    /// declare and every container declaring no members to recurse on.
-    Native,
+/// Each address a plate of `config` may write, as the `_qm-meta` literal
+/// `_qm-node` walks: the schema pruned to the steps an address takes. A node
+/// offers a property step (`props`), an index step (`item`), a matrix its
+/// `roster` and, where it is open, an `added` step for any other member id, and
+/// an image field the `image` that marks it. A leaf is the empty dictionary.
+pub fn address_tables(config: &QuillConfig) -> String {
+    let mut document = card_addresses(&config.document);
+    if config.bibliography.is_some() {
+        document.insert(BIBLIOGRAPHY_KEY, wrap_dict(Vec::new()));
+    }
+    let kinds = config.card_kinds.iter();
+    let kinds = kinds.map(|card| (card.name.as_str(), props_node(card_addresses(card))));
+    node([
+        ("cards", node(kinds.collect::<BTreeMap<_, _>>())),
+        ("fields", props_node(document)),
+    ])
 }
 
-fn lowering(node: Option<&serde_json::Value>) -> Lower<'_> {
-    let Some(node) = node else {
-        return Lower::Native;
-    };
-    let str_key = |key: &str| node.get(key).and_then(|v| v.as_str());
-    if str_key("contentMediaType") == Some(CONTENT_MEDIA_TYPE) {
-        return Lower::Content {
-            inline: str_key(QUILLMARK_SHAPE_KEY).is_none(),
-        };
+fn card_addresses(card: &CardSchema) -> BTreeMap<&str, String> {
+    let fields = card.fields.iter();
+    let mut out: BTreeMap<&str, String> = fields
+        .map(|(name, field)| (name.as_str(), address_node(field)))
+        .collect();
+    if let Some(title) = &card.title {
+        out.insert(TITLE_KEY, address_node(title.field()));
     }
-    if node.get(QUILLMARK_IMAGE_KEY).and_then(|v| v.as_bool()) == Some(true) {
-        return Lower::Image;
+    if card.body_enabled() {
+        out.insert("$body", wrap_dict(Vec::new()));
     }
-    if node
-        .get(QUILLMARK_BIBLIOGRAPHY_KEY)
-        .and_then(|v| v.as_bool())
-        == Some(true)
-    {
-        return Lower::Bibliography;
-    }
-    match str_key("format") {
-        Some("date") => return Lower::Date(DateKind::Date),
-        Some("date-time") => return Lower::Date(DateKind::DateTime),
-        _ => {}
-    }
-    match node_type(node) {
-        Some("array") => Lower::Array(node.get("items")),
-        // A richtext node is `type: object` too, and the media type claimed it
-        // above.
-        Some("object") => match node.get("properties").and_then(|v| v.as_object()) {
-            Some(props) => Lower::Object(
-                props,
-                declared_order(node),
-                node.get("additionalProperties").filter(|v| v.is_object()),
-            ),
-            None => Lower::Native,
-        },
-        _ => Lower::Native,
-    }
+    out
 }
 
-/// A node's declared type: its `type` string, or the non-`null` member of an
-/// optional cell's `[<type>, "null"]` union.
-pub(crate) fn node_type(node: &serde_json::Value) -> Option<&str> {
-    match node.get("type")? {
-        serde_json::Value::String(ty) => Some(ty),
-        serde_json::Value::Array(union) => union
-            .iter()
-            .filter_map(|v| v.as_str())
-            .find(|ty| *ty != "null"),
-        _ => None,
-    }
-}
-
-/// The two date field types, distinguished by their Typst `datetime(..)` arity.
-#[derive(Clone, Copy)]
-enum DateKind {
-    Date,
-    DateTime,
-}
-
-/// `None` for a string that does not parse (the empty string included), which
-/// the caller lowers to `none`. Reuses the coercion layer's own parse, so a
-/// value that reached here parses and `None` is the defensive arm.
-fn datetime_constructor(s: &str, kind: DateKind) -> Option<String> {
-    match kind {
-        DateKind::Date => quillmark_core::quill::parse_date(s).map(|(year, month, day)| {
-            format!("datetime(year: {year}, month: {month}, day: {day})")
-        }),
-        DateKind::DateTime => quillmark_core::quill::parse_datetime(s).map(
-            |(year, month, day, hour, minute, second)| {
-                format!(
-                    "datetime(year: {year}, month: {month}, day: {day}, \
-                     hour: {hour}, minute: {minute}, second: {second})"
-                )
-            },
-        ),
-    }
-}
-
-/// Serialize a JSON value as a Typst literal expression, mirroring the value
-/// model `json()` produces: `null` ⇒ `none`; integral `i64` numbers ⇒ int
-/// literals; all other numbers ⇒ `float("..")` (Typst float *literals* take no
-/// exponent syntax, but the `float(str)` constructor parses every finite
-/// `f64`, and `json()` rejects non-finite numbers); strings via
-/// [`escape_string`]; arrays and objects via [`wrap_array`] / [`wrap_dict`].
-pub(crate) fn lit(v: &serde_json::Value) -> String {
-    use serde_json::Value::*;
-    match v {
-        Null => "none".to_string(),
-        Bool(b) => b.to_string(),
-        Number(n) => {
-            if let Some(i) = n.as_i64() {
-                // Typst lexes a negative literal as unary `-` over an unsigned
-                // magnitude, and `i64::MIN`'s magnitude overflows i64, so it
-                // would not round-trip as a literal.
-                if i == i64::MIN {
-                    "(-9223372036854775807 - 1)".to_string()
-                } else {
-                    i.to_string()
+fn address_node(field: &FieldSchema) -> String {
+    match &field.r#type {
+        FieldType::Matrix { roster, .. } => {
+            let mut steps = Vec::new();
+            if let Some(added) = &field.added_item {
+                steps.push(("added", address_node(added)));
+            }
+            if let Some(member) = field.member.as_deref().filter(|_| !roster.is_empty()) {
+                let member = address_node(member);
+                let props: BTreeMap<&str, String> = roster
+                    .keys()
+                    .map(|id| (id.as_str(), member.clone()))
+                    .collect();
+                steps.push(("props", node(props)));
+            }
+            let pairs = roster
+                .iter()
+                .map(|(id, title)| wrap_array(vec![string_literal(id), string_literal(title)]));
+            steps.push(("roster", wrap_array(pairs.collect())));
+            node(steps)
+        }
+        FieldType::Image => node([("image", true.to_string())]),
+        FieldType::Text { .. }
+        | FieldType::RichText { .. }
+        | FieldType::Number
+        | FieldType::Integer
+        | FieldType::Boolean
+        | FieldType::Date
+        | FieldType::DateTime
+        | FieldType::Enum { .. }
+        | FieldType::Array
+        | FieldType::Object => {
+            let mut item = None;
+            let mut props = BTreeMap::new();
+            for (step, child) in field.children() {
+                match step {
+                    ChildStep::Items => item = Some(address_node(child)),
+                    ChildStep::Property(name)
+                    | ChildStep::Column(name)
+                    | ChildStep::Variant { name, .. } => {
+                        props.insert(name, address_node(child));
+                    }
                 }
-            } else {
-                let f = n.as_f64().expect("json numbers are finite");
-                format!("float(\"{f}\")")
+            }
+            if field.is_variant_bearing() {
+                props.insert(VARIANT_DISCRIMINANT_KEY, wrap_dict(Vec::new()));
+            }
+            match item {
+                Some(item) => node([("item", item)]),
+                None => props_node(props),
             }
         }
-        String(s) => format!("\"{}\"", escape_string(s)),
-        Array(a) => wrap_array(a.iter().map(lit).collect()),
-        Object(o) => wrap_dict(
-            sorted(o)
-                .into_iter()
-                .map(|(k, v)| format!("\"{}\": {}", escape_string(k), lit(v)))
-                .collect(),
+    }
+}
+
+fn props_node(props: BTreeMap<&str, String>) -> String {
+    match props.is_empty() {
+        true => wrap_dict(Vec::new()),
+        false => node([("props", node(props))]),
+    }
+}
+
+fn node<'a>(entries: impl IntoIterator<Item = (&'a str, String)>) -> String {
+    let mut out = Container::default();
+    for (key, value) in entries {
+        out.push(key, value);
+    }
+    out.literal()
+}
+
+const NONE: &str = "none";
+const EMPTY: &str = "\"\"";
+
+fn string_literal(s: &str) -> String {
+    format!("\"{}\"", escape_string(s))
+}
+
+/// An integral `i64` as an int literal, any other number as `float("..")`: a
+/// Typst float literal takes no exponent, and the constructor parses every
+/// finite `f64`.
+fn number_literal(n: &serde_json::Number) -> String {
+    match n.as_i64() {
+        // Typst lexes a negative literal as unary `-` over an unsigned
+        // magnitude, and `i64::MIN`'s magnitude overflows i64, so it would not
+        // round-trip as a literal.
+        Some(i64::MIN) => "(-9223372036854775807 - 1)".to_string(),
+        Some(i) => i.to_string(),
+        None => format!(
+            "float(\"{}\")",
+            n.as_f64().expect("json numbers are finite")
         ),
     }
 }
 
-/// The workspace builds `serde_json` with `preserve_order`, so a map's own
-/// iteration order is the caller's. Sorting makes the generated source a pure
-/// function of the data's *values*, so a reorder-only `update` produces
-/// byte-identical `lib.typ` and comemo reuses the whole compile.
-fn sorted(obj: &serde_json::Map<String, serde_json::Value>) -> Vec<(&String, &serde_json::Value)> {
-    let mut entries: Vec<_> = obj.iter().collect();
-    entries.sort_by(|a, b| a.0.cmp(b.0));
-    entries
+fn date_literal(date: CalendarDate) -> String {
+    let (year, month, day) = (date.year(), date.month(), date.day());
+    format!("datetime(year: {year}, month: {month}, day: {day})")
 }
 
-/// The schema's declared key order for a container node, `[]` where it declares
-/// none: a `matrix`'s roster ids, the order a plate prints the vocabulary in.
-fn declared_order(node: &serde_json::Value) -> Vec<&str> {
-    node.get(QUILLMARK_ROSTER_KEY)
-        .and_then(|v| v.as_array())
-        .map(|pairs| {
-            pairs
-                .iter()
-                .filter_map(|pair| pair.get(0)?.as_str())
-                .collect()
-        })
-        .unwrap_or_default()
+fn datetime_literal(at: CalendarDateTime) -> String {
+    let date = at.date();
+    let (year, month, day) = (date.year(), date.month(), date.day());
+    let (hour, minute, second) = (at.hour(), at.minute(), at.second());
+    format!(
+        "datetime(year: {year}, month: {month}, day: {day}, \
+         hour: {hour}, minute: {minute}, second: {second})"
+    )
 }
 
-/// Whether `node` declares a `matrix`.
-fn is_matrix(node: Option<&serde_json::Value>) -> bool {
-    node.is_some_and(|n| n.get(QUILLMARK_ROSTER_KEY).is_some())
+fn member_access(access: &str, key: &str) -> String {
+    format!("{access}.at({})", string_literal(key))
 }
 
-/// `obj`'s entries in the schema's declared order where it declares one, keys it
-/// does not name (an open matrix's added items) trailing in sorted order;
-/// [`sorted`] otherwise.
-///
-/// The order comes from the schema, never from the data, so the generated source
-/// stays a pure function of the data's values and comemo's reuse is untouched.
-fn ordered<'a>(
-    obj: &'a serde_json::Map<String, serde_json::Value>,
-    order: &[&str],
-) -> Vec<(&'a String, &'a serde_json::Value)> {
-    if order.is_empty() {
-        return sorted(obj);
-    }
-    let mut entries: Vec<(&String, &serde_json::Value)> = order
-        .iter()
-        .filter_map(|id| obj.get_key_value(*id))
-        .collect();
-    entries.extend(
-        sorted(obj)
-            .into_iter()
-            .filter(|(k, _)| !order.contains(&k.as_str())),
-    );
-    entries
+/// `fields` by name, so the generated source is a function of the plate's
+/// values: a reorder-only `update` produces byte-identical `lib.typ` and comemo
+/// reuses the whole compile.
+fn sorted<'p, 'q>(fields: &'p [Field<'q>]) -> Vec<&'p Field<'q>> {
+    let mut fields: Vec<_> = fields.iter().collect();
+    fields.sort_by(|a, b| a.name.cmp(&b.name));
+    fields
 }
 
 /// The trailing comma keeps a single element an array rather than a
@@ -911,40 +849,38 @@ compiler = "0.15.0"
 mod tests {
     use super::*;
 
-    use crate::test_support::content;
-    use quillmark_core::quill::CONTENT_MEDIA_TYPE;
+    use crate::test_support::{content, plate, quill};
+    use serde_json::json;
 
-    fn meta_from(schema: serde_json::Value) -> SchemaMeta {
-        SchemaMeta::from_schema_json(&schema)
-    }
-
-    /// [`generate_lib_typ`] of a document that names no family, image or label.
-    fn generate(
-        data: &serde_json::Value,
-        meta: &SchemaMeta,
-    ) -> Result<(String, Vec<ContentMap>), EmitError> {
+    /// [`generate_lib_typ`] of the document of a quill declaring `schema` that
+    /// holds `data` and names no family, image or label.
+    fn generate(schema: &str, data: &serde_json::Value) -> (String, Vec<ContentMap>) {
+        let quill = quill(schema, "", &[]);
         generate_lib_typ(
-            data,
-            meta,
+            &plate(&quill, data),
+            &address_tables(quill.config()),
             &Families::default(),
             &Resolution::default(),
             &DocIndex::default(),
         )
+        .expect("generates")
     }
 
-    fn richtext_field() -> serde_json::Value {
-        serde_json::json!({
-            "type": "object",
-            "contentMediaType": CONTENT_MEDIA_TYPE,
-            "quillmark:shape": "blocks"
-        })
+    /// A `schema:` block of the document fields `fields`, one flow mapping a line.
+    fn document(fields: &str) -> String {
+        let fields: String = fields
+            .lines()
+            .map(|field| format!("      {}\n", field.trim()))
+            .collect();
+        format!("schema:\n  document:\n    fields:\n{fields}")
     }
+
+    const INTRO: &str = "intro: { type: richtext, shape: blocks }";
 
     #[test]
     fn content_field_becomes_a_referenced_block_with_a_bracket_window() {
-        let meta = meta_from(serde_json::json!({ "properties": { "intro": richtext_field() } }));
-        let data = serde_json::json!({ "intro": content("A **bold** intro.") });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let data = json!({ "intro": content("A **bold** intro.") });
+        let (lib, windows) = generate(&document(INTRO), &data);
 
         let block = "[\nA #strong[bold] intro.\n\n\n]";
         assert!(lib.contains(&format!("#let _qm_c0 = {block}")));
@@ -959,12 +895,11 @@ mod tests {
     /// just against the emitter's own markup.
     #[test]
     fn segment_maps_index_the_generated_lib_typ() {
-        let meta = meta_from(serde_json::json!({ "properties": { "intro": richtext_field() } }));
         let rt = quillmark_content::markdown::from_markdown("Hello **bold**.\n\nSecond para.")
             .expect("import")
             .content;
-        let data = serde_json::json!({ "intro": rt.to_value() });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let data = json!({ "intro": rt.to_value() });
+        let (lib, windows) = generate(&document(INTRO), &data);
 
         assert_eq!(windows.len(), 1);
         let cm = &windows[0];
@@ -994,19 +929,13 @@ mod tests {
 
     #[test]
     fn date_fields_lower_to_native_datetimes_beside_a_display_closure() {
-        let meta = meta_from(serde_json::json!({
-            "properties": {
-                "issued": { "type": "string", "format": "date" },
-                "at": { "type": "string", "format": "date-time" },
-                "signed": { "type": "string", "format": "date" }
-            }
-        }));
-        let data = serde_json::json!({
-            "issued": "2026-07-03",
-            "at": "2026-07-03T09:30",
-            "signed": null
-        });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let schema = document(
+            "issued: { type: date }
+             at: { type: datetime }
+             signed: { type: date }",
+        );
+        let data = json!({ "issued": "2026-07-03", "at": "2026-07-03T09:30" });
+        let (lib, windows) = generate(&schema, &data);
         // The data cell is the constructor itself: `data.issued.year()` and
         // `data.issued < data.at` are ordinary Typst.
         assert!(
@@ -1043,23 +972,17 @@ mod tests {
     /// rich types.
     #[test]
     fn nested_dates_and_content_lower_exactly_as_card_level_ones_do() {
-        let meta = meta_from(serde_json::json!({ "properties": {
-            "stamps": { "type": "array", "items": { "type": "string", "format": "date" } },
-            "contact": { "type": "object", "properties": {
-                "reply_by": { "type": "string", "format": "date" },
-                "note": richtext_field(),
-            }},
-            "rows": { "type": "array", "items": { "type": "object", "properties": {
-                "on": { "type": "string", "format": "date" },
-                "notes": richtext_field(),
-            }}},
-        }}));
-        let data = serde_json::json!({
+        let schema = document(
+            "stamps: { type: array, items: { type: date } }
+             contact: { type: object, properties: { reply_by: { type: date }, note: { type: richtext, shape: blocks } } }
+             rows: { type: array, items: { type: object, properties: { on: { type: date }, notes: { type: richtext, shape: blocks } } } }",
+        );
+        let data = json!({
             "stamps": ["2026-01-02"],
             "contact": { "reply_by": "2026-03-04", "note": content("a **nested** note") },
             "rows": [{ "on": "2026-05-06", "notes": content("row _one_") }],
         });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let (lib, windows) = generate(&schema, &data);
 
         assert!(
             lib.contains("\"stamps\": (datetime(year: 2026, month: 1, day: 2),)"),
@@ -1097,46 +1020,16 @@ mod tests {
         }
     }
 
-    /// A bad date must fail loudly at any depth, and must keep its code: a
-    /// silent blank would ship a document dated wrong.
-    #[test]
-    fn an_unparseable_nested_date_is_a_coded_render_error() {
-        let meta = meta_from(serde_json::json!({ "properties": {
-            "contact": { "type": "object", "properties": {
-                "reply_by": { "type": "string", "format": "date" },
-            }},
-        }}));
-        let data = serde_json::json!({ "contact": { "reply_by": "not-a-date" } });
-        let err = generate(&data, &meta).expect_err("a bad date stops codegen");
-        assert_eq!(err.code(), "backend::invalid_date");
-        assert!(err.to_string().contains("contact.reply_by"), "{err}");
-
-        // A blank stays `none`, so a plate's `!= none` guard is untouched.
-        let blank = serde_json::json!({ "contact": { "reply_by": "" } });
-        let (lib, _) = generate(&blank, &meta).unwrap();
-        assert!(lib.contains("\"reply_by\": none"), "{lib}");
-    }
-
     #[test]
     fn cards_carry_path_and_per_kind_ordinals() {
-        let meta = meta_from(serde_json::json!({
-            "properties": {},
-            "$defs": {
-                "note_card": {
-                    "properties": {
-                        "$body": richtext_field(),
-                        "on": { "type": "string", "format": "date" }
-                    }
-                }
-            }
-        }));
-        let data = serde_json::json!({
+        let schema = "schema:\n  document: {}\n  note:\n    body: {}\n    fields:\n      on: { type: date }\n";
+        let data = json!({
             "$cards": [
                 { "$kind": "note", "$body": content("First body"), "on": "2026-01-02" },
                 { "$kind": "note", "$body": content("Second body") }
             ]
         });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let (lib, windows) = generate(schema, &data);
         // Each instance gets its own windows, keyed by the card's full address.
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
         assert!(paths.contains(&"$cards.note.0.$body"), "{paths:?}");
@@ -1161,33 +1054,27 @@ mod tests {
     /// them.
     #[test]
     fn the_ink_table_keys_each_printable_address_and_windows_its_glyphs() {
-        let meta = meta_from(serde_json::json!({ "properties": {
-            "subject": { "type": "string" },
-            "count": { "type": "integer" },
-            "due": { "type": ["string", "null"], "format": "date" },
-            "tags": { "type": "array", "items": { "type": "string" } },
-            "unit": { "type": "string" },
-            "rows": { "type": "array", "items": { "type": "object", "properties": {
-                "org": { "type": "string" },
-            }}},
-            "grid": { "type": "object", "properties": {
-                "a": { "type": "object", "properties": { "x": { "type": "string" } } },
-            }},
-        }}));
-        let data = serde_json::json!({
+        let schema = document(
+            "subject: { type: enum, values: [Widgets] }
+             count: { type: integer }
+             due: { type: date? }
+             tags: { type: array, items: { type: enum, values: [a] } }
+             unit: { type: enum, values: [m] }
+             rows: { type: array, items: { type: object, properties: { org: { type: enum, values: [AFRL] } } } }
+             grid: { type: object, properties: { x: { type: enum, values: [\"1\"] } } }",
+        );
+        let data = json!({
             "subject": "Widgets",
             "count": -3,
-            "due": null,
             "tags": ["a", ""],
-            "unit": "",
-            "rows": [{ "org": "AFRL", "$path": "spoofed" }],
-            "grid": { "a": { "x": "1" } },
+            "rows": [{ "org": "AFRL" }],
+            "grid": { "x": "1" },
         });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let (lib, windows) = generate(&schema, &data);
 
         assert!(
-            lib.contains(r#"#let data = {("$path": "", "count": -3, "due": none, "grid": {("$path": "grid.", "a": {("$path": "grid.a.", "x": "1",)},)}, "rows": ({("$path": "rows.0.", "org": "AFRL",)},), "subject": "Widgets","#),
-            "data keys spelling `$path` are dropped: {lib}"
+            lib.contains(r#"#let data = {("$path": "", "$cards": (), "$quill": "t@0.1", "count": -3, "due": none, "grid": {("$path": "grid.", "x": "1",)}, "rows": ({("$path": "rows.0.", "org": "AFRL",)},), "subject": "Widgets","#),
+            "{lib}"
         );
         let table = lib
             .lines()
@@ -1224,52 +1111,30 @@ mod tests {
         );
         for expected in [
             ("count", r#"[#(data.at("count"))]"#),
-            ("grid.a.x", r#"[#(data.at("grid").at("a").at("x"))]"#),
+            ("grid.x", r#"[#(data.at("grid").at("x"))]"#),
             ("rows.0.org", r#"[#(data.at("rows").at(0).at("org"))]"#),
         ] {
             assert!(windows.contains(&expected), "{expected:?} in {windows:?}");
         }
-        // `data` carries `$path` with no field of its own to print.
-        let (lib, _) =
-            generate(&serde_json::json!({ "grid": { "a": { "x": "1" } } }), &meta).unwrap();
-        assert!(
-            lib.contains("#let data = {(\"$path\": \"\", \"grid\": "),
-            "{lib}"
-        );
     }
 
     /// A matrix's held set lowers its roster members in roster order and its
     /// added items after them sorted, each against its own node. Each member
     /// carries `$path` and the matrix none, and the address tables are the
-    /// schema's alone, the added step and the roster included, whatever the
-    /// data holds.
+    /// schema's alone, the added step and the roster included.
     #[test]
     fn a_matrix_lowers_in_roster_order_under_static_tables() {
-        let member = |title: bool| {
-            let mut props = serde_json::json!({ "detail": richtext_field() });
-            if title {
-                props["title"] = serde_json::json!({ "type": "string" });
-            }
-            serde_json::json!({ "type": "object", "properties": props })
-        };
-        let meta = meta_from(serde_json::json!({
-            "properties": {
-                "quals": {
-                    "type": "object",
-                    "quillmark:roster": [["dco", "DCO"], ["cyber", "Cyber"]],
-                    "properties": { "dco": member(false), "cyber": member(false) },
-                    "additionalProperties": member(true),
-                }
-            }
-        }));
-        let data = serde_json::json!({
+        let schema = document(
+            "quals: { type: matrix, open: true, members: { dco: DCO, cyber: Cyber }, properties: { detail: { type: richtext, shape: blocks } } }",
+        );
+        let data = json!({
             "quals": {
                 "wing_ig": { "title": "Wing IG", "detail": content("81 TRW") },
-                "cyber": { "detail": content("") },
-                "aide": { "title": "Aide", "detail": content("") },
+                "cyber": {},
+                "aide": { "title": "Aide" },
             }
         });
-        let (lib, windows) = generate(&data, &meta).unwrap();
+        let (lib, windows) = generate(&schema, &data);
 
         let at = |key: &str| {
             lib.find(&format!("\"{key}\": {{"))
@@ -1283,32 +1148,29 @@ mod tests {
         for path in ["quals.wing_ig.detail", "quals.wing_ig.title"] {
             assert!(paths.contains(&path), "{path} in {paths:?}");
         }
-        assert!(lib.contains("#let data = {(\"$path\": \"\", \"quals\": {(\"cyber\": {(\"$path\": \"quals.cyber.\""), "{lib}");
+        assert!(
+            lib.contains("\"quals\": {(\"cyber\": {(\"$path\": \"quals.cyber.\""),
+            "{lib}"
+        );
 
-        let tables = |lib: &str| {
-            lib.lines()
-                .find(|l| l.starts_with("#let _qm-meta"))
-                .expect("the address tables")
-                .to_string()
-        };
-        let (bare, _) = generate(&serde_json::json!({}), &meta).unwrap();
-        assert_eq!(tables(&lib), tables(&bare));
+        let tables = lib
+            .lines()
+            .find(|l| l.starts_with("#let _qm-meta"))
+            .expect("the address tables");
         for piece in [
             "\"roster\": ((\"dco\", \"DCO\",), (\"cyber\", \"Cyber\",),)",
             "\"added\": (\"props\": (\"detail\": (:), \"title\": (:),),)",
         ] {
-            assert!(tables(&lib).contains(piece), "{piece} in {}", tables(&lib));
+            assert!(tables.contains(piece), "{piece} in {tables}");
         }
     }
 
     /// Slots are located in the raw template only.
     #[test]
     fn data_containing_placeholder_text_cannot_hijack_the_splice() {
-        let meta = SchemaMeta::default();
-        let data = serde_json::json!({
-            "note": "quoting the template: {content_blocks} and {data_literal}"
-        });
-        let (lib, _) = generate(&data, &meta).unwrap();
+        let alt = "quoting the template: {content_blocks} and {data_literal}";
+        let data = json!({ "logo": { "src": "a.png", "alt": alt } });
+        let (lib, _) = generate(&document("logo: { type: image }"), &data);
         let payload = lib.find("quoting the template").expect("payload present");
         let data_binding = lib.find("#let data =").expect("data binding present");
         assert!(
@@ -1320,39 +1182,24 @@ mod tests {
     /// A reorder-only `update` must be a `Source::replace` no-op.
     #[test]
     fn reordered_input_emits_byte_identical_source() {
-        let meta = meta_from(serde_json::json!({
-            "properties": {
-                "body": richtext_field(),
-                "note": richtext_field(),
-                "issued": { "type": "string", "format": "date" },
-                "extra": { "type": "object" }
-            },
-            "$defs": {
-                "note_card": {
-                    "properties": {
-                        "$body": richtext_field(),
-                        "on": { "type": "string", "format": "date" }
-                    }
-                }
-            }
-        }));
-        let a = serde_json::json!({
-            "body": content("The body."),
+        let schema = "schema:\n  document:\n    fields:\n      lead: { type: richtext, shape: blocks }\n      note: { type: richtext, shape: blocks }\n      issued: { type: date }\n      extra: { type: object, properties: { x: { type: integer }, y: { type: integer } } }\n  note:\n    body: {}\n    fields:\n      on: { type: date }\n      tag: { type: text }\n";
+        let a = json!({
+            "lead": content("The lead."),
             "note": content("The note."),
             "issued": "2026-01-02",
             "extra": { "x": 1, "y": 2 },
             "$cards": [ { "$kind": "note", "$body": content("Card body"), "on": "2027-03-04", "tag": "t" } ]
         });
-        let b = serde_json::json!({
+        let b = json!({
             "$cards": [ { "tag": "t", "on": "2027-03-04", "$body": content("Card body"), "$kind": "note" } ],
             "extra": { "y": 2, "x": 1 },
             "issued": "2026-01-02",
             "note": content("The note."),
-            "body": content("The body.")
+            "lead": content("The lead.")
         });
 
-        let (lib_a, win_a) = generate(&a, &meta).unwrap();
-        let (lib_b, win_b) = generate(&b, &meta).unwrap();
+        let (lib_a, win_a) = generate(schema, &a);
+        let (lib_b, win_b) = generate(schema, &b);
         assert_eq!(lib_a, lib_b, "reordered input must emit identical source");
         let wa: Vec<_> = win_a.iter().map(|w| (&w.path, w.block.clone())).collect();
         let wb: Vec<_> = win_b.iter().map(|w| (&w.path, w.block.clone())).collect();

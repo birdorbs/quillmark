@@ -188,7 +188,9 @@ mod tests {
             mut warnings,
             ..
         } = test_support::compile(quill, &data, library);
-        warnings.extend(crate::content_warnings(quill.config(), &data, world.families()).1);
+        warnings.extend(
+            crate::content_warnings(&test_support::plate(quill, &data), world.families()).1,
+        );
 
         fn walk(frame: &Frame, out: &mut Vec<(String, String)>) {
             for (_, item) in frame.items() {

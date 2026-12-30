@@ -45,7 +45,7 @@ pub(crate) struct Draw<'a> {
     pub images: &'a Resolution,
     pub field: &'a str,
     pub index: &'a DocIndex,
-    pub at: Option<&'a DocPath>,
+    pub at: &'a DocPath,
     pub labels: &'a RefCell<HashSet<String>>,
 }
 
@@ -55,8 +55,8 @@ impl Draw<'_> {
     /// reference to it.
     fn claim(&self, label: &str) -> Option<String> {
         let held = self.index.held(label, self.at)?;
-        let here = Some(held.at) == self.at;
-        (here && self.labels.borrow_mut().insert(label.to_string())).then_some(held.name)
+        (held.at == self.at && self.labels.borrow_mut().insert(label.to_string()))
+            .then_some(held.name)
     }
 }
 
@@ -386,24 +386,19 @@ impl Emission {
 }
 
 /// What stops codegen mid-walk. Each carries the diagnostic code the render
-/// error reports, so folding a check into the walk does not relabel it.
+/// error reports.
 #[derive(Debug, thiserror::Error)]
 pub enum EmitError {
     /// Import already caps nesting at [`MAX_NESTING_DEPTH`], so this fires only
     /// on a hand-built content that skipped that guard.
     #[error("Nesting too deep: {depth} levels (max: {max} levels)")]
     NestingTooDeep { depth: usize, max: usize },
-    /// A non-blank date the shared parsers reject. Only a direct `update` can
-    /// deliver one: coercion parses the same way.
-    #[error("invalid date in field {field:?}: {value:?} is not a recognized date")]
-    InvalidDate { field: String, value: String },
 }
 
 impl EmitError {
     pub fn code(&self) -> &'static str {
         match self {
             EmitError::NestingTooDeep { .. } => "typst::emit",
-            EmitError::InvalidDate { .. } => "backend::invalid_date",
         }
     }
 }

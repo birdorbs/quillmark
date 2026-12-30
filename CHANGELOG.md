@@ -13,6 +13,7 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 
 - feat(core)!: a Rust `Backend` answers `refuses` for each field, slot and card kind it cannot render, and a quill that declares one fails when a session opens
 - feat(core)!: a Rust `Compiler` reads `CompileInput::plate`, a typed `Plate`, where it read plate JSON from `data`, and `LiveSession::open` takes the `Document`. `compileData` answers what it did
+- refactor(typst)!: `backend::invalid_date` is gone: a date reaches the Typst backend parsed, and one that will not parse fails validation as before
 
 ## v0.157.0 - 2026-12-30
 

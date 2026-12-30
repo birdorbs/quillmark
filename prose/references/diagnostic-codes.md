@@ -387,7 +387,6 @@ The render contract every backend shares.
 - `backend::declined_construct`
 - `backend::format_not_supported`
 - `backend::invalid_artifact_path`
-- `backend::invalid_date`
 - `backend::invalid_raster_scale`
 - `backend::page_index_out_of_bounds`
 - `backend::page_selection_not_supported`

@@ -8,14 +8,13 @@ use quillmark_content::model::{
     BlockKind, Codec, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Island, IslandType, MarkKind,
 };
 
-use quillmark_core::document::{BIBLIOGRAPHY_KEY, LABEL_KEY};
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::path::{DocPath, DocSeg};
-use quillmark_core::quill::QuillConfig;
+use quillmark_core::plate::{ContentAt, Plate};
 
 use crate::bibliography::{Bibliography, DropReason};
 
-/// What the plate JSON of one render holds for a reference to name.
+/// What the plate of one render holds for a reference to name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocIndex {
     /// Where the first thing in document order each label sits on is.
@@ -25,7 +24,7 @@ pub struct DocIndex {
     repeated: HashMap<(Option<usize>, String), DocPath>,
     /// The label of each labelled card, at its title.
     cards: HashMap<DocPath, String>,
-    /// The title of each labelled card whose plate data holds one.
+    /// The title of each labelled card that prints one.
     titles: HashMap<DocPath, Content>,
     /// The key of each bibliography entry that reads.
     keys: HashSet<String>,
@@ -50,15 +49,14 @@ impl DocIndex {
         }
     }
 
-    /// Index the plate JSON `data` of a quill of `config`, with a warning for
-    /// each label and entry a second one repeats, each entry and field that
-    /// does not read, each reference that names nothing or two things, each
-    /// labelled figure with no caption, and each text that spells a label,
-    /// a reference or a caption and is none.
-    pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
+    /// Index `plate`, with a warning for each label and entry a second one
+    /// repeats, each entry and field that does not read, each reference that
+    /// names nothing or two things, each labelled figure with no caption, and
+    /// each text that spells a label, a reference or a caption and is none.
+    pub fn read(plate: &Plate<'_>) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
-        if let Some(source) = data.get(BIBLIOGRAPHY_KEY).and_then(|v| v.as_str()) {
+        if let Some(source) = &plate.bibliography {
             let read = Bibliography::read(source);
             let at = DocPath::bibliography();
             diags.extend(read.dropped.iter().map(|d| dropped_entry(&at, d)));
@@ -67,26 +65,23 @@ impl DocIndex {
             index.keys = read.keys.into_iter().collect();
         }
         let mut refs: Vec<(DocPath, String)> = Vec::new();
-        let mut cards = labelled_cards(data).peekable();
-        config.each_plate_content(data, &mut |at, content| {
-            while let Some((label, card)) = cards.next_if(|(_, card)| card_of(card) <= card_of(at))
-            {
-                index.hold_card(label, &card, &mut diags);
+        for card in plate.every_card() {
+            if let Some(label) = &card.label {
+                index.hold_card(label, &card.path, &mut diags);
             }
-            if index.cards.contains_key(at) {
-                index.titles.insert(at.clone(), content.clone());
-            }
-            each_label(content, &mut |label| index.hold(label, at, &mut diags));
-            each_uncaptioned(content, &mut |label| diags.push(uncaptioned(at, label)));
-            let mut met = HashSet::new();
-            each_key(content, &mut |key| {
-                if met.insert(key.to_string()) {
-                    refs.push((at.clone(), key.to_string()));
+            for ContentAt { path, content, .. } in card.contents() {
+                if index.cards.contains_key(path) {
+                    index.titles.insert(path.clone(), content.clone());
                 }
-            });
-        });
-        for (label, card) in cards {
-            index.hold_card(label, &card, &mut diags);
+                each_label(content, &mut |label| index.hold(label, path, &mut diags));
+                each_uncaptioned(content, &mut |label| diags.push(uncaptioned(path, label)));
+                let mut met = HashSet::new();
+                each_key(content, &mut |key| {
+                    if met.insert(key.to_string()) {
+                        refs.push((path.clone(), key.to_string()));
+                    }
+                });
+            }
         }
         for (at, key) in &refs {
             let labelled = index.labels.contains_key(key);
@@ -115,11 +110,11 @@ impl DocIndex {
                     .with_hint(hint.to_string()),
             );
         }
-        config.each_plate_content(data, &mut |at, content| {
+        for ContentAt { path, content, .. } in plate.contents() {
             each_unread(content, &index, &mut |unread| {
-                diags.push(unread_diagnostic(at, unread));
+                diags.push(unread_diagnostic(path, unread));
             });
-        });
+        }
         (index, diags)
     }
 
@@ -131,8 +126,8 @@ impl DocIndex {
 
     /// What `label` means at `at`: its first holder in the same card, else its
     /// first in the document. `None` where nothing holds it.
-    pub fn held(&self, label: &str, at: Option<&DocPath>) -> Option<Held<'_>> {
-        let card = at.and_then(card_of);
+    pub fn held(&self, label: &str, at: &DocPath) -> Option<Held<'_>> {
+        let card = card_of(at);
         let own = self.repeated.get(&(card, label.to_string()));
         let (at, name) = match own {
             Some(own) => {
@@ -149,7 +144,7 @@ impl DocIndex {
     /// The Typst label of the card whose title is at `at`, where it has one.
     pub fn title_name(&self, at: &DocPath) -> Option<String> {
         let label = self.cards.get(at)?;
-        self.held(label, Some(at)).map(|held| held.name)
+        self.held(label, at).map(|held| held.name)
     }
 
     fn hold(&mut self, label: &str, at: &DocPath, diags: &mut Vec<Diagnostic>) {
@@ -172,10 +167,10 @@ impl DocIndex {
         }
     }
 
-    fn hold_card(&mut self, label: String, card: &DocPath, diags: &mut Vec<Diagnostic>) {
+    fn hold_card(&mut self, label: &str, card: &DocPath, diags: &mut Vec<Diagnostic>) {
         let title = card.title();
-        self.hold(&label, &title, diags);
-        self.cards.insert(title, label);
+        self.hold(label, &title, diags);
+        self.cards.insert(title, label.to_string());
     }
 
     /// Whether the bibliography holds an entry that reads under `key`.
@@ -200,20 +195,6 @@ fn card_of(at: &DocPath) -> Option<usize> {
         Some(DocSeg::Card { index, .. }) => Some(*index),
         _ => None,
     }
-}
-
-/// Each labelled card of the plate JSON `data`, its label and its path.
-fn labelled_cards(data: &serde_json::Value) -> impl Iterator<Item = (String, DocPath)> + '_ {
-    let cards = data.get("$cards").and_then(|v| v.as_array());
-    cards
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter_map(|(index, card)| {
-            let label = card.get(LABEL_KEY)?.as_str()?;
-            let kind = card.get("$kind").and_then(|k| k.as_str());
-            Some((label.to_string(), DocPath::card(kind, index)))
-        })
 }
 
 /// Call `each` on every label of `content` in the order its text runs, a
@@ -546,8 +527,7 @@ mod tests {
     fn read(quill: &Quill, md: &str) -> Vec<Diagnostic> {
         let doc = Document::parse(md).expect("parse").document;
         let today = CalendarDate::new(2026, 1, 1).unwrap();
-        let data = quill.config().compile_data(&doc, today).expect("compile");
-        DocIndex::read(quill.config(), &data).1
+        DocIndex::read(&quill.plate(&doc, today).expect("compile")).1
     }
 
     /// Each warning a document of `body` and the bibliography `references` draws, as its code,

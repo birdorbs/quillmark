@@ -4,12 +4,13 @@
 use std::collections::HashMap;
 
 use quillmark_core::error::Diagnostic;
-use quillmark_core::quill::{FileTreeNode, Quill, SchemaCodec, build_transform_schema};
+use quillmark_core::plate::Plate;
+use quillmark_core::quill::{CalendarDate, FileTreeNode, Quill};
 use typst_layout::PagedDocument;
 
+use crate::FontLibrary;
 use crate::overlay::FieldWindow;
 use crate::world::QuillWorld;
-use crate::{FontLibrary, SchemaMeta};
 
 /// A quill of `plate.typ` and `files`, each under its `/`-joined tree path,
 /// declaring `schema` (its `schema:` block).
@@ -40,10 +41,17 @@ pub(crate) const PROSE: &str =
 mod document;
 pub(crate) use document::document;
 
-/// The shape the seam carries for a richtext field.
+/// The Content-JSON a document stores for a richtext field.
 pub(crate) fn content(markdown: &str) -> serde_json::Value {
     let imported = quillmark_content::markdown::from_markdown(markdown).expect("import");
     imported.content.to_value()
+}
+
+/// The plate of [`document`].
+pub(crate) fn plate<'q>(quill: &'q Quill, data: &serde_json::Value) -> Plate<'q> {
+    let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
+    let doc = document(quill, data);
+    quill.plate(&doc, today).expect("plate")
 }
 
 pub(crate) struct Compiled {
@@ -54,11 +62,10 @@ pub(crate) struct Compiled {
 }
 
 pub(crate) fn compile(quill: &Quill, data: &serde_json::Value, library: FontLibrary) -> Compiled {
-    let plate = crate::read_plate(quill).expect("plate");
-    let schema = build_transform_schema(quill.config(), SchemaCodec::Content);
-    let meta = SchemaMeta::from_schema_json(schema.as_json());
-    let mut world = QuillWorld::new(quill, &plate, &library).expect("world");
-    let windows = world.inject_helper_package(data, &meta).expect("inject");
+    let source = crate::read_plate(quill).expect("plate source");
+    let mut world = QuillWorld::new(quill, &source, &library).expect("world");
+    let plate = plate(quill, data);
+    let windows = world.inject_helper_package(&plate).expect("inject");
     let (document, warnings) = crate::compile::compile_document(&world).expect("compile");
     Compiled {
         world,
