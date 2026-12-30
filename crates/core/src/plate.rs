@@ -725,7 +725,16 @@ fn node_in<'p, 'q>(fields: &'p [Field<'q>], address: &str) -> Option<Node<'p, 'q
                         _ => node_in(&member.fields, address),
                     })
             }
-            _ => None,
+            Value::None
+            | Value::Text(_)
+            | Value::RichText(_)
+            | Value::Integer(_)
+            | Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Enum(_)
+            | Value::Date(_)
+            | Value::DateTime(_)
+            | Value::Image(_) => None,
         }
     })
 }

@@ -86,6 +86,38 @@ fn an_attached_image_draws_and_a_missing_one_warns_on_its_path() {
     assert_eq!(images_in_pdf(&session), 2);
 }
 
+#[test]
+fn an_image_a_variant_brings_is_referenced_drawn_and_warned_of() {
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  document:\n    fields:\n      kind:\n        type: enum\n        \
+             values: [A, B]\n        variants:\n          A:\n            photo: { type: image }\n",
+        ),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+         #qm.image(qm.data, \"kind.photo\", width: 20pt)",
+    );
+    let md = "~~~\n$quill: t@0.1\nkind: { value: A, photo: { src: a.png, alt: x } }\n~~~\n";
+    let doc = Document::parse(md).expect("parse").document;
+    assert_eq!(quill.references(&doc), ["a.png"]);
+
+    let mut session = common::open_document(&quill, &doc).expect("open");
+    assert_eq!(
+        codes(session.warnings()),
+        [(
+            "image::missing".to_string(),
+            "document.kind.photo".to_string()
+        )]
+    );
+    session.attach("a.png", common::png(4, 4)).expect("attach");
+    assert_eq!(codes(session.warnings()), []);
+    assert_eq!(images_in_pdf(&session), 1);
+    let regions = session.regions();
+    assert!(
+        regions.iter().any(|r| r.field == "kind.photo"),
+        "{regions:?}"
+    );
+}
+
 /// A diagnostic's card index counts every card, though the plate holds only
 /// those of declared kinds.
 #[test]

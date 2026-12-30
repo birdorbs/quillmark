@@ -7,7 +7,10 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 **Quills**
 
 - feat(core)!: a field a quill's backend cannot render fails the load as `quill::field_unsupported`, with `backend`, `field` and `type` in its `args`. It replaces `quill::untypable_field`, `quill::image_unsupported` and `quill::open_matrix_unsupported`. A load lists every such field, where it listed the first of each sort
-- feat(typst)!: a plate no longer sees an undeclared key or a card of an undeclared kind, at any depth; both stay in the document and warn as before. `qm.data.at("$cards")` is always present
+- feat(typst)!: a plate no longer sees an undeclared key or a card of an undeclared kind, at any depth; both stay in the document and still warn as `validation::unknown_field` and `validation::unknown_card`. `qm.data.at("$cards")` is always present
+- feat(typst)!: a label on a card of an undeclared kind names nothing: a reference to it warns `ref::unresolved`, where it warned `ref::unprinted`, and a declared card with the same label takes the reference with no `label::duplicate`
+- fix(core)!: an `image` field under an enum's `variants:` draws, has a region and is named by `quill.references`, where it was skipped silently. A host supplies its attachment, and one it leaves out warns `image::missing`
+- fix(core)!: a card kind's `seed:` that names an image under `variants:` fails the load as `quill::image_literal`, as any other image in a `seed:` does. An `example:` that names one fails under that code, where it failed as `quill::example_type_mismatch`
 
 **JavaScript, Python and Rust**
 

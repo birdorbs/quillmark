@@ -3931,7 +3931,6 @@ fn literal_content(
     }
 }
 
-/// A load diagnostic for a `richtext` schema literal that failed to import.
 /// Whether the literal `value`, declared by `field`, names any image.
 fn names_image(field: &FieldSchema, value: &serde_json::Value) -> bool {
     if matches!(field.r#type, FieldType::Image) {
@@ -3958,6 +3957,7 @@ fn image_literal_error(slot: &str, label: &str) -> Diagnostic {
     )
 }
 
+/// A load diagnostic for a `richtext` schema literal that failed to import.
 fn richtext_literal_error(label: &str, reason: &str) -> Diagnostic {
     literal_error("richtext", label, reason)
 }
