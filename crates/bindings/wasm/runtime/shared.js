@@ -11,7 +11,7 @@ import { toModuleSource } from '#quillmark-env';
  */
 export const BUILT_IN_FORMATS = {
 	typst: ['pdf', 'svg', 'png', 'docx'], // crates/backends/typst/src/lib.rs
-	acroform: ['pdf'] // crates/backends/acroform/src/lib.rs
+	acroform: ['pdf', 'png'] // crates/backends/acroform/src/lib.rs
 };
 
 /**

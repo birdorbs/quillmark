@@ -23,9 +23,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # The raster behind the canvas paint seam (`render_rgba`) and PNG output, over
 # the stamped PDF. Always linked: canvas paint is unconditional, so the raster
-# tree is not feature-gated. (The no-features WASM `core` build excludes the whole acroform
-# crate, so hayro never reaches it.) The version is the one `typst-render`
-# links, so a build with both backends carries one copy.
+# tree is not feature-gated. (The no-features WASM `core` build excludes the
+# whole acroform crate, so hayro never reaches it.) The version is the one
+# `typst-render` links, so a build with both backends carries one copy.
 hayro = "0.7.1"
 
 [dev-dependencies]
