@@ -625,7 +625,18 @@ impl Field<'_> {
                 path: &self.path,
                 content,
             }),
-            _ => None,
+            Value::None
+            | Value::Integer(_)
+            | Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Enum(_)
+            | Value::Variant { .. }
+            | Value::Date(_)
+            | Value::DateTime(_)
+            | Value::Image(_)
+            | Value::Array(_)
+            | Value::Object(_)
+            | Value::Matrix(_) => None,
         }
     }
 }
