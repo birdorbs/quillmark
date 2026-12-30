@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.157.0 - 2026-12-30
+
+- chore(release): quillmark-docx v1.2.3 (#3182)
+- feat(core)!: a card takes a label, and a reference to one prints as its title does (#3181)
+- feat!: a content write's receipt carries its inverse, and `invert` is gone (#3180)
+- feat(core)!: a document has one bibliography, a slot beside its title and body (#3178)
+- fix(docx): a content-sized column holds figures as Word draws them (#3177)
+- fix(docx): a drawing above a table that opens the page is anchored above it (#3176)
+- fix(docx): a list marker set left of the text edge hangs there (#3175)
+- fix(docx): a row whose cells each hold one unbreakable block is kept whole (#3174)
+- docs(quills): a warning from `qm.warn` has to be placed (#3173)
+- fix(acroform): a check warns of an unknown `Form.yaml` key (#3172)
+- fix(typst): alt text a plate passes to `qm.image` answers `image::no_alt` (#3171)
+- fix(typst): the ink of a blank enum is `none` (#3170)
+- fix(typst): an unnumbered heading follows `set heading(offset: ..)` (#3169)
+- fix(content): an email autolink links to `mailto:` (#3168)
+- feat(core)!: a card kind with no body draws no warning (#3165)
+- docs: conform a stored document before storing it again (#3166)
+- fix(web): the demo's download menu scrolls with the page (#3167)
+- docs: show the real editor in the README and frame the certificate plainly (#3163)
+- fix(web): keep the demo's document menu closed on iOS and open phones on the editor (#3161)
+- feat(web): the demo's paper is written in section cards (#3162)
+- fix(web): the home page's demos open on the 0.156 engine
+- chore(web): upgrade editor dependencies (#3159)
+- docs: design a new document with the Claude Code plugin (#3153)
+
 ## v0.156.0 - 2026-12-27
 
 Upgrade path: [0.155 → 0.156](docs/migrations/0.155-to-0.156.md). The main card is the document card: a quill declares `schema.document` where it declared `schema.main`, addresses start at `document`, and a document's title is written `# document :: Title`. A plain `#` in a text is an ordinary level 1 heading. A blank title prints nothing. Every quill needs the rename, released versions included. Stored documents stay `quillmark/document@0.155.0`, but a row stored before 0.155 that never set its title loses its quill's default for good if it is stored again without `quill.conform`, so conform each row as you load it.
