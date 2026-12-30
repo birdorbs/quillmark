@@ -2,8 +2,8 @@
 //! value the step before it left; [`apply`] runs them all or none, holds each
 //! step to what [`Content::check`] asks of what it touched and the whole
 //! change to [`Content::validate`], and returns the change in its normalized
-//! form. [`invert`] reads back the inverse each step gives as it applies;
-//! [`compose`] and [`map_pos`] are pure helpers over changes.
+//! form beside its inverse, which each step gives as it applies; [`compose`]
+//! and [`map_pos`] are pure helpers over changes.
 
 use crate::anchors::AnchorContext;
 use crate::draft::{Draft, HeldTwice};
@@ -244,6 +244,9 @@ pub struct Applied {
     /// staying path-only, and a container step removing each container the
     /// change left unused.
     pub applied: Change,
+    /// The change that takes `content` back to the value `applied` read, its
+    /// ids those of that value; no steps where the two are equal.
+    pub inverse: Change,
     /// Each anchor the value held before and holds nowhere after, unless an
     /// `anchor` step removed it, as it read before, in reading order.
     pub dropped: Vec<Dropped>,
@@ -343,24 +346,11 @@ impl Splice {
 }
 
 /// Run `change` on `before`, all or none: the value it leaves, the change in
-/// its normalized form and what it dropped, or the first step that fails.
+/// its normalized form, its inverse and what it dropped, or the first step
+/// that fails.
 pub fn apply(before: &Content, change: &Change) -> Result<Applied, ApplyError> {
-    Ok(applying(before, change, false)?.0)
-}
-
-/// The change that undoes `change` on the value it applies to: the inverse
-/// each step gave as it applied, last first.
-pub fn invert(change: &Change, before: &Content) -> Result<Change, ApplyError> {
-    Ok(applying(before, change, true)?.1)
-}
-
-fn applying(
-    before: &Content,
-    change: &Change,
-    undo: bool,
-) -> Result<(Applied, Change), ApplyError> {
     let crate::mint::Filled { change, minted } = crate::mint::fill(change, &[before])?;
-    let mut run = Run::new(undo);
+    let mut run = Run::new(true);
     let mut draft = Draft::new(before.clone());
     let (mut applied, mut groups) = run.level(&mut draft, &change.steps)?;
     let mut content = draft.finish();
@@ -377,9 +367,7 @@ fn applying(
         .collect();
     for k in unused {
         applied.push(Step::Container(ContainerStep::Remove { id: k.id.clone() }));
-        if undo {
-            groups.push(vec![Step::Container(ContainerStep::Set(k))]);
-        }
+        groups.push(vec![Step::Container(ContainerStep::Set(k))]);
     }
     content.order_containers(true);
     if let Err(Invariant::DuplicateId { id }) = content.check_anchor_ids(&mut HashSet::new()) {
@@ -402,19 +390,20 @@ fn applying(
     };
     let applied = Change { steps: applied };
     let moved = moved_anchors(before, &content, &applied, &run);
-    let inverse = Change {
-        steps: groups.into_iter().rev().flatten().collect(),
-    };
-    Ok((
-        Applied {
-            content,
-            applied,
-            dropped,
-            moved,
-            minted,
+    let inverse = match content == *before {
+        true => Change::default(),
+        false => Change {
+            steps: groups.into_iter().rev().flatten().collect(),
         },
+    };
+    Ok(Applied {
+        content,
+        applied,
         inverse,
-    ))
+        dropped,
+        moved,
+        minted,
+    })
 }
 
 /// The text `change`'s top-level splices inserted that survives in `after`,

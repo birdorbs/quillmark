@@ -1014,7 +1014,8 @@ impl PyDocument {
 
     /// **Apply** `change` to the value at `field` on `card`, all its steps or
     /// none, and return the receipt: `applied` (the change in its normalized
-    /// form, which `invert` undoes), `hash` (the next write's `base`),
+    /// form), `inverse` (the change that takes the value back, applied with
+    /// `hash` for its `base`), `hash` (the next write's `base`),
     /// `dropped_anchors`, `moved_anchors`, `warnings` and `minted`, each placeholder id the change gave a record mapped to the id
     /// the write minted. `base` is the hash the writer read
     /// (`hash_at`); pass it. A value that hashes otherwise raises
@@ -1466,7 +1467,8 @@ impl PyWriter {
     ///
     /// Returns the receipt a content write answers, as `Document.revise` does:
     /// `applied`, the change from the value before (a `text` field's is one
-    /// splice over its literal text); `hash`; `dropped_anchors` and
+    /// splice over its literal text); `inverse`, the change back to it;
+    /// `hash`; `dropped_anchors` and
     /// `moved_anchors`; `warnings`, the import's `parse::dropped_construct` as
     /// `Diagnostic` objects anchored at the value.
     ///

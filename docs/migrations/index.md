@@ -24,7 +24,7 @@ The guides for steps up to 0.133 are in the repository at [v0.140.0](https://git
 
 | Step | What changes |
 |---|---|
-| [0.156 → 0.157](0.156-to-0.157.md) | A document has one bibliography, declared as `bibliography:` on `document` and written under `$bibliography`. A quill with a field of `type: bibliography` fails to load. Stored documents move to `@0.157.0`. |
+| [0.156 → 0.157](0.156-to-0.157.md) | A document has one bibliography, declared as `bibliography:` on `document` and written under `$bibliography`. A quill with a field of `type: bibliography` fails to load. Stored documents move to `@0.157.0`. `invert` is gone: a write's receipt carries `inverse`. |
 | [0.155 → 0.156](0.155-to-0.156.md) | The main card is the document card: `schema.main` in a quill fails to load and is written `schema.document`, addresses start at `document`, `doc.main` is `doc.documentCard`, and a title is written `# document :: Title`. A blank title prints nothing, and a title's `default:` only fills in rows stored before 0.155, so `quill.conform` each row before storing it again. |
 | [0.154 → 0.155](0.154-to-0.155.md) | A document and its cards open on `#` lines, and the old Markdown form fails to parse: a script converts files. Cards have titles. Stored documents move to `@0.155.0`. |
 | [0.153 → 0.154](0.153-to-0.154.md) | Stored documents move to `@0.154.0`; blank `Quill.yaml` keys fail; `set` returns an object; `qmcli` is gone. |

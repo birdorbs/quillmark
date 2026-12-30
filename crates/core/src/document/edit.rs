@@ -1446,9 +1446,9 @@ impl Card {
     }
 
     /// [`revise`](Self::revise) of the body with no base: the one revise at
-    /// [`Target::Body`](super::Target::Body), its receipt's `applied` counted
-    /// in scalars on the body it read, which
-    /// [`Receipt::in_units`](super::Receipt::in_units) converts.
+    /// [`Target::Body`](super::Target::Body), its receipt's changes counted
+    /// in scalars, which [`Receipt::in_units`](super::Receipt::in_units)
+    /// converts.
     pub(crate) fn revise_body(
         &mut self,
         body: impl Into<String>,
@@ -1493,7 +1493,10 @@ impl Card {
     /// codec `schema` declares, then the conform
     /// [`commit_field`](Self::commit_field) runs. Returns the
     /// [`Receipt`](super::Receipt), and leaves the field unchanged on any error. A
-    /// `text` field imports no markdown, so its receipt holds no warning.
+    /// `text` field imports no markdown, so its receipt holds no warning. A
+    /// title under a `text` field is revised in its plain words, which the
+    /// receipt's `applied` counts over; its `inverse` restores the title as
+    /// stored, formatting included.
     ///
     /// **Hidden** on the same terms as [`commit_field`](Self::commit_field): its
     /// door is
@@ -1522,15 +1525,20 @@ impl Card {
             // The title's own words leave its formatting be.
             if titled && revised.content == before {
                 let hash = self.hash_now(target, &self.read(target)?);
-                return super::write::receipt(before.clone(), &before, hash, Vec::new());
+                return super::write::receipt(before.clone(), before, hash, Vec::new());
             }
+            let title = titled.then(|| self.read(target)).transpose()?;
             let stored = QuillValue::from_json(revised.content.to_value());
-            return self.revising(target, before, Vec::new(), |card| {
+            let receipt = self.revising(target, before, Vec::new(), |card| {
                 card.payload_mut()
                     .insert(name.to_string(), stored)
                     .map(|_| ())
                     .map_err(EditError::InvalidPayload)
-            });
+            })?;
+            return match title {
+                Some(title) => receipt.restoring(&self.read(target)?, &title),
+                None => Ok(receipt),
+            };
         }
         let FieldType::RichText { shape } = schema.r#type else {
             return Err(EditError::FieldNotContent {

@@ -11,7 +11,6 @@ use crate::types::Diagnostic;
 use quillmark_content::blocks::BlockOp;
 use quillmark_content::change::{self, Assoc, Change};
 use quillmark_content::markdown::ImportWarning;
-use quillmark_content::mint;
 use quillmark_content::model::Content;
 use quillmark_content::structural::{self, StructuralEdit, Wrap};
 use quillmark_content::units::{self, Utf16};
@@ -204,9 +203,15 @@ export type Step =
     | { nested: { island: string; slot: string; change: Change } };
 
 /**
- * What a write did. `applied` is the change in its normalized form, which
- * `invert(applied, before)` undoes; `hash` is the value's new hash, the next
- * write's `base`. `droppedAnchors` names each anchor the value held and holds
+ * What a write did. `applied` is the change in its normalized form; `inverse`
+ * the change that takes the value back to the one the write read: applied with
+ * `base: hash` it undoes the write, and its own receipt's `inverse` redoes it.
+ * It has no steps where the write changed nothing. It restores the value, not
+ * whether the field is present: undoing the first write to an absent field
+ * leaves it holding empty content until `removeField`. One of more than 16384
+ * steps, as a rewrite of a long value answers, is refused with
+ * `edit::too_many_steps`, so a host keeps the value itself to undo that. `hash` is the value's new
+ * hash, the next write's `base`. `droppedAnchors` names each anchor the value held and holds
  * nowhere now, as it read before: every one a `revise` or `replace` lost, and
  * for an `apply` every one but those its `anchor` steps removed.
  * `movedAnchors` names each surviving one the write moved, a point included,
@@ -222,6 +227,7 @@ export type Step =
  */
 export interface Receipt {
     applied: Change;
+    inverse: Change;
     hash: string;
     droppedAnchors: DroppedAnchor[];
     movedAnchors: MovedAnchor[];
@@ -352,6 +358,7 @@ export interface Repaired {
 #[serde(rename_all = "camelCase")]
 pub(super) struct ReceiptJs {
     applied: Value,
+    inverse: Value,
     hash: String,
     dropped_anchors: Vec<DroppedAnchorJs>,
     moved_anchors: Vec<MovedJs>,
@@ -597,6 +604,7 @@ pub(super) fn receipt_js(
     let warnings = super::diags(receipt.diagnostics(Some(path)));
     ReceiptJs {
         applied: receipt.applied.to_value(),
+        inverse: receipt.inverse.to_value(),
         hash: receipt.hash,
         dropped_anchors: receipt
             .dropped_anchors
@@ -1063,25 +1071,6 @@ fn string_opt(opts: &JsValue, key: &str, verb: &str) -> Result<Option<String>, J
     v.as_string().map(Some).ok_or_else(|| {
         WasmError::from(format!("{verb}: {key} must be a string when given")).to_js_value()
     })
-}
-
-/// The change that undoes `change` on `before`, a placeholder in `change`
-/// read as the id a write of it to `before` mints. Throws
-/// `edit::content_apply` where `change` does not apply to `before`.
-#[wasm_bindgen(js_name = invert, unchecked_return_type = "Change")]
-pub fn invert(
-    #[wasm_bindgen(unchecked_param_type = "Change")] change: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "Content")] before: JsValue,
-) -> Result<JsValue, JsValue> {
-    let before = content_in(before, "invert")?;
-    let change = mint::fill(&change_in(change, "invert")?, &[&before]).map_err(apply_error)?;
-    let change = units::change_to_scalars(&change.change, &before, Utf16).map_err(apply_error)?;
-    let after = change::apply(&before, &change)
-        .map_err(apply_error)?
-        .content;
-    let undo = change::invert(&change, &before).map_err(apply_error)?;
-    let undo = units::change_from_scalars(&undo, &after, Utf16).map_err(apply_error)?;
-    serialize_or_throw(&undo.to_value(), "invert")
 }
 
 /// A change taking `before` to `after`, word-aligned, for a writer with no

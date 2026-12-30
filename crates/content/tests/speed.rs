@@ -7,7 +7,7 @@
 //! characters. Import, decode and repair stay linear on each shape that would
 //! make a pass over the whole text per construct quadratic.
 
-use quillmark_content::change::{AnchorStep, Change, MarkStep, Splice, Step, apply, invert};
+use quillmark_content::change::{AnchorStep, Change, MarkStep, Splice, Step, apply};
 use quillmark_content::diff::{diff, replace, revise};
 use quillmark_content::markdown::{from_markdown, to_markdown, to_markdown_annotated};
 use quillmark_content::model::{Anchor, Block, BlockKind, Content, ISLAND_SLOT, Mark, MarkKind};
@@ -108,25 +108,19 @@ fn gate(limits: &[(&str, f64)], took: &[f64]) {
     assert!(over.is_empty(), "past budget: {}", over.join(", "));
 }
 
-/// The 288k-character case's limits in milliseconds: five times the targets
-/// of 100 to apply and 200 to invert, and about ten times what a laptop takes
+/// The 288k-character case's limits in milliseconds: five times the target
+/// of 100 to apply, its inverse included, and about ten times what a laptop takes
 /// for the rest, which a pass that walks the whole text per step overruns.
-const BUDGET: [(&str, f64); 4] = [
-    ("apply", 500.0),
-    ("invert", 1000.0),
-    ("diff", 1500.0),
-    ("utf16", 500.0),
-];
+const BUDGET: [(&str, f64); 3] = [("apply", 500.0), ("diff", 1500.0), ("utf16", 500.0)];
 
 #[test]
 #[ignore = "a release-build timing, run on its own"]
-fn a_long_change_applies_inverts_and_diffs_in_time() {
+fn a_long_change_applies_and_diffs_in_time() {
     let d = document(4000);
     let mine = change(&d, "holds", "carries", "m");
     let after = apply(&d, &mine).unwrap().content;
     let took = [
         time(|| apply(&d, &mine).unwrap()),
-        time(|| invert(&mine, &d).unwrap()),
         time(|| apply(&d, &diff(&d, &after).unwrap()).unwrap()),
         time(|| {
             change_to_scalars(&change_from_scalars(&mine, &d, Utf16).unwrap(), &d, Utf16).unwrap()

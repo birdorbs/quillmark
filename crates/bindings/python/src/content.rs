@@ -108,6 +108,7 @@ pub(crate) fn receipt_to_py<'py>(
         .collect();
     let out = PyDict::new(py);
     out.set_item("applied", json_to_py(py, &receipt.applied.to_value())?)?;
+    out.set_item("inverse", json_to_py(py, &receipt.inverse.to_value())?)?;
     out.set_item("hash", receipt.hash)?;
     out.set_item(
         "dropped_anchors",
@@ -120,20 +121,6 @@ pub(crate) fn receipt_to_py<'py>(
     out.set_item("warnings", warnings)?;
     out.set_item("minted", receipt.minted)?;
     Ok(out)
-}
-
-/// The change that undoes `change` on `before`. Raises `QuillmarkError`
-/// (`edit::content_apply`) where `change` does not apply to `before`.
-#[pyfunction]
-pub fn invert<'py>(
-    py: Python<'py>,
-    change: &Bound<'_, PyAny>,
-    before: &Bound<'_, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let before = content_from_py(before, "invert")?;
-    let change = change_from_py(change, "invert")?;
-    let undo = change::invert(&change, &before).map_err(change_error)?;
-    json_to_py(py, &undo.to_value())
 }
 
 /// A change taking `before` to `after`, word-aligned, for a writer with no

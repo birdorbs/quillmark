@@ -3,14 +3,14 @@ its producers `revise` and `replace`, the reads, and the pure helpers over
 changes. Offsets count code points."""
 
 import pytest
-from quillmark import Document, diff, export_markdown, import_markdown, invert, is_inline, is_lines, is_plain, normalize, repair
+from quillmark import Document, diff, export_markdown, import_markdown, is_inline, is_lines, is_plain, normalize, repair
 
 from conftest import raises_edit_code
 
 MD = "~~~yaml\n$quill: test_quill\n~~~\n\nhello world\n"
 
 
-def test_a_receipt_carries_the_normalized_change_which_invert_undoes():
+def test_a_receipt_carries_the_normalized_change_and_the_inverse_that_undoes_it():
     doc = Document.parse(MD)
     before = doc.read()
     base = doc.hash_at()
@@ -22,8 +22,11 @@ def test_a_receipt_carries_the_normalized_change_which_invert_undoes():
         doc.apply({"steps": [{"splice": {"at": 0, "insert": "XX "}}]}, base=base)
     assert doc.hash_at() == receipt["hash"]
     assert err.value.diagnostics[0].args == {"current": receipt["hash"]}
-    doc.apply(invert(receipt["applied"], before), base=receipt["hash"])
+    after = doc.read()
+    undone = doc.apply(receipt["inverse"], base=receipt["hash"])
     assert doc.read() == before
+    doc.apply(undone["inverse"], base=undone["hash"])
+    assert doc.read() == after
 
 
 def test_a_refused_change_writes_nothing():

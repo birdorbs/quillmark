@@ -12,7 +12,6 @@ import {
   importMarkdown,
   exportMarkdown,
   normalize,
-  invert,
   diff,
   diffRange,
   inheritedMarks,
@@ -502,12 +501,12 @@ Kinded card.
 })
 
 // The write primitive and its pure helpers: `apply` runs a change all or
-// none, its receipt's `applied` inverts, and `diff` answers without a
+// none, its receipt's `inverse` undoes it, and `diff` answers without a
 // document.
 describe('Document apply: the write primitive', () => {
   const blankDoc = () => Document.parse('~~~yaml\n$quill: commit_test\n~~~\n\nBody.')
 
-  it('a receipt carries the normalized change, which invert undoes, and the next base', () => {
+  it('a receipt carries the normalized change, the inverse that undoes it, and the next base', () => {
     const doc = blankDoc()
     const before = doc.read({})
     const base = doc.hash({})
@@ -518,14 +517,18 @@ describe('Document apply: the write primitive', () => {
     expect(stale.diagnostics[0].args).toEqual({ current: receipt.hash })
     expect(() => doc.apply({}, { steps: [] }, { baseMarkdown: 'Body.' })).toThrow(/unknown key `baseMarkdown`/)
 
-    doc.apply({}, invert(receipt.applied, before), { base: receipt.hash })
+    const after = doc.read({})
+    const undone = doc.apply({}, receipt.inverse, { base: receipt.hash })
     expect(doc.read({})).toEqual(before)
+    doc.apply({}, undone.inverse, { base: undone.hash })
+    expect(doc.read({})).toEqual(after)
+    doc.replace({}, before)
 
-    // The change as written, its new block under a placeholder, inverts too.
+    // The change as written, its new block under a placeholder, undoes too.
     const written = { steps: [{ splice: { at: 4, delete: '', insert: '\n', blocks: [{ id: '?0', kind: 'para' }] } }] }
-    doc.apply({}, written)
+    const opened = doc.apply({}, written)
     expect(doc.read({}).blocks).toHaveLength(2)
-    doc.apply({}, invert(written, before))
+    doc.apply({}, opened.inverse)
     expect(doc.read({})).toEqual(before)
   })
 
