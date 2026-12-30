@@ -171,14 +171,10 @@ pub(crate) fn apply_producer_stamp(
 
 /// Map one `char` to its WinAnsi (CP1252) byte, or `None` when WinAnsi cannot
 /// represent it. Pairs with a base-14 font declaring `/Encoding
-/// /WinAnsiEncoding`, which an appearance stream needs because it draws text
-/// itself instead of leaving a UTF-16 `/V` for the viewer.
-fn winansi_byte(c: char) -> Option<u8> {
+/// /WinAnsiEncoding`.
+pub(crate) fn winansi_byte(c: char) -> Option<u8> {
     let cp = c as u32;
     match cp {
-        // No face has a glyph for a tab, which a viewer sets as a gap, nor for
-        // a line break inside a line.
-        0x09 | 0x0A | 0x0D => Some(b' '),
         // ASCII and the upper Latin-1 range are identity-mapped in WinAnsi.
         0x20..=0x7E | 0xA0..=0xFF => Some(cp as u8),
         // The CP1252 `0x80..=0x9F` block holds typographic punctuation at code
@@ -216,33 +212,6 @@ fn winansi_byte(c: char) -> Option<u8> {
     }
 }
 
-/// How many characters of `s` a baked appearance draws as `?`: those WinAnsi
-/// (CP1252) cannot represent.
-pub(crate) fn unencodable_chars(s: &str) -> usize {
-    s.chars().filter(|&c| winansi_byte(c).is_none()).count()
-}
-
-/// The text WinAnsi `bytes` stand for: the inverse of [`winansi_encode`] over
-/// every byte it emits.
-pub(crate) fn winansi_decode(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|&b| match b {
-            0x80..=0x9F => (0x0152..=0x2122)
-                .filter_map(char::from_u32)
-                .find(|&c| winansi_byte(c) == Some(b))
-                .unwrap_or('?'),
-            _ => char::from(b),
-        })
-        .collect()
-}
-
-/// Transcode `s` to WinAnsi (CP1252) bytes, substituting `?` for any code point
-/// WinAnsi cannot represent.
-pub(crate) fn winansi_encode(s: &str) -> Vec<u8> {
-    s.chars().map(|c| winansi_byte(c).unwrap_or(b'?')).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,21 +225,6 @@ mod tests {
         let mut next = MAX_ID;
         assert_eq!(alloc_id(&mut next).unwrap(), MAX_ID);
         assert_eq!(alloc_id(&mut next).unwrap_err().code, CODE_PARSE);
-    }
-
-    #[test]
-    fn winansi_encodes_cp1252_and_decodes_it_back() {
-        let bytes = [b'c', 0xE9, 0x97, 0x92, 0x80, 0x9F];
-        assert_eq!(winansi_encode("cé—’€Ÿ"), bytes);
-        assert_eq!(winansi_decode(&bytes), "cé—’€Ÿ");
-    }
-
-    #[test]
-    fn winansi_unmappable_becomes_question_mark() {
-        assert_eq!(winansi_encode("日本語"), b"???");
-        assert_eq!(winansi_encode("a😀b"), b"a?b");
-        assert_eq!(winansi_encode("a\u{1}\tb\u{7F}"), b"a? b?");
-        assert_eq!(unencodable_chars("a\u{1}\tb\u{7F}\r\n"), 2);
     }
 
     #[test]

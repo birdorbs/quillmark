@@ -1,10 +1,11 @@
 //! Write a fresh `/AcroForm` (and an `/Info` `/Producer` stamp) onto a base PDF
 //! via one incremental-update append.
 //!
-//! The fields are real and carry `/NeedAppearances`, so a viewer that
-//! synthesizes appearances owns how a value looks and refits it as the user
-//! types. Each widget also carries the baked `/AP` [`appearance`] draws, so a
-//! consumer that synthesizes nothing shows the value rather than an empty box.
+//! The fields are real, and each widget carries the baked `/AP` [`appearance`]
+//! draws, so every viewer opens on the page Quillmark drew. A viewer redraws a
+//! box when someone edits it, from the `/DA` size that has it refit as they
+//! type. `/NeedAppearances`, which has a viewer redraw every box on opening, is
+//! written only where some value holds a character no face here draws.
 //!
 //! The background owns the visual chrome, so a widget is a transparent input over
 //! it: no borders, no fills, black text.
@@ -22,6 +23,7 @@ use quillmark_core::region::RenderedRegion;
 
 use crate::appearance::{self, Appearance, Normal};
 use crate::error::PdfError;
+use crate::face::{Face, Subsets, undrawable_chars};
 use crate::reader::{
     ObjectIndex, UpdatedObject, array_elements, as_dict, is_name, parse_indirect_ref,
     set_dict_value,
@@ -307,6 +309,7 @@ pub fn stamp(
             }
         };
 
+        let mut subsets = Subsets::default();
         // Grouped by page for the page-side `/Annots`.
         let mut widgets_by_page: Vec<Vec<u32>> = vec![Vec::new(); page_count];
         for (at, ((spec, &wid), &parent)) in
@@ -315,9 +318,15 @@ pub fn stamp(
             let struct_parent = struct_parents.as_ref().map(|keys| keys[at]);
             widgets_by_page[spec.page].push(wid);
             let page_ref = to_ref(pages[spec.page].id)?;
-            let normal = match appearance::of(spec).zip(registered_font(&fonts, &font_ids, spec)) {
+            let normal = match appearance::of(spec, &mut subsets)
+                .zip(registered_font(&fonts, &font_ids, spec))
+            {
                 None => None,
-                Some((Normal::Value(ap), font)) => {
+                Some((Normal::Value(ap, face), font)) => {
+                    let font = match face {
+                        Face::Standard(_) => font,
+                        Face::Embedded(font) => subsets.font_id(font, &mut up.next_id)?,
+                    };
                     Some(NormalRef::Stream(bake(&mut up, &ap, font)?))
                 }
                 Some((Normal::States { on, off }, font)) => Some(match opts.states {
@@ -365,6 +374,9 @@ pub fn stamp(
                 .push(type1_font_object(fid, base_font, font_encoding(resource))?);
         }
 
+        let embedded = subsets.objects(&mut up.next_id)?;
+        up.objects.extend(embedded);
+
         let has_signature = fields
             .iter()
             .any(|f| matches!(f.field_type, FieldType::Signature));
@@ -379,7 +391,9 @@ pub fn stamp(
             if has_signature {
                 form.sig_flags(SigFlags::SIGNATURES_EXIST);
             }
-            form.pair(Name(b"NeedAppearances"), true);
+            if fields.iter().any(draws_short) {
+                form.pair(Name(b"NeedAppearances"), true);
+            }
             form.default_appearance(Str(DEFAULT_APPEARANCE));
             // /DR << /Font << /Helv <font> .. >> >>
             {
@@ -474,7 +488,19 @@ fn holds_a_widget<'a>(idx: &ObjectIndex<'a>, page: &'a [u8]) -> Result<bool, Pdf
     Ok(false)
 }
 
-/// Write `ap` as a fresh object selecting the registered face `font_id`, and
+/// Whether the baked appearance shows `?` for part of `spec`'s value, which a
+/// viewer with a font for it can draw whole.
+fn draws_short(spec: &FieldSpec) -> bool {
+    matches!(
+        spec.field_type,
+        FieldType::Text { .. } | FieldType::Choice { .. }
+    ) && spec
+        .value
+        .as_deref()
+        .is_some_and(|value| undrawable_chars(spec.font, value) > 0)
+}
+
+/// Write `ap` as a fresh object selecting the face written as `font_id`, and
 /// return its id.
 fn bake(up: &mut PdfUpdate, ap: &Appearance, font_id: u32) -> Result<u32, PdfError> {
     let id = alloc_id(&mut up.next_id)?;

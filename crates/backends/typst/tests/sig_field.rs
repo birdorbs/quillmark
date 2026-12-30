@@ -36,7 +36,6 @@ Page 2.
 "#;
     let (doc, af, widgets) = acroform(plate, &serde_json::json!({}));
     assert_eq!(af.get(b"SigFlags").unwrap().as_i64().unwrap(), 1);
-    assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
     assert_eq!(widgets.len(), 2);
 
     let to_f64 = |o: &lopdf::Object| -> f64 {

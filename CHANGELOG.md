@@ -12,6 +12,12 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 - fix(core)!: an `image` field under an enum's `variants:` draws, has a region and is named by `quill.references`, where it was skipped silently. A host supplies its attachment, and one it leaves out warns `image::missing`
 - fix(core)!: a card kind's `seed:` that names an image under `variants:` fails the load as `quill::image_literal`, as any other image in a `seed:` does. An `example:` that names one fails under that code, where it failed as `quill::example_type_mismatch`
 
+**PDF forms**
+
+- fix(pdf): a filled box prints every Latin, Greek and Cyrillic letter, where "Łukasz Nguyễn" printed as "?ukasz Nguy?n". A value with a letter outside Windows-1252 embeds the glyphs it uses, and one with a CJK character or an emoji still prints `?` and warns
+- fix(pdf): a PDF viewer shows each box as Quillmark drew it until someone edits it, where many redrew every box on opening, at a size of their own. The file no longer sets `/NeedAppearances`, unless a value holds a character that prints as `?`: a tool that writes `/V` into a rendered form has to draw the box's appearance too, or set the flag
+- fix(pdf): a `qm.form-field` with `align: "center"` or `"right"` is drawn so, where only a viewer that redrew it justified it
+
 **JavaScript, Python and Rust**
 
 - feat(core)!: a Rust `Backend` answers `refuses` for each field, slot and card kind it cannot render, and a quill that declares one fails when a session opens

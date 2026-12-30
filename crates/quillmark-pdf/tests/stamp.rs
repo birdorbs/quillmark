@@ -120,7 +120,10 @@ fn id_at(doc: &Document, dict: &Dictionary, path: &str) -> ObjectId {
 fn stamps_all_four_field_types_into_valid_acroform() {
     let (doc, af, by_name) = stamped(&all_four_fields());
 
-    assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
+    assert!(
+        !af.has(b"NeedAppearances"),
+        "a viewer keeps the drawn values until one is edited"
+    );
     assert!(af.get(b"SigFlags").is_err(), "no signature → no SigFlags");
 
     at(&doc, &af, "DR/Font/Helv");
@@ -581,13 +584,17 @@ fn a_value_is_baked_into_the_widgets_own_appearance_stream() {
 #[test]
 fn a_non_winansi_value_draws_substituted_while_the_field_keeps_it_whole() {
     let value = "\u{65e5}\u{672c} Caf\u{e9}";
-    let (doc, _, w) = stamped(&[text_field(
+    let (doc, af, w) = stamped(&[text_field(
         "FullName",
         "full_name",
         0,
         [180.0, 700.0, 520.0, 720.0],
         value,
     )]);
+    assert!(
+        af.get(b"NeedAppearances").unwrap().as_bool().unwrap(),
+        "a viewer with a font for the rest may draw it"
+    );
 
     let drawn = normal_appearance(&doc, &w["FullName"]).expect("an appearance");
     let want: &[u8] = &[b'?', b'?', b' ', b'C', b'a', b'f', 0xE9];
@@ -606,6 +613,69 @@ fn a_non_winansi_value_draws_substituted_while_the_field_keeps_it_whole() {
         utf16be.as_slice(),
         "/V is the source of truth and keeps every code point"
     );
+}
+
+#[test]
+fn a_name_outside_winansi_is_drawn_whole_in_an_embedded_face_both_boxes_share() {
+    let rects = [[180.0, 700.0, 520.0, 720.0], [180.0, 660.0, 520.0, 680.0]];
+    let (doc, af, w) = stamped(&[
+        text_field("Name", "name", 0, rects[0], "Łukasz Nguyễn"),
+        text_field("Again", "again", 0, rects[1], "Đặng"),
+        text_field("Plain", "plain", 0, [180.0, 620.0, 520.0, 640.0], "Señor"),
+    ]);
+    assert!(!af.has(b"NeedAppearances"), "nothing is left to redraw");
+
+    let drawn = |name: &str| normal_appearance(&doc, &w[name]).expect("an appearance");
+    let font_id = id_at(&doc, &drawn("Name").dict, "Resources/Font/Arimo");
+    assert_eq!(
+        font_id,
+        id_at(&doc, &drawn("Again").dict, "Resources/Font/Arimo")
+    );
+    assert!(
+        drawn("Plain")
+            .dict
+            .get(b"Resources")
+            .and_then(|r| r.as_dict()?.get(b"Font")?.as_dict()?.get(b"Helv"))
+            .is_ok()
+    );
+
+    // Each glyph the stream shows is a character of the name, by the font's own
+    // map back to Unicode, and an outline of the embedded file.
+    let font = doc.get_dictionary(font_id).unwrap();
+    let cmap = String::from_utf8(stream_at(&doc, font, "ToUnicode")).unwrap();
+    let content = String::from_utf8(drawn("Name").content.clone()).unwrap();
+    let hex = content
+        .split_once('<')
+        .and_then(|(_, rest)| rest.split_once("> Tj"))
+        .expect("a string of glyph ids")
+        .0;
+    let text: String = hex
+        .as_bytes()
+        .chunks(4)
+        .map(|glyph| {
+            let glyph = std::str::from_utf8(glyph).unwrap();
+            let unicode = cmap
+                .split_once(&format!("<{glyph}> <"))
+                .expect("a mapped glyph")
+                .1;
+            char::from_u32(u32::from_str_radix(&unicode[..4], 16).unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(text, "Łukasz Nguyễn");
+    let cid = font.get(b"DescendantFonts").unwrap().as_array().unwrap()[0]
+        .as_reference()
+        .unwrap();
+    let file = stream_at(
+        &doc,
+        doc.get_dictionary(cid).unwrap(),
+        "FontDescriptor/FontFile2",
+    );
+    assert!(file.len() < 20_000, "only the glyphs shown: {}", file.len());
+}
+
+fn stream_at(doc: &Document, dict: &Dictionary, path: &str) -> Vec<u8> {
+    let stream = doc.get_object(id_at(doc, dict, path)).unwrap();
+    stream.as_stream().unwrap().content.clone()
 }
 
 /// With fields or without, over a base that states no preferences, states some

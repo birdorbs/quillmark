@@ -17,6 +17,11 @@ publish = true
 quillmark-core = { workspace = true }
 pdf-writer = { workspace = true }
 thiserror = { workspace = true }
+# The faces a value outside Windows-1252 is drawn in: read, and cut to the
+# glyphs it shows. The versions `typst-pdf` links.
+subsetter = { version = "0.2.6", default-features = false }
+ttf-parser = "0.25"
+unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 lopdf = { workspace = true }

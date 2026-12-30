@@ -1,22 +1,20 @@
 //! The `/AP` `/N` appearance a stamped widget carries: Form XObjects drawing the
-//! field's value, so a consumer that never synthesizes `/NeedAppearances`
-//! appearances — hayro, pdfium, Ghostscript — shows the same page a form viewer
-//! does. A value widget draws one stream; a checkbox draws one per state.
+//! field's value, which every viewer and rasterizer shows until someone edits
+//! the box. A value widget draws one stream; a checkbox draws one per state.
 //!
-//! Drawing commits to a byte encoding and a concrete size: text is transcoded to
-//! WinAnsi and set in the widget's own base-14 face at [`FieldSpec::font_size`],
-//! or at the auto-size a viewer would have picked, and a multiline value is
-//! broken into lines that fit the box's width. A viewer that honours
-//! `/NeedAppearances` rebuilds the stream from `/V` and `/DA` instead, which is
-//! where full Unicode and `/Q` justification reach it.
+//! Drawing commits to a [`Face`] and a concrete size: [`FieldSpec::font_size`],
+//! or an auto-size that shrinks to fit. A multiline value is broken into lines
+//! that fit the box's width, and each line sits where [`TextAlign`] puts it. A
+//! viewer that edits the box rebuilds the stream from `/V`, `/DA` and `/Q`.
 
 use pdf_writer::{Chunk, Finish, Name, Rect};
 
 use crate::error::PdfError;
+use crate::face::{Face, Subsets, composed};
 use crate::reader::UpdatedObject;
 use crate::stamp::CHECK_GLYPH;
-use crate::writer::{pdf_escape, to_ref, winansi_decode, winansi_encode};
-use crate::{CHECK_FONT_RESOURCE, FieldSpec, FieldType, FormFont};
+use crate::writer::to_ref;
+use crate::{CHECK_FONT_RESOURCE, FieldSpec, FieldType, TextAlign};
 use quillmark_core::widget::TextFit;
 
 const MIN_SIZE: f32 = 4.0;
@@ -60,14 +58,14 @@ fn explicit_size(spec: &FieldSpec) -> Option<f32> {
 
 /// A one-line value's size: an auto-sized one shrinks until its widest line
 /// fits `room`, as a viewer's `0 Tf` does, down to [`MIN_SIZE`].
-fn one_line_size(spec: &FieldSpec, lines: &[Vec<u8>], room: f32, h: f32) -> f32 {
+fn one_line_size(spec: &FieldSpec, face: Face, lines: &[String], room: f32, h: f32) -> f32 {
     let size = text_size(spec, h);
     if explicit_size(spec).is_some() {
         return size;
     }
     let widest = lines
         .iter()
-        .map(|line| spec.font.width(line, 1.0))
+        .map(|line| face.width(line, 1.0))
         .fold(0.0, f32::max);
     if widest * size <= room {
         size
@@ -79,13 +77,13 @@ fn one_line_size(spec: &FieldSpec, lines: &[Vec<u8>], room: f32, h: f32) -> f32 
 /// A multiline value broken into lines that fit `room`. An auto-sized one
 /// steps down from [`text_size`] until its lines fit the box's height too, down
 /// to [`MIN_SIZE`], where what still overflows is cut off at the bottom.
-fn wrapped(spec: &FieldSpec, value: &str, room: f32, h: f32) -> (f32, Vec<Vec<u8>>) {
+fn wrapped(spec: &FieldSpec, face: Face, value: &str, room: f32, h: f32) -> (f32, Vec<String>) {
     let mut size = text_size(spec, h);
     if explicit_size(spec).is_some() {
-        return (size, wrap(spec.font, value, room, size));
+        return (size, wrap(face, value, room, size));
     }
     loop {
-        let lines = wrap(spec.font, value, room, size);
+        let lines = wrap(face, value, room, size);
         if lines_height(size, lines.len()) <= h || size <= MIN_SIZE {
             return (size, lines);
         }
@@ -125,10 +123,15 @@ pub fn fit(spec: &FieldSpec, text: &str) -> Option<TextFit> {
     let layout = layout(spec, text)?;
     Some(TextFit {
         size: layout.size,
-        x: layout.x,
+        x: layout
+            .lines
+            .iter()
+            .map(|(x, _)| *x)
+            .reduce(f32::min)
+            .unwrap_or(TEXT_INSET),
         baseline: layout.y,
         leading: layout.size * LINE_SPACING,
-        lines: layout.lines.iter().map(|l| winansi_decode(l)).collect(),
+        lines: layout.lines.into_iter().map(|(_, line)| line).collect(),
         overflows: layout.overflows,
     })
 }
@@ -136,12 +139,12 @@ pub fn fit(spec: &FieldSpec, text: &str) -> Option<TextFit> {
 /// Where a text or choice widget sets a string: the one layout the drawn
 /// stream, the overflow warning and [`fit`] all read.
 struct Layout {
+    face: Face,
     size: f32,
-    /// The first line's origin in appearance space.
-    x: f32,
+    /// The first line's baseline in appearance space.
     y: f32,
-    /// Each line in the face's own byte encoding.
-    lines: Vec<Vec<u8>>,
+    /// Each line as the face draws it, and its left edge.
+    lines: Vec<(f32, String)>,
     overflows: bool,
 }
 
@@ -152,37 +155,49 @@ fn layout(spec: &FieldSpec, value: &str) -> Option<Layout> {
         return None;
     }
     let room = w - 2.0 * TEXT_INSET;
-    let one_line = |lines: Vec<Vec<u8>>| {
-        let size = one_line_size(spec, &lines, room, h);
+    let value = &composed(value);
+    let face = Face::of(spec.font, value);
+    let one_line = |lines: Vec<String>| {
+        let size = one_line_size(spec, face, &lines, room, h);
         let y = if lines.len() == 1 {
             one_line_baseline(h, size)
         } else {
             h - size - TEXT_TOP_INSET
         };
-        let overflows = lines.iter().any(|line| spec.font.width(line, size) > room)
+        let overflows = lines.iter().any(|line| face.width(line, size) > room)
             || (lines.len() > 1 && lines_height(size, lines.len()) > h);
         (size, y, lines, overflows)
     };
     let (size, y, lines, overflows) = match &spec.field_type {
         FieldType::Text { multiline: true } => {
-            let (size, lines) = wrapped(spec, value, room, h);
+            let (size, lines) = wrapped(spec, face, value, room, h);
             let overflows = lines_height(size, lines.len()) > h;
             (size, h - size - TEXT_TOP_INSET, lines, overflows)
         }
         FieldType::Text { multiline: false } => {
-            one_line(value.lines().map(winansi_encode).collect())
+            one_line(value.lines().map(|line| face.drawn(line)).collect())
         }
         FieldType::Choice { .. } => {
-            let (size, _, lines, overflows) = one_line(vec![winansi_encode(value)]);
+            let (size, _, lines, overflows) = one_line(vec![face.drawn(value)]);
             (size, one_line_baseline(h, size), lines, overflows)
         }
         FieldType::Checkbox | FieldType::Radio { .. } | FieldType::Signature => return None,
     };
+    // A line past the box keeps its start, where the box cuts off its end.
+    let left = |line: &str| {
+        let slack = (room - face.width(line, size)).max(0.0);
+        TEXT_INSET
+            + match spec.align {
+                TextAlign::Left => 0.0,
+                TextAlign::Center => slack * 0.5,
+                TextAlign::Right => slack,
+            }
+    };
     Some(Layout {
+        face,
         size,
-        x: TEXT_INSET,
         y,
-        lines,
+        lines: lines.into_iter().map(|line| (left(&line), line)).collect(),
         overflows,
     })
 }
@@ -194,43 +209,40 @@ fn layout(spec: &FieldSpec, value: &str) -> Option<Layout> {
 /// The hyphen break is a browser's: a surface typing over the box in the same
 /// face wraps with the browser's line breaker, and the value must rest on the
 /// lines it was typed on.
-fn wrap(font: FormFont, value: &str, room: f32, size: f32) -> Vec<Vec<u8>> {
-    let space = font.width(b" ", size);
+fn wrap(face: Face, value: &str, room: f32, size: f32) -> Vec<String> {
+    let space = face.width(" ", size);
     let mut lines = Vec::new();
     for paragraph in value.lines() {
-        let mut line: Vec<u8> = Vec::new();
+        let mut line = String::new();
         let mut line_width = 0.0;
         let mut first = true;
         for word in paragraph.split([' ', '\t']) {
-            let word = winansi_encode(word);
+            let word = face.drawn(word);
             for (j, piece) in hyphen_pieces(&word).enumerate() {
                 let glue = if j == 0 && !first { space } else { 0.0 };
-                let piece_width = font.width(piece, size);
+                let piece_width = face.width(piece, size);
                 if first || line_width + glue + piece_width <= room {
                     if glue > 0.0 {
-                        line.push(b' ');
+                        line.push(' ');
                     }
-                    line.extend_from_slice(piece);
+                    line.push_str(piece);
                     line_width += glue + piece_width;
                 } else {
-                    lines.push(std::mem::replace(&mut line, piece.to_vec()));
+                    lines.push(std::mem::replace(&mut line, piece.to_string()));
                     line_width = piece_width;
                 }
                 first = false;
-                while line_width > room && line.len() > 1 {
-                    let mut cut = 0;
+                while line_width > room {
                     let mut head = 0.0;
-                    while cut < line.len() {
-                        let next = font.width(&line[cut..=cut], size);
-                        if cut > 0 && head + next > room {
-                            break;
+                    let cut = line.char_indices().find(|&(at, c)| {
+                        let next = head + face.width(c.encode_utf8(&mut [0; 4]), size);
+                        if at > 0 && next > room {
+                            return true;
                         }
-                        head += next;
-                        cut += 1;
-                    }
-                    if cut == line.len() {
-                        break;
-                    }
+                        head = next;
+                        false
+                    });
+                    let Some((cut, _)) = cut else { break };
                     let tail = line.split_off(cut);
                     lines.push(std::mem::replace(&mut line, tail));
                     line_width -= head;
@@ -244,26 +256,20 @@ fn wrap(font: FormFont, value: &str, room: f32, size: f32) -> Vec<Vec<u8>> {
 
 /// `word` cut after each hyphen a line may end on: one with a letter or digit
 /// before it and no digit after it, so `well-known` breaks and `555-0100` and
-/// `-5` do not. An en or em dash ends a line wherever it stands. `word` is
-/// WinAnsi, so a letter is also an accented one.
-fn hyphen_pieces(word: &[u8]) -> impl Iterator<Item = &[u8]> {
-    const EN_DASH: u8 = 0x96;
-    const EM_DASH: u8 = 0x97;
-    let wordy = |b: u8| {
-        b.is_ascii_alphanumeric()
-            || matches!(b, 0x8a | 0x8c | 0x8e | 0x9a | 0x9c | 0x9e | 0x9f)
-            || (b >= 0xc0 && b != 0xd7 && b != 0xf7)
-    };
+/// `-5` do not. An en or em dash ends a line wherever it stands.
+fn hyphen_pieces(word: &str) -> impl Iterator<Item = &str> {
     let mut start = 0;
-    let mut cuts: Vec<&[u8]> = Vec::new();
-    for k in 1..word.len() {
-        let after_dash = matches!(word[k - 1], EN_DASH | EM_DASH);
+    let mut cuts: Vec<&str> = Vec::new();
+    let (mut before, mut last) = (None::<char>, None::<char>);
+    for (at, c) in word.char_indices() {
+        let after_dash = matches!(last, Some('\u{2013}' | '\u{2014}'));
         let after_hyphen =
-            k >= 2 && word[k - 1] == b'-' && wordy(word[k - 2]) && !word[k].is_ascii_digit();
+            last == Some('-') && before.is_some_and(char::is_alphanumeric) && !c.is_ascii_digit();
         if after_dash || after_hyphen {
-            cuts.push(&word[start..k]);
-            start = k;
+            cuts.push(&word[start..at]);
+            start = at;
         }
+        (before, last) = (last, Some(c));
     }
     cuts.push(&word[start..]);
     cuts.into_iter()
@@ -280,14 +286,15 @@ fn check_size(h: f32) -> f32 {
 
 /// What a widget's `/AP` `/N` holds.
 pub(crate) enum Normal {
-    /// The one stream a text or choice widget draws its value in.
-    Value(Appearance),
+    /// The one stream a text or choice widget draws its value in, and the
+    /// face it selects.
+    Value(Appearance, Face),
     /// A box's two states, drawn whatever its value, so a filler renaming
     /// `/AS` has a state to show (ISO 32000-1 §12.7.4.2.3).
     States { on: Appearance, off: Appearance },
 }
 
-/// One appearance stream: the `/DR` face it selects, if any, the field box's
+/// One appearance stream: the name of the face it selects, if any, the field box's
 /// extent, and the stream itself in appearance space — the field box with its
 /// lower-left corner at the origin.
 pub(crate) struct Appearance {
@@ -297,8 +304,9 @@ pub(crate) struct Appearance {
 }
 
 /// The appearance `spec` draws, or `None` when it draws nothing: a blank field,
-/// a signature, or a box with no area to draw in.
-pub(crate) fn of(spec: &FieldSpec) -> Option<Normal> {
+/// a signature, or a box with no area to draw in. An embedded face's glyphs join
+/// `subsets`.
+pub(crate) fn of(spec: &FieldSpec, subsets: &mut Subsets) -> Option<Normal> {
     let [x0, y0, x1, y1] = spec.rect;
     let (w, h) = (x1 - x0, y1 - y0);
     if !(w > 0.0 && h > 0.0) {
@@ -314,12 +322,22 @@ pub(crate) fn of(spec: &FieldSpec) -> Option<Normal> {
     if layout.lines.is_empty() {
         return None;
     }
-    let resource = spec.font.resource_name();
-    Some(Normal::Value(Appearance {
+    let resource = Subsets::resource_name(layout.face);
+    let lines: Vec<(f32, Vec<u8>)> = layout
+        .lines
+        .iter()
+        .map(|(x, line)| {
+            let mut string = Vec::new();
+            subsets.push_string(&mut string, layout.face, line);
+            (*x, string)
+        })
+        .collect();
+    let appearance = Appearance {
         resource: Some(resource),
         bbox: [w, h],
-        content: show_lines(resource, layout.size, layout.x, layout.y, &layout.lines),
-    }))
+        content: show_lines(resource, layout.size, layout.y, &lines),
+    };
+    Some(Normal::Value(appearance, layout.face))
 }
 
 /// On shows the check glyph centred in the box. Off draws nothing: the
@@ -333,7 +351,12 @@ fn check_states(bbox: [f32; 2]) -> Normal {
         on: Appearance {
             resource: Some(CHECK_FONT_RESOURCE),
             bbox,
-            content: show_lines(CHECK_FONT_RESOURCE, size, x, y, &[CHECK_GLYPH.to_vec()]),
+            content: show_lines(
+                CHECK_FONT_RESOURCE,
+                size,
+                y,
+                &[(x, [b"(", CHECK_GLYPH, b")"].concat())],
+            ),
         },
         off: Appearance {
             resource: None,
@@ -365,25 +388,21 @@ impl Appearance {
     }
 }
 
-/// `lines` shown from `(x, y)` downward in `resource` at `size`, each already
-/// encoded in the face's own byte encoding.
-fn show_lines(resource: &str, size: f32, x: f32, y: f32, lines: &[Vec<u8>]) -> Vec<u8> {
+/// `lines` shown downward from the baseline `y` in `resource` at `size`, each a
+/// left edge and a string operand.
+fn show_lines(resource: &str, size: f32, y: f32, lines: &[(f32, Vec<u8>)]) -> Vec<u8> {
     let mut out = format!("BT\n/{resource} ").into_bytes();
     push_f32(&mut out, size);
     out.extend_from_slice(b" Tf\n0 g\n");
-    push_f32(&mut out, x);
-    out.push(b' ');
-    push_f32(&mut out, y);
-    out.extend_from_slice(b" Td\n");
-    for (i, line) in lines.iter().enumerate() {
-        if i > 0 {
-            out.extend_from_slice(b"0 ");
-            push_f32(&mut out, -size * LINE_SPACING);
-            out.extend_from_slice(b" Td\n");
-        }
-        out.push(b'(');
-        pdf_escape(&mut out, line);
-        out.extend_from_slice(b") Tj\n");
+    let mut from = 0.0;
+    for (i, (x, string)) in lines.iter().enumerate() {
+        push_f32(&mut out, x - from);
+        out.push(b' ');
+        push_f32(&mut out, if i == 0 { y } else { -size * LINE_SPACING });
+        out.extend_from_slice(b" Td\n");
+        from = *x;
+        out.extend_from_slice(string);
+        out.extend_from_slice(b" Tj\n");
     }
     out.extend_from_slice(b"ET\n");
     out
@@ -400,6 +419,8 @@ fn push_f32(out: &mut Vec<u8>, v: f32) {
 mod tests {
     use super::*;
     use crate::{CHECKBOX_ON_STATE, FormFont};
+
+    const HELVETICA: Face = Face::Standard(FormFont::Helvetica);
 
     fn text(value: Option<&str>) -> FieldSpec {
         let mut spec = FieldSpec::new(
@@ -424,8 +445,8 @@ mod tests {
     }
 
     fn value(spec: &FieldSpec) -> Appearance {
-        match of(spec) {
-            Some(Normal::Value(ap)) => ap,
+        match of(spec, &mut Subsets::default()) {
+            Some(Normal::Value(ap, _)) => ap,
             _ => panic!("{} draws no value stream", spec.name),
         }
     }
@@ -445,7 +466,7 @@ mod tests {
         ] {
             for mut spec in [text(Some("Dwight Space")), checkbox()] {
                 spec.rect = rect;
-                assert!(of(&spec).is_none(), "{rect:?}");
+                assert!(of(&spec, &mut Subsets::default()).is_none(), "{rect:?}");
             }
         }
     }
@@ -486,7 +507,7 @@ mod tests {
             assert!(lines.len() > 2, "{font:?}: {lines:?}");
             for line in &lines {
                 assert!(
-                    font.width(line.as_bytes(), size) <= 280.0 - 2.0 * TEXT_INSET,
+                    Face::Standard(font).width(line, size) <= 280.0 - 2.0 * TEXT_INSET,
                     "{font:?}: {line:?} is wider than the box"
                 );
             }
@@ -507,7 +528,7 @@ mod tests {
     fn fit_sets_any_text_as_the_stream_would_draw_it() {
         let mut spec = text(Some("held"));
         spec.font_size = Some(12.0);
-        let room = FormFont::Helvetica.width(b"aaaa well-", 12.0) + 2.0 * TEXT_INSET + 1.0;
+        let room = HELVETICA.width("aaaa well-", 12.0) + 2.0 * TEXT_INSET + 1.0;
         paragraph(
             &mut spec,
             "aaaa well-known \u{674e}",
@@ -526,17 +547,45 @@ mod tests {
     }
 
     #[test]
+    fn each_line_sits_where_its_justification_puts_it() {
+        let mut spec = text(None);
+        paragraph(&mut spec, "Pam\nCreed Bratton", [0.0, 0.0, 200.0, 60.0]);
+        let edges = |spec: &FieldSpec| -> Vec<[f32; 2]> {
+            let layout = layout(spec, spec.value.as_deref().unwrap()).unwrap();
+            let lines = layout.lines.iter();
+            lines
+                .map(|(x, line)| [*x, 200.0 - x - layout.face.width(line, layout.size)])
+                .collect()
+        };
+        for [left, _] in edges(&spec) {
+            assert_eq!(left, TEXT_INSET);
+        }
+        spec.align = TextAlign::Center;
+        for [left, right] in edges(&spec) {
+            assert!((left - right).abs() < 0.01, "{left} {right}");
+        }
+        spec.align = TextAlign::Right;
+        for [_, right] in edges(&spec) {
+            assert!((right - TEXT_INSET).abs() < 0.01, "{right}");
+        }
+        spec.value = Some("W".repeat(200));
+        spec.font_size = Some(12.0);
+        spec.field_type = FieldType::Text { multiline: false };
+        assert_eq!(
+            edges(&spec)[0][0],
+            TEXT_INSET,
+            "a cut-off line keeps its start"
+        );
+    }
+
+    #[test]
     fn a_word_wider_than_its_box_breaks_inside_itself() {
         let mut spec = text(None);
         paragraph(&mut spec, &"W".repeat(40), [0.0, 0.0, 100.0, 400.0]);
         let (size, lines) = shown(&spec);
         assert!(lines.len() > 1, "{lines:?}");
         assert_eq!(lines.concat(), "W".repeat(40));
-        assert!(
-            lines
-                .iter()
-                .all(|l| FormFont::Helvetica.width(l.as_bytes(), size) <= 96.0)
-        );
+        assert!(lines.iter().all(|l| HELVETICA.width(l, size) <= 96.0));
     }
 
     #[test]
@@ -567,7 +616,7 @@ mod tests {
         let (size, lines) = shown(&spec);
         assert_eq!(lines, [value]);
         assert!(size < 12.0, "{size}");
-        assert!(FormFont::Helvetica.width(value.as_bytes(), size) <= 146.0);
+        assert!(HELVETICA.width(value, size) <= 146.0);
 
         spec.font_size = Some(10.0);
         assert_eq!(shown(&spec).0, 10.0);
