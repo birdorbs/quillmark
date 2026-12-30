@@ -154,10 +154,9 @@ fn emit_card(
         None => quillmark_content::markdown::to_markdown(content),
         Some(anchors) => annotated(content, &path, anchors),
     };
-    let title = card
-        .title()
-        .map(|title| on_title_line(title, |title| spell(title, at.title())));
-    let title = title.as_deref();
+    let title = card.title().unwrap_or_else(Content::empty);
+    let title = on_title_line(title, card.label(), |title| spell(title, at.title()));
+    let title = Some(title.as_str()).filter(|title| !title.is_empty());
     let titled = title.is_some() || *at != DocPath::document();
     if let Some(kind) = card.kind().filter(|_| titled) {
         out.push_str(&card_line_for(kind, title));
@@ -188,10 +187,19 @@ fn emit_card(
     }
 }
 
-/// `title` as its `#` line writes it, `spell` writing markdown. A heading's line
-/// holds what a title's does: its text, every closing `#` and `::` escaped.
-pub(super) fn on_title_line(mut title: Content, spell: impl Fn(&Content) -> String) -> String {
-    title.blocks[0].kind = quillmark_content::model::BlockKind::heading(1);
+/// `title` and `label` as their `#` line writes them, `spell` writing markdown.
+/// A heading's line holds what a title's does: its text, every closing `#` and
+/// `::` escaped.
+pub(super) fn on_title_line(
+    mut title: Content,
+    label: Option<&str>,
+    spell: impl Fn(&Content) -> String,
+) -> String {
+    title.blocks[0].kind = quillmark_content::model::BlockKind::Heading {
+        level: 1,
+        label: label.map(str::to_string),
+        unnumbered: false,
+    };
     let heading = spell(&title);
     let text = heading.trim_start_matches('#');
     text.strip_prefix(' ').unwrap_or(text).to_string()

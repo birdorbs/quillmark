@@ -863,7 +863,7 @@ fn resolve_variant_sourced(
 }
 
 /// Build a [`Payload`] from a coerced/defaulted field map, re-attaching the
-/// `$quill`, kind and `$id` of `source`. Comments are dropped: this payload feeds
+/// `$quill`, kind, `$id` and label of `source`. Comments are dropped: this payload feeds
 /// backend rendering, not round-trip storage.
 fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>) -> Payload {
     let mut payload = Payload::from_index_map(fields);
@@ -876,6 +876,7 @@ fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>
     if let Some(id) = source.id() {
         payload.set_id(id);
     }
+    payload.set_label(source.label().map(str::to_string));
     payload
 }
 

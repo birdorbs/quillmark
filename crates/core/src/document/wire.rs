@@ -65,6 +65,9 @@ pub struct CardWire {
     /// is read as one. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<JsonValue>,
+    /// The label a reference names the card by. Omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// The block's opaque `$ext` map, if declared. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ext: Option<JsonMap<String, JsonValue>>,
@@ -102,6 +105,7 @@ impl CardWire {
             id: None,
             quill: None,
             title: None,
+            label: None,
             ext: None,
             seed: None,
             payload_items: Vec::new(),
@@ -154,6 +158,7 @@ impl From<&Card> for CardWire {
         let kind = card.kind().unwrap_or_default().to_string();
         let mut wire = CardWire::new(kind, card.body().to_value());
         wire.title = card.payload().title_value().map(|t| t.as_json().clone());
+        wire.label = card.label().map(str::to_string);
         for item in card.payload().items() {
             match item {
                 PayloadItem::Quill { reference } => wire.quill = Some(reference.to_string()),
@@ -233,6 +238,7 @@ impl TryFrom<CardWire> for Card {
                 .map_err(|reason| WireError::InvalidQuillReference { value, reason })?;
             payload.set_quill(reference);
         }
+        payload.set_label(wire.label.map(super::edit::checked_label).transpose()?);
         // No check of the kind, and none on `$quill`/`$seed` above: all three are
         // positional and belong to `Unchecked::insert_card`
         // (`check_composable_placement`).
@@ -348,6 +354,7 @@ mod tests {
             kind: "note".to_string(),
             quill: None,
             title: None,
+            label: None,
             ext: None,
             seed: None,
             payload_items: vec![PayloadItemWire::Field {
@@ -373,6 +380,7 @@ mod tests {
             kind: String::new(),
             quill: Some("@nope".to_string()),
             title: None,
+            label: None,
             ext: None,
             seed: None,
             payload_items: Vec::new(),

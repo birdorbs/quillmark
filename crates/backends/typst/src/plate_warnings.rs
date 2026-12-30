@@ -11,6 +11,7 @@ use typst_layout::PagedDocument;
 use quillmark_docx::from_typst::tags::marker;
 
 const WARN: &str = "__qm_warn__";
+const UNPRINTED: &str = "__qm_unprinted__";
 
 /// The kind of each card of the plate JSON `data`, which a card's address names.
 pub(crate) fn card_kinds(data: &serde_json::Value) -> Vec<Option<&str>> {
@@ -45,6 +46,31 @@ pub(crate) fn field_markers(
             Some((path.to_string(), dict))
         })
         .collect()
+}
+
+/// A warning for each key a field refers to whose label the plate left out.
+pub(crate) fn unprinted(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Diagnostic> {
+    let mut out: Vec<Diagnostic> = Vec::new();
+    for (path, dict) in field_markers(doc, data, UNPRINTED) {
+        let Ok(Value::Str(key)) = dict.get("key") else {
+            continue;
+        };
+        let message =
+            format!("What `{key}` names is not on the page, so the reference prints as typed.");
+        let warning = Diagnostic::new(Severity::Warning, message)
+            .with_code("ref::unprinted".to_string())
+            .with_path(path)
+            .with_arg("key", key.as_str().into())
+            .with_hint(
+                "A card is named by its title: give it one, or refer to a heading in its text. A \
+                 kind that prints no title cannot be referred to."
+                    .to_string(),
+            );
+        if !out.contains(&warning) {
+            out.push(warning);
+        }
+    }
+    out
 }
 
 /// The warnings the plate raised with `qm.warn`, one for each field and message.

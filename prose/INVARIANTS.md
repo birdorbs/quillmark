@@ -117,6 +117,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A title rests as one line of rich content, never as a string or under a codec.** A string given as one is Markdown at every door but two. An older row's string is its literal words, since the rows that hold one print it so on a `text` field, and a quill's write to a `text` field named `title` is literal by the field's type. Such a field prints the title's plain words, and one that is no line of text is refused at load. A string holding a line break is no title at any door. A write with no quill at hand is silent about what Markdown drops. Rejected: keeping the string until a quill reads it, which gives one title two stored forms, two hashes and two places in a file.
 
+**A card's label is a slot of its own, written on its line.** It names the card for a reader's reference, as a heading's names the heading, so it is spelled as one and moves, copies and is deleted with the card. It is no part of the title, so a rename keeps it. Rejected: the card's `$id` as the name, a token minted for tools that no writer can spell from memory and that a copied card must not keep; a label minted from the title, which a rename breaks; and a key in the fields block, a second spelling for what the line of every other heading says.
+
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 
 **A hash holds within one storage tag.** `Document::hash` digests the tag, so a storage bump moves it for an equal document.
@@ -172,6 +174,10 @@ Rejected:
 **A body holds only paper constructs whose design is settled.** Every later version has to read what a document stores, so adding one later is cheap and removing one is not. Left out for now: figures side by side with lettered parts, figures of several blocks, a figure kind the writer names, a reference by its number alone, and words before a citation inside its brackets, which Typst has no option for.
 
 **Paper constructs lower to Typst's own `figure`, `ref` and `cite`, and a plate changes their look with Typst's rules.** A published template then works unmodified. Rejected: helper settings for a figure's name or a reference's look, a second way to say what `set` and `show` rules say.
+
+**A card's label rides on its title's ink, and what the plate prints that in is what a reference names.** Only the plate knows whether a title becomes a heading, a caption or a line of text, so a reference looks for the heading or figure around the title and reads its number. So a published template works unmodified. The labelled title stays equal to the same words without the label, because a template may match on them, as IEEE's does to leave the number off "Acknowledgment". Rejected: a key by which a quill opts a kind in, which leaves references broken in every quill whose author did not think of them; and a helper call around the heading, which a plate can forget.
+
+**A label is looked up in the reference's own card, then in the document's order.** Two cards written apart, or one copied, repeat a label without meaning to, and each one's text means its own. A reference from a third card still finds one, and every repeat warns. Rejected: the first in the document alone, which prints a wrong number in the copy; and a label seen only in its own card, which leaves no way to refer across cards.
 
 **BibTeX and labels are read in the Typst backend, not the core.** The parser would add about a tenth to the core WASM module every editor downloads, to answer what only a render asks. So `Quill::validate` does not report an unresolved reference; a session's warnings do.
 

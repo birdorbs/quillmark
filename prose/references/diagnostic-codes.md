@@ -213,6 +213,7 @@ A mutator or typed write the document refuses.
 - `edit::invalid_card_id`
 - `edit::invalid_field_name`
 - `edit::invalid_kind_name`
+- `edit::invalid_label`
 - `edit::invalid_payload`
 - `edit::reserved_kind`
 - `edit::root_only_entry`
@@ -243,7 +244,7 @@ Importing a document as JSON: a value that is not its shape. It carries no `path
 
 ## `label::`, `ref::`, `caption::` and `bibliography::`
 
-Warnings of a Typst render about labels, references, captions and the bibliography. `Quill::validate` does not report them. An unresolved reference draws as it was typed.
+Warnings of a Typst render about labels, references, captions and the bibliography. `Quill::validate` does not report them. A reference that names nothing, or something the plate does not print, draws as it was typed.
 
 - `bibliography::duplicate_key`
 - `bibliography::invalid_entry`
@@ -253,6 +254,7 @@ Warnings of a Typst render about labels, references, captions and the bibliograp
 - `label::duplicate`
 - `label::unread`
 - `ref::ambiguous`
+- `ref::unprinted`
 - `ref::unread`
 - `ref::unresolved`
 
@@ -485,6 +487,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `edit::invalid_card_id` | `id` | structured |
 | `edit::duplicate_card_id` | `id` | structured |
 | `edit::unknown_card_id` | `id` | structured |
+| `edit::invalid_label` | `label` | structured |
 | `edit::import` | — | fallback |
 | `edit::content_apply` | `reason`, `step`? | structured, coarser |
 | `edit::input_too_large` | `size`, `max` | structured |

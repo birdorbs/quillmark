@@ -258,6 +258,8 @@ class Document:
         """The writes no schema checks."""
     def remove_card(self, index: int) -> dict[str, Any] | None:
         """Remove a card and return it, or `None` where there is none."""
+    def set_card_label(self, card: int | str, label: str | None) -> None:
+        """Set the label a reference names a card by, `{#label}` on its line. `None` removes it."""
     def move_card(self, from_idx: int, to_idx: int) -> None:
         """Move a card to another index."""
     def anchor_contexts(self) -> list[AnchorContext]:

@@ -112,6 +112,13 @@ pub enum EditError {
     #[error("card id '{0}' is already held by another card")]
     DuplicateCardId(String),
 
+    /// A card's label outside the label grammar
+    /// ([`is_label`](quillmark_content::attrs::is_label)).
+    #[error(
+        "invalid label '{0}': must be 1 to 64 letters and digits, with a single ':', '-', '_' or '.' between them"
+    )]
+    InvalidLabel(String),
+
     /// A write naming a card by a `$id` no composable card of the document
     /// holds.
     #[error("no card holds the id '{0}'")]
@@ -307,6 +314,7 @@ impl EditError {
             EditError::IndexOutOfRange { .. } => "edit::index_out_of_range",
             EditError::InvalidCardId(_) => "edit::invalid_card_id",
             EditError::DuplicateCardId(_) => "edit::duplicate_card_id",
+            EditError::InvalidLabel(_) => "edit::invalid_label",
             EditError::UnknownCardId(_) => "edit::unknown_card_id",
             EditError::TooManyCards { .. } => "edit::too_many_cards",
             EditError::ValueTooDeep { .. } => "edit::value_too_deep",
@@ -349,6 +357,7 @@ impl EditError {
             | EditError::UnknownCardId(id) => {
                 diag_args! { "id" => id }
             }
+            EditError::InvalidLabel(label) => diag_args! { "label" => label },
             EditError::TooManyCards { max } => diag_args! { "max" => max },
             EditError::ValueTooDeep { max } => diag_args! { "max" => max },
             EditError::Import(_) => diag_args! {},
@@ -614,6 +623,14 @@ fn check_kind(kind: &str) -> Result<(), EditError> {
         CardKindError::InvalidName => EditError::InvalidKindName(kind.to_string()),
         CardKindError::Reserved => EditError::ReservedKind,
     })
+}
+
+/// `label`, where it is one.
+pub(crate) fn checked_label(label: String) -> Result<String, EditError> {
+    match quillmark_content::attrs::is_label(&label) {
+        true => Ok(label),
+        false => Err(EditError::InvalidLabel(label)),
+    }
 }
 
 /// A decode failure at an address, under the codec that ran. The one
@@ -1050,6 +1067,16 @@ impl Document {
 
     pub fn card_mut(&mut self, index: usize) -> Option<CardMut<'_>> {
         self.cards_vec_mut().get_mut(index).map(CardMut::new)
+    }
+
+    /// Set the label of the composable card at `index`, or clear it.
+    pub fn set_card_label(&mut self, index: usize, label: Option<&str>) -> Result<(), EditError> {
+        let label = label.map(|l| checked_label(l.to_string())).transpose()?;
+        let len = self.cards().len();
+        let card = self.cards_vec_mut().get_mut(index);
+        let card = card.ok_or(EditError::IndexOutOfRange { index, len })?;
+        card.payload_mut().set_label(label);
+        Ok(())
     }
 
     /// The writes no quill schema checks: [`Unchecked`].

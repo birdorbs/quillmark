@@ -9,7 +9,7 @@ use super::{
     BibliographySchema, CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY,
     VARIANT_DISCRIMINANT_KEY,
 };
-use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, TITLE_FIELD};
+use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, LABEL_FIELD, TITLE_FIELD};
 use crate::value::QuillValue;
 
 /// The `contentMediaType` marking a richtext field in the transform schema. The
@@ -134,8 +134,8 @@ pub const AUTHORING_KIND_KEY: &str = "kind";
 /// `Quill::validate`'s `validation::body_disabled` warning.
 ///
 /// Under [`SchemaCodec::Text`] it describes the authoring document instead:
-/// `{title, fields, body, bibliography, cards: [{kind, title, fields, body}]}`, `title` under
-/// `fields` where the kind declares a field of that name, each card kind a `$defs`
+/// `{title, fields, body, bibliography, cards: [{kind, title, label, fields, body}]}`, `title`
+/// under `fields` where the kind declares a field of that name, each card kind a `$defs`
 /// entry the `cards` items select by `kind`.
 pub fn build_transform_schema(config: &QuillConfig, codec: SchemaCodec) -> QuillValue {
     QuillValue::from_json(match codec {
@@ -263,6 +263,10 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
         AUTHORING_KIND_KEY.to_string(),
         serde_json::json!({ "const": card.name }),
     );
+    properties.insert(
+        LABEL_FIELD.to_string(),
+        serde_json::json!({ "description": LABEL, "type": ["string", "null"] }),
+    );
     properties.extend(authoring_card_properties(card));
     schema.insert("properties".to_string(), properties.into());
     schema.insert(
@@ -272,6 +276,8 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     schema.insert("additionalProperties".to_string(), false.into());
     serde_json::Value::Object(schema)
 }
+
+const LABEL: &str = "A name such as `sec:methods`, unique in the document, that `[@sec:methods]` in any text refers to this card by.";
 
 /// The description of a title no kind describes.
 const UNPRINTED_TITLE: &str = "A name for its writers, which the document does not print.";

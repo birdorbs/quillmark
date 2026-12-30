@@ -173,6 +173,7 @@ A body's figures, references, citations, footnotes, equations and tables are Typ
 ```
 
 - `$bibliography` is there where the quill declares [`bibliography:`](quill-yaml-reference.md#bibliography): `bytes`, or `none` where the document has none or no entry reads. A citation whose bibliography the plate never draws prints as typed.
+- A card's label, `# section :: Method {#sec:method}`, is on its title, so a [reference](../authoring/markdown-syntax.md#references-and-citations) to the card finds the heading or figure the plate prints the title in and reads its number. Print the title once, from `card.at("$title")` or `qm.ink(card, "$title")`: words rebuilt from it, with `qm.str`, carry no label. A template's own `show ref` rule does not reach these references.
 - A figure holding a table is `kind: table`, a code block `kind: raw`, and an image `kind: image`. Restyle one with `#show figure.where(kind: raw): set figure(supplement: [Code])`.
 - Equations draw in the built-in Noto Sans Math. For another math font, bundle it and write `#show math.equation: set text(font: "Libertinus Math")`.
 
