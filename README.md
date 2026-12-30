@@ -37,7 +37,7 @@ The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ enterprise users.
 
 ## Packages
 
