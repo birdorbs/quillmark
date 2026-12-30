@@ -733,6 +733,7 @@ mod args_reference {
             EditError::InvalidCardId("-x".into()),
             EditError::DuplicateCardId("intro".into()),
             EditError::UnknownCardId("gone".into()),
+            EditError::InvalidLabel("a b".into()),
             EditError::TooManyCards { max: 1 },
             EditError::ValueTooDeep { max: 8 },
             EditError::Import(quillmark_content::markdown::ImportError::NestingTooDeep {
@@ -936,7 +937,7 @@ schema:
             .expect("no `parse::dropped_construct` sample from the drop probe");
         add(crate::document::DROPPED_CONSTRUCT, sample.args.clone());
         let headings = crate::document::Document::parse(
-            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x y :: z\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {#y}\n\n<!--\n# note ::\n-->\n",
+            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x y :: z\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {.unnumbered}\n\n<!--\n# note ::\n-->\n",
         )
         .expect("heading probe parses");
         for sample in &headings.warnings {

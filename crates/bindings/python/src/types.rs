@@ -855,6 +855,16 @@ impl PyDocument {
         }
     }
 
+    /// Set the label a reference names `card` by, `{#label}` on its line; `None`
+    /// removes it. What is no label raises `edit::invalid_label`.
+    fn set_card_label(&mut self, card: CardSel, label: Option<&str>) -> PyResult<()> {
+        let target = Target::resolve(&self.inner, Some(card))?;
+        let index = target.index.expect("a named card is no document card");
+        self.inner
+            .set_card_label(index, label)
+            .map_err(|e| convert_edit_error(e, &target.base))
+    }
+
     /// Move the composable card at `from_idx` to `to_idx`. An index out of range
     /// raises `edit::index_out_of_range`.
     fn move_card(&mut self, from_idx: isize, to_idx: isize) -> PyResult<()> {
@@ -2023,7 +2033,7 @@ fn read_value_to_py<'py>(
 
 /// `CardWire`'s serde shape with the two divergences Python's surface owns: the
 /// top-level key is snake_case `payload_items`, and an absent `quill` / `title` /
-/// `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
+/// `label` / `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
 /// the WASM `Card` shape verbatim.
 fn card_to_pydict<'py>(
     py: Python<'py>,
@@ -2035,11 +2045,14 @@ fn card_to_pydict<'py>(
         return Err(PyValueError::new_err("card wire is not a JSON object"));
     };
 
-    // `CardWire` declares the four right after `kind` and `id`, so filling them
+    // `CardWire` declares the five right after `kind` and `id`, so filling them
     // left to right lands each at its own index and keeps one key order for
     // every card.
     let first = 1 + usize::from(map.contains_key("id"));
-    for (offset, key) in ["quill", "title", "ext", "seed"].into_iter().enumerate() {
+    for (offset, key) in ["quill", "title", "label", "ext", "seed"]
+        .into_iter()
+        .enumerate()
+    {
         if !map.contains_key(key) {
             map.shift_insert(first + offset, key.to_string(), serde_json::Value::Null);
         }

@@ -242,7 +242,8 @@ export type PayloadItem =
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, document card only), `ext` (`$ext`), and `seed` (the `$seed`
  * per-kind overlay map, document card only). `title` is the card's title, one line of
- * `Content`, absent where it has none. `payloadItems` carries user fields and
+ * `Content`, absent where it has none, and `label` what a reference in any card names
+ * it by, `{#label}` on its line (composable cards only). `payloadItems` carries user fields and
  * comments in order.
  */
 export interface Card {
@@ -250,6 +251,7 @@ export interface Card {
     id?: string;
     quill?: string;
     title?: Content;
+    label?: string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];
@@ -294,6 +296,7 @@ export interface CardInput {
     id?: string;
     quill?: string;
     title?: Content | string;
+    label?: string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems?: PayloadItem[];
@@ -2040,6 +2043,30 @@ impl Document {
         }
     }
 
+    /// Set the label a reference names a card by, `{#label}` on its line, the
+    /// card named by index or by `$id`. `null` removes it. A label another card
+    /// or heading holds is taken: a render warns of it. What is no label throws
+    /// `edit::invalid_label`.
+    #[wasm_bindgen(js_name = setCardLabel)]
+    pub fn set_card_label(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] card: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "string | null")] label: JsValue,
+    ) -> Result<(), JsValue> {
+        let index = card_index(&card, &self.inner, "setCardLabel")?;
+        let label = match label {
+            label if label.is_null() => None,
+            label => Some(label.as_string().ok_or_else(|| {
+                WasmError::from("setCardLabel: the label must be a string or null").to_js_value()
+            })?),
+        };
+        let kind = self.inner.cards().get(index).and_then(|card| card.kind());
+        let base = quillmark_core::path::DocPath::card(kind, index);
+        self.inner
+            .set_card_label(index, label.as_deref())
+            .map_err(|e| edit_error_to_js(&e, &base))
+    }
+
     /// Move a card, named by index or by `$id`, to position `to`. Its own
     /// position is a no-op.
     #[wasm_bindgen(js_name = moveCard)]
@@ -3139,6 +3166,7 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
         "id",
         "quill",
         "title",
+        "label",
         "ext",
         "seed",
         "payloadItems",

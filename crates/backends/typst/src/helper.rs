@@ -23,6 +23,7 @@ use crate::emit::{
 use crate::families::Families;
 use crate::index::DocIndex;
 use quillmark_core::attachment::Resolution;
+use quillmark_core::document::LABEL_KEY;
 use quillmark_core::quill::{
     CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_BIBLIOGRAPHY_KEY,
     QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
@@ -280,7 +281,13 @@ impl<'m> Codegen<'m> {
                 }),
             ) {
                 Ok(ec) => {
-                    let id = self.content_block(path, ec, inline && rt.is_inline());
+                    let mut id = self.content_block(path, ec, inline && rt.is_inline());
+                    if let Some(label) = at.and_then(|at| self.index.title_name(&at)) {
+                        let label = escape_string(&label);
+                        self.blocks
+                            .push_str(&format!("#let {id}_l = _qm-title(\"{label}\", {id})\n"));
+                        id.push_str("_l");
+                    }
                     (id.clone(), Some(id))
                 }
                 Err(e) => {
@@ -345,7 +352,7 @@ impl<'m> Codegen<'m> {
     ) -> String {
         let props = self.meta.card_props(kind);
         let mut dict = Container::default();
-        for (key, value) in sorted(obj) {
+        for (key, value) in sorted(obj).into_iter().filter(|(key, _)| *key != LABEL_KEY) {
             let node = props.and_then(|p| p.get(key));
             let lowered = self.emit_value(
                 &format!("{prefix}{key}"),

@@ -110,8 +110,11 @@ no title.
 
 A title is one line of formatted text: marks, inline equations and references
 read as they do in a heading, and nothing on the line opens another block, so
-`# 1. Scope` is titled "1. Scope". It takes no attribute block (§6.10): one
-typed there is left out with a `parse::card_line_label` warning. An image there
+`# 1. Scope` is titled "1. Scope". A label ending a card's line (§6.10),
+`# note :: Dawn {#sec:dawn}`, is the card's and no part of its title, and may
+stand with no title, `# note :: {#sec:dawn}`. A label on the document card's
+line, or `.unnumbered` on either, is left out with a `parse::card_line_label`
+warning. An image there
 is its alt text, and a displayed equation its source, with a
 `parse::dropped_construct` warning.
 
@@ -849,6 +852,7 @@ place takes, and otherwise the whole block is text:
 | Place | Takes |
 |---|---|
 | Ending a heading, after a space | `#label`, `.unnumbered` |
+| Ending a card's line, after a space | `#label` (§4) |
 | Ending a caption, after a space | What §6.9 lists |
 | After a display equation, spaces between or none | `#label`, `.unnumbered` |
 | Directly after an image | `width=N%`, 1 to 100 |

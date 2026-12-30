@@ -155,17 +155,21 @@ As @fig:sun shows, it is round.
 
 ## References and citations
 
-A label in braces ends a heading, a display equation or a caption, after a space:
+A label in braces ends a card's line, a heading, a display equation or a caption, after a space:
 
 ```markdown
+# section :: Results {#sec:results}
+
 ## Methods {#sec:methods}
 
 $$E = mc^2$$ {#eq:energy}
 
-By @eq:energy in @sec:methods, mass is energy [@einstein1905, p. 640].
+By @eq:energy in @sec:methods, mass is energy [@einstein1905, p. 640]. More in @sec:results.
 ```
 
-A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between them. `{.unnumbered}` in the same place takes the number off a heading or an equation.
+A reference may name anything in the document, in any card. One to a card prints what its title does: "Section 2" where the title is a numbered heading, "Theorem 1" where it captions a numbered figure, and otherwise the title itself. A card with no title, or of a kind that prints none, cannot be referred to: the reference prints as typed, with a warning.
+
+A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between them. `{.unnumbered}` in the same place takes the number off a heading or an equation. Give each label once. Where two cards use one, a reference inside either names its own, and one from anywhere else names the first, with a warning.
 
 | Write | For |
 |---|---|

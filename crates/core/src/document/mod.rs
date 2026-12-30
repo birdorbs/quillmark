@@ -692,6 +692,7 @@ pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
 \u{2022} Headings in a body or a richtext value run from `#`, the largest, to `######`. Only a `#` line with `<card_kind> ::` opens a card: any other is a heading, and what follows it stays in the card it stands in. In a title, and in a heading that is not a card, write `::` as `\\::`.
 \u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`, `$bibliography`. User fields use lowercase snake_case.
 \u{2022} The works a document cites go under `$bibliography: |` in the first block, as BibTeX, and `[@key]` in the text cites one.
+\u{2022} To refer to a card or a heading, end its line with a label, `# <card_kind> :: <title> {#sec:methods}`, and write `[@sec:methods]` in the text of any card. A label is letters and digits with a single `:`, `-`, `_` or `.` between them, unique in the document.
 \u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
 \u{2022} Show code in prose with a backtick fence (```), not `~~~`. Right below a `#` line a backtick `yaml` block is that line's fields, so put a sentence above a YAML sample there.
 \u{2022} A blank or null value (`field:`, `field: null`, `field: ~`) is the same as omitting the field: it falls back to the field's default, else its blank. `field: \"\"` is kept as written, an explicit empty value.
@@ -800,6 +801,12 @@ impl Card {
     /// that declares no title still carries one, for whoever reads the document.
     pub fn title(&self) -> Option<Content> {
         self.payload.title()
+    }
+
+    /// The [label](quillmark_content::attrs::is_label) a reference in any card
+    /// names this one by, `None` where it has none and on the document card.
+    pub fn label(&self) -> Option<&str> {
+        self.payload.label()
     }
 
     /// The title rendered back to its markdown projection, on one line.
@@ -975,6 +982,12 @@ impl Serialize for SeedOverlay {
         map.end()
     }
 }
+
+/// The name an authoring document writes a card's label under.
+pub const LABEL_FIELD: &str = "label";
+
+/// The key the plate JSON holds a card's label under.
+pub const LABEL_KEY: &str = "$label";
 
 /// The key a document's bibliography is written under, in its markdown and in
 /// the plate.
@@ -1209,7 +1222,7 @@ impl Document {
     /// {
     ///   "$quill": "<ref>",
     ///   "$body": { "text": "…", "blocks": [...], "containers": [...], "marks": [...], "islands": [...] },
-    ///   "$cards": [{ "$kind": "<tag>", "$body": <content>, "<field>": <value>, ... }],
+    ///   "$cards": [{ "$kind": "<tag>", "$label": "<label>", "$body": <content>, "<field>": <value>, ... }],
     ///   "<field>": <value>, ...
     /// }
     /// ```
@@ -1219,7 +1232,7 @@ impl Document {
     /// cross as content objects (committed at coercion time).
     ///
     /// `$`-prefixed keys carry document-level metadata (quill ref, body
-    /// text, card list, card kind). User payload fields stay flat at the
+    /// text, card list, card kind and label). User payload fields stay flat at the
     /// root: they cannot collide with `$` keys because user field names are
     /// never `$`-prefixed (they match `[A-Za-z_][A-Za-z0-9_]*`).
     ///
@@ -1264,6 +1277,9 @@ impl Document {
                 // `$body` iff the caller's schema defines a body for this card.
                 if card_bodies.map_or(true, |f| f.get(i).copied().unwrap_or(true)) {
                     card_map.insert("$body".to_string(), card.body().to_value());
+                }
+                if let Some(label) = card.label() {
+                    card_map.insert(LABEL_KEY.to_string(), label.into());
                 }
                 for (key, value) in card.payload.iter() {
                     card_map.insert(key.clone(), value.as_json().clone());

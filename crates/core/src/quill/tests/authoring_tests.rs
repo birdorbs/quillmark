@@ -327,16 +327,18 @@ fn a_title_crosses_beside_the_fields_or_as_the_field_that_takes_it() {
     assert!(kind("chapter").get("title").is_none());
     assert!(kind("chapter")["fields"]["properties"]["title"].is_object());
     assert!(kind("note")["title"].is_object());
+    assert!(kind("note")["label"].is_object());
 
     let value = json!({
         "title": "The *Printer* Chronicles",
         "fields": {},
         "cards": [
             { "kind": "chapter", "fields": { "title": "Plain *stars*" } },
-            { "kind": "note", "title": "A *note*", "fields": {} },
+            { "kind": "note", "label": "sec:note", "title": "A *note*", "fields": {} },
         ],
     });
     let read = quill.from_authoring(&value).unwrap();
+    assert_eq!(read.document.cards()[1].label(), Some("sec:note"));
     assert_eq!(read.warnings, []);
     assert_eq!(quill.validate(&read.document), []);
     assert_eq!(quill.to_authoring(&read.document), value);

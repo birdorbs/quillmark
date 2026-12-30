@@ -55,9 +55,9 @@ use crate::value::PathSegment;
 use crate::value::QuillValue;
 use crate::version::QuillReference;
 
-/// The storage version tag every save writes: each card its kind, its title
-/// and its fields apart, the title and the body content-model values, and the
-/// document's bibliography beside them.
+/// The storage version tag every save writes: each card its kind, its title,
+/// its label and its fields apart, the title and the body content-model values,
+/// and the document's bibliography beside them.
 ///
 /// The wire key is spelled `schema` though it names a storage version, not a
 /// field schema: it is the serde tag [`StoredDocument`] dispatches on, and
@@ -65,8 +65,8 @@ use crate::version::QuillReference;
 pub const STORAGE_V0_157_0: &str = "quillmark/document@0.157.0";
 
 /// The tag before [`STORAGE_V0_157_0`], read through the same tree. A row of
-/// it holds no `bibliography`, a key a `0.155` reader refuses, and so does the
-/// read of this tag.
+/// it holds no `bibliography` and no card `label`, keys a `0.155` reader
+/// refuses, and so does the read of this tag.
 pub const STORAGE_V0_155_0: &str = "quillmark/document@0.155.0";
 
 /// The tag before [`STORAGE_V0_155_0`], read: a card's title is its field
@@ -192,7 +192,7 @@ const STORED_DOCUMENT_KIND: &str = "main";
 const RENAMED_DOCUMENT_KIND: &str = "document_";
 
 /// The `0.157.0` representation of a [`Document`], and the `0.155.0` one
-/// where it holds no `bibliography`.
+/// where it holds no `bibliography` and no `label`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentV0_155_0 {
@@ -215,6 +215,10 @@ pub struct CardV0_155_0 {
     /// The title: a content value of one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<StoredContent>,
+    /// The label a reference names the card by, under [`STORAGE_V0_157_0`]
+    /// alone, and never the document card's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub payload: PayloadV0_155_0,
     pub body: StoredContent,
     /// Whether the row is older than titles and never set this one. No row
@@ -517,6 +521,7 @@ impl From<&Card> for CardV0_155_0 {
         CardV0_155_0 {
             kind: card.kind().map(str::to_string),
             title: card.title().as_ref().map(stored),
+            label: card.label().map(str::to_string),
             payload: PayloadV0_155_0::from(card.payload()),
             body: stored(card.body()),
             title_owed: false,
@@ -575,6 +580,7 @@ fn card_out_of_payload(
     Ok(CardV0_155_0 {
         kind,
         title: None,
+        label: None,
         payload: PayloadV0_155_0 {
             items,
             nested_comments: payload.nested_comments,
@@ -798,6 +804,14 @@ pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError
                  `{STORAGE_V0_157_0}`"
             )))
         }
+        StoredDocument::V0_155_0(payload)
+            if payload.main.label.is_some() || payload.cards.iter().any(|c| c.label.is_some()) =>
+        {
+            Err(StorageError::Malformed(format!(
+                "a card of a `{STORAGE_V0_155_0}` row holds no `label`: a row with one is \
+                 `{STORAGE_V0_157_0}`"
+            )))
+        }
         StoredDocument::V0_157_0(payload) | StoredDocument::V0_155_0(payload) => {
             document_from_stored(payload)
         }
@@ -875,6 +889,11 @@ fn document_from_stored(mut payload: DocumentV0_155_0) -> Result<super::Parsed, 
     if main.id().is_some() {
         return Err(StorageError::Malformed(
             "document card must not carry a $id entry: it is addressed as `document`".into(),
+        ));
+    }
+    if main.label().is_some() {
+        return Err(StorageError::Malformed(
+            "document card must not carry a label".into(),
         ));
     }
     match main.kind() {
@@ -1108,6 +1127,12 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
     }
     if let Some(kind) = card.kind {
         payload.set_kind(kind);
+    }
+    if let Some(label) = card.label {
+        if !quillmark_content::attrs::is_label(&label) {
+            return Err(StorageError::Malformed(format!("invalid label {label:?}")));
+        }
+        payload.set_label(Some(label));
     }
     Ok((Card::from_parts(payload, card.body.content), rewritten))
 }

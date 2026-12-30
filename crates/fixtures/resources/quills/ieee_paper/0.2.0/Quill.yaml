@@ -77,9 +77,9 @@ schema:
     body:
       description: >-
         The section's text. Start a subsection with ##, and one below it with ###. Caption an image,
-        table or code block with a paragraph starting ": " right after it. End a subsection's heading,
-        a display equation or a caption with a label, {#sec:id}, {#eq:id}, {#fig:id}, {#tbl:id} or {#lst:id},
-        and refer to it as @fig:id. Cite with [@key], [@key, p. 7] or, in the sentence, @{key}.
+        table or code block with a paragraph starting ": " right after it. End a section's or subsection's
+        heading, a display equation or a caption with a label, {#sec:id}, {#eq:id}, {#fig:id}, {#tbl:id} or
+        {#lst:id}, and refer to it from any section as @fig:id. Cite with [@key], [@key, p. 7] or, in the sentence, @{key}.
       example: |
         The farther a planet is from the Sun, the longer its year. Kepler found the exact rule in 1619 [@kepler1619], and @{newton1687} showed that it follows from gravity. With the period $T$ in years and the distance $a$ in astronomical units, it reads
 

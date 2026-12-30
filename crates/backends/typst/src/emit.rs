@@ -50,12 +50,13 @@ pub(crate) struct Draw<'a> {
 }
 
 impl Draw<'_> {
-    /// `label`, where this is the one thing in the document it goes on: the
-    /// first in document order, since a second would fail every reference to
-    /// it.
+    /// The Typst label `label` is written as here, where this is the one thing
+    /// it goes on: the first in its card, since a second would fail every
+    /// reference to it.
     fn claim(&self, label: &str) -> Option<String> {
-        let here = self.index.label(label) == self.at;
-        (here && self.labels.borrow_mut().insert(label.to_string())).then(|| label.to_string())
+        let held = self.index.held(label, self.at)?;
+        let here = Some(held.at) == self.at;
+        (here && self.labels.borrow_mut().insert(label.to_string())).then_some(held.name)
     }
 }
 
@@ -1599,8 +1600,8 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
             continue;
         }
         let key = escape_string(&item.key);
-        if name == Named::Label {
-            let entry = draw.is_some_and(|d| d.index.is_entry(&item.key));
+        if let Some((draw, held)) = draw.and_then(|d| Some((d, d.index.held(&item.key, d.at)?))) {
+            let entry = draw.index.is_entry(&item.key);
             let typed = typed(std::slice::from_ref(item));
             // What is typed holds its own suffix, so a call prints this only
             // beside what it resolves.
@@ -1608,8 +1609,16 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
                 Some(suffix) => format!("after: [, {}], ", escape_markup(suffix)),
                 None => String::new(),
             };
+            // Read with nothing to draw from, a reference in the title is as
+            // typed, so titles that refer to each other end.
+            let title = held
+                .title
+                .and_then(|t| emit_content_inline(t, "", None).ok());
+            let title = title.map_or(String::new(), |t| format!("title: [{}], ", t.markup));
             out.push_str(&format!(
-                "#_qm-xref(\"{key}\", shared: {entry}, {after}{typed})"
+                "#_qm-xref(\"{}\", (field: \"{}\", key: \"{key}\"), shared: {entry}, {after}{title}{typed})",
+                escape_string(&held.name),
+                escape_string(draw.field),
             ));
             continue;
         }

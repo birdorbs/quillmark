@@ -138,8 +138,8 @@ fn title_source(title: &str) -> String {
 /// The title a [`title_source`] reads as.
 pub(super) struct ReadTitle {
     pub(super) title: Content,
-    /// Whether the line named a label, which a title has none of.
-    labelled: bool,
+    label: Option<String>,
+    unnumbered: bool,
     /// What one line cannot hold and keeps as text.
     kept_as_text: Vec<ImportWarning>,
 }
@@ -149,10 +149,12 @@ pub(super) struct ReadTitle {
 pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
     use quillmark_content::model::{BlockKind, HARD_BREAK, ISLAND_SLOT, IslandType};
     let kind = std::mem::replace(&mut heading.blocks[0].kind, BlockKind::Para);
-    let labelled = matches!(
-        kind,
-        BlockKind::Heading { label, unnumbered, .. } if label.is_some() || unnumbered
-    );
+    let (label, unnumbered) = match kind {
+        BlockKind::Heading {
+            label, unnumbered, ..
+        } => (label, unnumbered),
+        _ => (None, false),
+    };
     let prop = |props: &serde_json::Value, key: &str| {
         let text = props[key].as_str().unwrap_or_default();
         text.replace(['\n', HARD_BREAK, ISLAND_SLOT], " ")
@@ -207,13 +209,14 @@ pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
     .collect();
     ReadTitle {
         title: heading,
-        labelled,
+        label,
+        unnumbered,
         kept_as_text,
     }
 }
 
-/// Set `payload`'s title: `line`'s, a title as its `#` line writes it, or the
-/// one its block's `title` field holds, which is warned as such.
+/// Set `payload`'s title and label: `line`'s, a title as its `#` line writes
+/// it, or those its block's `title` field holds, which is warned as such.
 fn read_title(
     payload: &mut Payload,
     line: Option<&str>,
@@ -223,23 +226,34 @@ fn read_title(
 ) -> Result<Option<String>, ParseError> {
     let in_block = payload.get(TITLE_FIELD).cloned();
     let path = at.title().to_string();
+    let composable = matches!(at.segs().last(), Some(DocSeg::Card { .. }));
+    let mut label = None;
     let mut read = |text: &str| -> Result<_, ParseError> {
         let source = title_source(text);
         let heading = import_at(&source, &at.title(), import, warnings)?;
         let read = title_of_heading(heading);
-        if read.labelled {
+        let dropped = match read.label {
+            Some(held) if composable => {
+                label = Some(held);
+                None
+            }
+            Some(_) => Some("a label on the document's title line is dropped"),
+            None => None,
+        };
+        let dropped = dropped.or(read
+            .unnumbered
+            .then_some("`.unnumbered` on a title's `#` line is dropped"));
+        if let Some(message) = dropped {
             warnings.push(
-                Diagnostic::new(
-                    Severity::Warning,
-                    "a label on a title's `#` line is dropped".to_string(),
-                )
-                .with_code("parse::card_line_label".to_string())
-                .with_path(path.clone())
-                .with_hint(
-                    "Only a heading in the text takes a label. Remove the `{…}`, or escape it as \
-                     `\\{…}` to print it."
-                        .to_string(),
-                ),
+                Diagnostic::new(Severity::Warning, message.to_string())
+                    .with_code("parse::card_line_label".to_string())
+                    .with_path(path.clone())
+                    .with_hint(
+                        "A card's line takes a label, `# <kind> :: <title> {#label}`, and nothing \
+                         else in braces. The document's takes none. Remove it, or escape it as \
+                         `\\{…}` to print it."
+                            .to_string(),
+                    ),
             );
         }
         warnings.extend(super::dropped_constructs(
@@ -267,6 +281,7 @@ fn read_title(
         }
         None => on_line,
     };
+    payload.set_label(label);
     let source = match on_line {
         Some((title, source)) => {
             payload.remove(TITLE_FIELD);
@@ -284,7 +299,11 @@ fn read_title(
             .iter()
             .any(|item| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD));
         let title = payload.title().map_or("<title>".to_string(), |title| {
-            super::emit::on_title_line(title, quillmark_content::markdown::to_markdown)
+            super::emit::on_title_line(
+                title,
+                payload.label(),
+                quillmark_content::markdown::to_markdown,
+            )
         });
         let written = match at.segs().last() {
             Some(DocSeg::Card {
