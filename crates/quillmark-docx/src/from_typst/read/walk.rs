@@ -5,10 +5,10 @@ use super::geom::{
     EMBEDDINGS, drawn_kind, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking,
     transformed, unshaped_advance,
 };
-use super::hints::{h_align, length, shared_align, v_align};
+use super::hints::{h_align, length, rel, shared_align, v_align};
 use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
-use super::tables::{Tracks, rules};
+use super::tables::{Extent, Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::from_typst::tags::{marker, relocated};
 use crate::layout::{
@@ -1523,6 +1523,11 @@ impl Reader<'_> {
         }
         let node = self.add_node(kind);
         let s = StyleChain::default();
+        if let Some(place) = elem.to_packed::<PlaceElem>() {
+            let dx = Value::Relative(place.dx.get(s));
+            let dx = rel(&dx, self.text_size()).unwrap_or_default();
+            self.extents.insert(node, Extent::Place { dx });
+        }
         let tracks = elem
             .to_packed::<TableElem>()
             .map(|t| {
