@@ -2,29 +2,37 @@
 
 ## v0.157.0 - 2026-12-30
 
-- chore(release): quillmark-docx v1.2.3 (#3182)
-- feat(core)!: a card takes a label, and a reference to one prints as its title does (#3181)
-- feat!: a content write's receipt carries its inverse, and `invert` is gone (#3180)
-- feat(core)!: a document has one bibliography, a slot beside its title and body (#3178)
-- fix(docx): a content-sized column holds figures as Word draws them (#3177)
-- fix(docx): a drawing above a table that opens the page is anchored above it (#3176)
-- fix(docx): a list marker set left of the text edge hangs there (#3175)
-- fix(docx): a row whose cells each hold one unbreakable block is kept whole (#3174)
-- docs(quills): a warning from `qm.warn` has to be placed (#3173)
-- fix(acroform): a check warns of an unknown `Form.yaml` key (#3172)
-- fix(typst): alt text a plate passes to `qm.image` answers `image::no_alt` (#3171)
-- fix(typst): the ink of a blank enum is `none` (#3170)
+Upgrade path: [0.156 → 0.157](docs/migrations/0.156-to-0.157.md). A document has one bibliography, which its quill declares as `bibliography:` on `document` and its file holds under `$bibliography`; the `bibliography` field type is gone. Every quill with such a field needs the change, released versions included, and a stored document that filled one keeps its BibTeX in the old field until you move it. A card takes a label, which a reference in any card names it by. Stored documents move to `quillmark/document@0.157.0`, so upgrade every reader of a store before any writer.
+
+**Documents**
+
+- feat(core)!: a document has one bibliography, a slot beside its title and body: `$bibliography` in the first block, `doc.bibliography` and `doc.setBibliography` in code, and `document.bibliography` as an address (#3178)
+- feat(core)!: `# section :: Method {#sec:method}` labels the card, and `@sec:method` in any card prints what its title prints as, such as "Section II". A reference names its own card's label ahead of the first in the document, so a document that repeats a label can print another number than it did (#3181)
+- feat(core): a reference to a card or a block the plate does not print draws as typed and warns `ref::unprinted` (#3181)
+- feat(core)!: a save writes `quillmark/document@0.157.0`, which a 0.156 build refuses, and `Document::hash` moves with the tag; every row 0.156 reads still loads (#3178)
+- fix(content): `<access@example.org>` links to `mailto:access@example.org`, where it linked to a relative path (#3168)
+
+**Quills**
+
+- feat(core)!: `bibliography:` on `document` declares the bibliography, and the plate reads it as `$bibliography`. A field of `type: bibliography` fails the load as `quill::field_parse_error`, whose hint is the slot (#3178)
+- feat(core)!: a card kind with no `body:` loads with no warning, and `quill::bodiless_card_kind` is gone (#3165)
+- fix(typst): `qm.ink` of a blank enum is `none`, where it was `[]` (#3170)
 - fix(typst): an unnumbered heading follows `set heading(offset: ..)` (#3169)
-- fix(content): an email autolink links to `mailto:` (#3168)
-- feat(core)!: a card kind with no body draws no warning (#3165)
-- docs: conform a stored document before storing it again (#3166)
-- fix(web): the demo's download menu scrolls with the page (#3167)
-- docs: show the real editor in the README and frame the certificate plainly (#3163)
-- fix(web): keep the demo's document menu closed on iOS and open phones on the editor (#3161)
-- feat(web): the demo's paper is written in section cards (#3162)
-- fix(web): the home page's demos open on the 0.156 engine
-- chore(web): upgrade editor dependencies (#3159)
-- docs: design a new document with the Claude Code plugin (#3153)
+- fix(typst): alt text a plate passes to `qm.image` answers `image::no_alt` (#3171)
+- fix(acroform): a check warns of an unknown `Form.yaml` key as `acroform::unknown_key` (#3172)
+
+**JavaScript, Python and Rust**
+
+- feat!: every content write's receipt carries `inverse`, the change that undoes it, and `invert` is gone (#3180)
+- feat: `card.label` and `doc.setCardLabel`, and `doc.bibliographyHash()`, with their equals in Python and Rust (#3178, #3181)
+
+**Word export**
+
+- fix(typst): Word export comes from quillmark-docx 1.2.3, which keeps a figure in a content-sized column on one line, a letterhead above a long table on its page, a negative list indent's marker hanging, and a row of unbreakable blocks whole (#3174, #3175, #3176, #3177)
+
+**Docs**
+
+- docs: conform a stored document before storing it again, and place what `qm.warn` returns (#3166, #3173)
 
 ## v0.156.0 - 2026-12-27
 
