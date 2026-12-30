@@ -354,6 +354,7 @@ Opening an `acroform` quill and binding `Form.yaml`.
 - `acroform::invalid_option`
 - `acroform::missing_form_pdf`
 - `acroform::missing_form_spec`
+- `acroform::png_encoding`
 - `acroform::stamped_parse_failed`
 - `acroform::text_overflow`: a value its box on the form cuts off, or shrinks too small to read.
 - `acroform::unbindable_field`

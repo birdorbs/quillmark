@@ -21,9 +21,9 @@ quillmark-pdf = { workspace = true }
 quillmark-content = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# The raster behind the canvas paint seam (`render_rgba`), over the stamped PDF.
-# Always linked: canvas paint is unconditional, so the raster tree is not
-# feature-gated. (The no-features WASM `core` build excludes the whole acroform
+# The raster behind the canvas paint seam (`render_rgba`) and PNG output, over
+# the stamped PDF. Always linked: canvas paint is unconditional, so the raster
+# tree is not feature-gated. (The no-features WASM `core` build excludes the whole acroform
 # crate, so hayro never reaches it.) The version is the one `typst-render`
 # links, so a build with both backends carries one copy.
 hayro = "0.7.1"
@@ -34,4 +34,5 @@ quillmark-fixtures = { workspace = true }
 # an unpublishable cycle; cargo strips path-only dev-deps at packaging.
 quillmark = { path = "../../quillmark" }
 lopdf = { workspace = true }
+png = { workspace = true }
 proptest = { workspace = true }

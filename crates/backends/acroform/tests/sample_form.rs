@@ -262,11 +262,11 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
 }
 
 #[test]
-fn a_form_renders_whole_as_pdf_and_nothing_else() {
+fn a_form_renders_whole_as_pdf_and_by_page_as_png() {
     let engine = Engine::new();
     assert_eq!(
         engine.supported_formats(&quill()).unwrap(),
-        [OutputFormat::PDF]
+        [OutputFormat::PDF, OutputFormat::PNG]
     );
     let mut first_page = pdf();
     first_page.pages = Some(vec![0]);
@@ -277,4 +277,73 @@ fn a_form_renders_whole_as_pdf_and_nothing_else() {
         err.diagnostics()[0].code.as_deref(),
         Some("backend::page_selection_not_supported")
     );
+}
+
+fn png(ppi: f32) -> RenderOptions {
+    RenderOptions::default()
+        .with_output_format(OutputFormat::PNG)
+        .with_ppi(ppi)
+}
+
+/// The size and RGBA bytes a PNG decodes to.
+fn decoded(png: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
+        .read_info()
+        .expect("a PNG");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("a size")];
+    let info = reader.next_frame(&mut rgba).expect("a frame");
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    (info.width, info.height, rgba)
+}
+
+#[test]
+fn a_png_page_is_the_raster_the_canvas_paints() {
+    let session = open_session(FILLED);
+    let ppi = 108.0;
+    let result = session.render(&png(ppi)).expect("render ok");
+    assert_eq!(result.output_format, OutputFormat::PNG);
+    assert_eq!(result.artifacts.len(), session.page_count());
+    for (page, artifact) in result.artifacts.iter().enumerate() {
+        assert_eq!(artifact.output_format, OutputFormat::PNG);
+        let painted = session
+            .render_rgba(page, ppi / 72.0)
+            .expect("rasterizes")
+            .expect("a counted page paints");
+        assert!(decoded(&artifact.bytes) == painted, "page {page}");
+    }
+}
+
+#[test]
+fn a_png_render_covers_the_pages_selected_and_refuses_one_out_of_range() {
+    let session = open_session(FILLED);
+    let whole = session.render(&png(36.0)).expect("render ok");
+
+    let mut twice = png(36.0);
+    twice.pages = Some(vec![0, 0]);
+    let selected = session.render(&twice).expect("render ok");
+    let bytes: Vec<&[u8]> = selected.artifacts.iter().map(|a| &a.bytes[..]).collect();
+    assert_eq!(bytes, [&whole.artifacts[0].bytes[..]; 2]);
+
+    let mut past = png(36.0);
+    past.pages = Some(vec![session.page_count()]);
+    let err = session.render(&past).expect_err("refused");
+    assert_eq!(
+        err.diagnostics()[0].code.as_deref(),
+        Some("backend::page_index_out_of_bounds")
+    );
+}
+
+#[test]
+fn a_png_ppi_past_the_raster_ceiling_is_refused_in_ppi() {
+    let session = open_session(FILLED);
+    for ppi in [0.0, f32::NAN, 100_000.0] {
+        let err = session.render(&png(ppi)).expect_err("refused");
+        let diagnostic = &err.diagnostics()[0];
+        assert_eq!(
+            diagnostic.code.as_deref(),
+            Some("backend::invalid_raster_scale")
+        );
+        let hint = diagnostic.hint.as_deref().expect("a hint");
+        assert!(hint.contains("ppi"), "{hint}");
+    }
 }
