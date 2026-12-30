@@ -1,13 +1,11 @@
-//! The typed plate against the plate JSON it stands beside: one projection of
-//! one ladder, so each declared value, address and attachment is the same in
-//! both.
+//! The plate a quill types a document into: each declared value, its addresses,
+//! and the JSON `compile_data` answers.
 
 use quillmark::{Document, Quill, quill_from_path};
 use quillmark_core::plate::{Node, Plate, Value};
-use quillmark_core::quill::{CardSchema, ChildStep, FieldSchema, FieldType, TITLE_KEY};
 use quillmark_core::region::{doc_path_to_plate_addr, plate_addr_to_doc_path};
 use quillmark_fixtures::{quill_names, quills_path};
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Value as Json, json};
 
 mod common;
 
@@ -190,122 +188,10 @@ fn parse(md: &str) -> Document {
     Document::parse(md).expect("parses").document
 }
 
-/// `data` less every key `schema` does not declare.
-fn declared_card(schema: &CardSchema, data: &Json) -> Json {
-    let slots = [
-        "$quill",
-        "$kind",
-        "$label",
-        "$body",
-        "$cards",
-        "$bibliography",
-    ];
-    let mut out = Map::new();
-    for (key, value) in data.as_object().expect("a card is an object") {
-        if slots.contains(&key.as_str()) || (key == TITLE_KEY && schema.title.is_some()) {
-            out.insert(key.clone(), value.clone());
-        } else if let Some(field) = schema.fields.get(key) {
-            out.insert(key.clone(), declared(field, value));
-        }
-    }
-    Json::Object(out)
-}
-
-fn declared(schema: &FieldSchema, value: &Json) -> Json {
-    let children = schema.children();
-    let keep = |object: &Map<String, Json>, admits: &dyn Fn(&str) -> bool| -> Json {
-        object
-            .iter()
-            .filter(|(key, _)| admits(key))
-            .map(|(key, value)| {
-                let child = children.iter().find_map(|(step, child)| match step {
-                    ChildStep::Property(name)
-                    | ChildStep::Column(name)
-                    | ChildStep::Variant { name, .. } => (name == key).then_some(*child),
-                    ChildStep::Items => None,
-                });
-                let value = child.map_or_else(|| value.clone(), |child| declared(child, value));
-                (key.clone(), value)
-            })
-            .collect()
-    };
-    let is_child = |key: &str, chosen: Option<&Json>| {
-        children.iter().any(|(step, _)| match step {
-            ChildStep::Property(name) | ChildStep::Column(name) => *name == key,
-            ChildStep::Variant { member, name } => {
-                *name == key && chosen.and_then(Json::as_str) == Some(member)
-            }
-            ChildStep::Items => false,
-        })
-    };
-    match (&schema.r#type, value) {
-        (FieldType::Image, Json::Object(image)) => keep(image, &|key| key == "src" || key == "alt"),
-        (FieldType::Array, Json::Array(elements)) => {
-            let [(ChildStep::Items, items)] = children[..] else {
-                panic!("an array has one child: {children:?}");
-            };
-            elements.iter().map(|e| declared(items, e)).collect()
-        }
-        (FieldType::Object, Json::Object(object)) => keep(object, &|key| is_child(key, None)),
-        (FieldType::Enum { .. }, Json::Object(object)) => keep(object, &|key| {
-            key == "value" || is_child(key, object.get("value"))
-        }),
-        (FieldType::Matrix { roster, .. }, Json::Object(held)) => held
-            .iter()
-            .map(|(id, cells)| {
-                let added = !roster.contains_key(id);
-                let cells = cells.as_object().expect("a held member is a mapping");
-                let cells = keep(cells, &|key| {
-                    (added && key == "title") || is_child(key, None)
-                });
-                (id.clone(), cells)
-            })
-            .collect(),
-        _ => value.clone(),
-    }
-}
-
-/// `doc` typed, once its plate agrees with its plate JSON on every value,
-/// address, content and image.
+/// `doc` typed, once each value of its plate is found at its two addresses.
 fn typed<'q>(name: &str, quill: &'q Quill, doc: &Document) -> Plate<'q> {
     let config = quill.config();
-    let data = quill.compile_data(doc, test_date()).expect("compiles");
     let plate = quill.plate(doc, test_date()).expect("types");
-
-    let mut expected = declared_card(&config.document, &data);
-    expected["$cards"] = data["$cards"]
-        .as_array()
-        .expect("cards")
-        .iter()
-        .filter_map(|card| {
-            let schema = config.card_kind(card["$kind"].as_str()?)?;
-            Some(declared_card(schema, card))
-        })
-        .collect();
-    assert_eq!(plate.to_json().to_string(), expected.to_string(), "{name}");
-
-    let mut contents = Vec::new();
-    config.each_plate_content(&data, &mut |at, content| {
-        contents.push((at.clone(), content.clone()));
-    });
-    let typed: Vec<_> = plate
-        .contents()
-        .iter()
-        .map(|at| (at.path.clone(), at.content.clone()))
-        .collect();
-    assert_eq!(typed, contents, "{name}");
-
-    let mut images = Vec::new();
-    config.each_plate_image(&data, &mut |at, key| {
-        images.push((at.clone(), key.to_string()))
-    });
-    let typed: Vec<_> = plate
-        .images()
-        .iter()
-        .map(|at| (at.path.clone(), at.key.to_string()))
-        .collect();
-    assert_eq!(typed, images, "{name}");
-
     let kinds = plate.card_kinds();
     let agree = |address: &str, path| {
         let translated = plate_addr_to_doc_path(address, &kinds);
@@ -330,7 +216,7 @@ fn typed<'q>(name: &str, quill: &'q Quill, doc: &Document) -> Plate<'q> {
 }
 
 #[test]
-fn a_plate_says_what_its_json_does_of_everything_declared() {
+fn every_value_is_found_at_its_two_addresses() {
     let everything = everything();
     for (name, doc) in [
         ("full", parse(FULL)),
@@ -489,7 +375,187 @@ fn a_value_arrives_as_its_declared_type() {
         assert_eq!(shown(&blank, address), value, "{address}");
     }
     assert_eq!(blank.bibliography.as_deref(), Some(""));
-    assert_eq!(blank.to_json()["$bibliography"], json!(null));
+}
+
+/// `value` with each content object replaced by its text.
+fn texts(value: &Json) -> Json {
+    match value {
+        Json::Object(object) if object.contains_key("blocks") => object["text"].clone(),
+        Json::Object(object) => object.iter().map(|(k, v)| (k.clone(), texts(v))).collect(),
+        Json::Array(elements) => elements.iter().map(texts).collect(),
+        leaf => leaf.clone(),
+    }
+}
+
+/// Undeclared input is absent at every depth: a key of a card, an object, a row,
+/// a variant, a matrix member or an image, and a card of an undeclared kind.
+#[test]
+fn the_compiled_json_holds_every_declared_value_and_nothing_else() {
+    let everything = everything();
+    let data = |md: &str| {
+        everything
+            .compile_data(&parse(md), test_date())
+            .expect("compiles")
+    };
+    let full = data(FULL);
+    assert_eq!(
+        full["tagline"],
+        quillmark_core::Content::empty().to_value(),
+        "a content is Content-JSON"
+    );
+    assert_eq!(
+        texts(&full),
+        json!({
+            "$quill": "everything",
+            "$title": "A full document",
+            "$body": "The body cites \u{fffc}.\n\u{fffc}",
+            "$bibliography": "@book{knuth1984, title = {The TeXbook}, year = 1984}",
+            "$cards": [
+                {
+                    "$kind": "note",
+                    "$label": "sec:first",
+                    "$title": "First note",
+                    "$body": "\u{fffc}",
+                    "from": "Pam Bézier",
+                    "on": "2026-03-14",
+                    "stamp": { "src": "stamp.png" },
+                    "quals": { "added_one": { "title": "Added one" } },
+                },
+                { "$kind": "bare", "title": "A field named title", "amount": 12.5 },
+                {
+                    "$kind": "note",
+                    "$title": "",
+                    "$body": "Second.",
+                    "from": "",
+                    "on": "2026-03-14",
+                    "stamp": "",
+                    "quals": {},
+                },
+            ],
+            "subject": "Literal *stars*",
+            "tagline": "",
+            "prose": "one\n\u{fffc}",
+            "count": 42,
+            "ratio": 1.5,
+            "agree": true,
+            "colour": "green",
+            "deadline": "2026-03-04",
+            "issued": "2026-03-14",
+            "starts": "2026-03-04T09:30",
+            "logo": { "src": "images/logo.png", "alt": "The logo" },
+            "dflt_rich": "A default",
+            "dflt_list": ["one", "two"],
+            "opt_text": "",
+            "opt_date": "2026-09-24",
+            "opt_image": null,
+            "opt_list": [],
+            "opt_matrix": { "dco": {} },
+            "dates": ["2026-01-02", "2026-03-14", ""],
+            "pictures": [{ "src": "a.png" }, { "src": "b.png", "alt": "B" }],
+            "grid": [[1, 2], []],
+            "rows": [
+                { "org": "Schrute Farms", "note": "\u{fffc}", "mark": { "src": "mark.png" }, "quals": { "cyber": {} } },
+                { "org": "", "note": "", "mark": "", "quals": {} },
+            ],
+            "address": {
+                "city": "Dayton",
+                "floor": null,
+                "status": { "value": "closed", "closed_on": "2026-02-02" },
+                "geo": { "lat": 39.75 },
+            },
+            "marking": {
+                "value": "CUI",
+                "poc": "Dwight Space",
+                "history": [{ "when": "2026-01-05" }, { "when": "" }],
+            },
+            "quals": {
+                "cyber": { "detail": "81 TRW", "year": 2024, "prose": "rich" },
+                "aide": { "title": "Aide", "detail": "", "year": 2020, "prose": "" },
+                "wing_ig": { "title": "Wing IG", "detail": "Added", "year": 2020, "prose": "" },
+            },
+        })
+    );
+    let keys: Vec<&String> = full.as_object().expect("a mapping").keys().collect();
+    assert_eq!(
+        keys[..6],
+        ["$quill", "$body", "$cards", "$title", "prose", "subject"],
+        "a card's fields stand in the order the document writes them"
+    );
+
+    let blank = data(BLANK);
+    for (key, value) in [
+        ("$bibliography", json!(null)),
+        ("deadline", json!("")),
+        ("starts", json!("2026-03-04T09:30:15")),
+        ("logo", json!("")),
+        ("opt_text", json!(null)),
+        ("opt_list", json!(null)),
+        (
+            "marking",
+            json!({ "value": "SECRET", "declassify_on": null }),
+        ),
+    ] {
+        assert_eq!(blank[key], value, "{key}");
+    }
+}
+
+/// `$id`, `$ext` and `$seed` are the document's own.
+#[test]
+fn a_cards_own_metadata_stays_out_of_the_json() {
+    let md = "~~~yaml\n$quill: everything\n$ext: { editor: 1 }\n$seed: { note: { from: A } }\n~~~\n\n\
+              # bare ::\n\n~~~yaml\n$id: c1\n$ext: { editor: 2 }\n~~~\n";
+    let data = everything()
+        .compile_data(&parse(md), test_date())
+        .expect("compiles");
+    let slots = |card: &Json| -> Vec<String> {
+        let keys = card.as_object().expect("a mapping").keys();
+        keys.filter(|key| key.starts_with('$')).cloned().collect()
+    };
+    assert_eq!(
+        slots(&data),
+        ["$quill", "$body", "$cards", "$title", "$bibliography"]
+    );
+    assert_eq!(slots(&data["$cards"][0]), ["$kind"]);
+}
+
+#[test]
+fn the_walks_follow_the_document() {
+    let everything = everything();
+    let full = typed("full", &everything, &parse(FULL));
+    let images: Vec<(String, &str)> = full
+        .images()
+        .iter()
+        .map(|image| (image.path.to_string(), image.key))
+        .collect();
+    let expected = [
+        ("document.prose", "prose.png"),
+        ("document.logo", "images/logo.png"),
+        ("document.pictures[0]", "a.png"),
+        ("document.pictures[1]", "b.png"),
+        ("document.rows[0].mark", "mark.png"),
+        ("document.rows[0].note", "row.png"),
+        ("document.body", "body.png"),
+        ("cards.note[1].stamp", "stamp.png"),
+        ("cards.note[1].body", "card.png"),
+    ];
+    assert_eq!(images, expected.map(|(path, key)| (path.to_string(), key)));
+
+    let contents: Vec<&str> = full.contents().iter().map(|at| at.address).collect();
+    let note = contents
+        .iter()
+        .position(|address| address.starts_with("$cards"))
+        .expect("a card's content");
+    assert_eq!(contents[0], "$title");
+    assert_eq!(contents[note - 1], "$body");
+    assert_eq!(
+        contents[note..note + 4],
+        [
+            "$cards.note.0.$title",
+            "$cards.note.0.from",
+            "$cards.note.0.quals.added_one.title",
+            "$cards.note.0.$body",
+        ]
+    );
 }
 
 #[test]

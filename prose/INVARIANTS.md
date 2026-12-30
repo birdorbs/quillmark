@@ -49,6 +49,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 - A backend matches the values with no wildcard, so a new type stops its build until it answers for it, as its refusals do.
 - What the quill does not declare has no type, so the plate leaves it out, and a template cannot come to depend on a key no schema promises it.
+- `compileData` is the plate printed as JSON, so a host sees what a backend reads and nothing it does not.
 - Rejected: the JSON beside the typed values as an escape hatch. A backend reaches for the untyped form wherever it is shorter, and an undeclared key is back on the page.
 
 **A compile reads its input alone, and a backend loaded on its own brings its own core.** `Backend` is a Rust trait over the whole `Quill`, and a compile is synchronous: it fetches nothing and calls back to no host. A module loaded apart from the page, as the npm package's render build is, holds its own copy of core, so what crosses into it is a quill's files and a stored document, never the trait. Rejected: a trait narrowed to plain data so that a plug-in can cross at it, which each backend would pay for by reading the quill's schema a second way; and a host callback during a compile, which makes every session asynchronous.

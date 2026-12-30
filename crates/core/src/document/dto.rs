@@ -246,12 +246,12 @@ pub enum PayloadItemV0_155_0 {
     Quill { value: String },
     /// `$id` system metadata: a composable card's id.
     Id { value: String },
-    /// `$ext` system metadata: an opaque mapping, never in the plate JSON.
+    /// `$ext` system metadata: an opaque mapping, never in the plate.
     Ext {
         value: serde_json::Map<String, serde_json::Value>,
     },
     /// `$seed` system metadata: a mapping keyed by card-kind carrying the
-    /// per-kind seed overlays, never in the plate JSON.
+    /// per-kind seed overlays, never in the plate.
     Seed {
         value: serde_json::Map<String, serde_json::Value>,
     },
@@ -416,12 +416,12 @@ pub enum PayloadItemV0_124_0 {
     /// [`STORAGE_V0_134_0`].
     Id { value: String },
     /// `$ext` system metadata: an opaque mapping carrying out-of-band
-    /// extension data. Never emitted into the plate JSON.
+    /// extension data. Never emitted into the plate.
     Ext {
         value: serde_json::Map<String, serde_json::Value>,
     },
     /// `$seed` system metadata: a mapping keyed by card-kind carrying the
-    /// per-kind seed overlays. Never emitted into the plate JSON.
+    /// per-kind seed overlays. Never emitted into the plate.
     Seed {
         value: serde_json::Map<String, serde_json::Value>,
     },

@@ -39,7 +39,7 @@
 //! literally named `body` renders `<root>.body` and collides with the body
 //! terminal, accepted, not guarded.
 //!
-//! This is the document-model namespace, distinct from the plate-JSON
+//! This is the document-model namespace, distinct from the plate's
 //! `data.$cards` array template authors see: sigiled `$cards` is glue delivered
 //! to the backend, unsigiled `cards` is a path into the document. Config-space
 //! anchors (`$seed.<kind>.<field>`, Quill.yaml schema-literal owner labels)

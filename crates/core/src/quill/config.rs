@@ -3934,8 +3934,13 @@ fn literal_content(
 /// A load diagnostic for a `richtext` schema literal that failed to import.
 /// Whether the literal `value`, declared by `field`, names any image.
 fn names_image(field: &FieldSchema, value: &serde_json::Value) -> bool {
+    if matches!(field.r#type, FieldType::Image) {
+        return super::image_ref(value).is_some();
+    }
     let mut any = false;
-    super::image::each_field_image(field, value, &DocPath::new(), &mut |_, _| any = true);
+    field.each_child(value, &DocPath::new(), &mut |child, value, _| {
+        any |= names_image(child, value)
+    });
     any
 }
 

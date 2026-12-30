@@ -1,7 +1,5 @@
 //! The `image` field's value: `{src, alt}`, where `src` is an attachment key.
 
-use crate::path::DocPath;
-
 /// The key naming the attachment.
 pub const IMAGE_SRC_KEY: &str = "src";
 /// The picture's description.
@@ -85,27 +83,6 @@ impl ImageRef {
             obj.insert(IMAGE_ALT_KEY.to_string(), self.alt.clone().into());
         }
         serde_json::Value::Object(obj)
-    }
-}
-
-/// Each `(path, key)` an image reference at `path` in `value` names, where the
-/// field `field` declares it.
-pub(crate) fn each_field_image(
-    field: &super::FieldSchema,
-    value: &serde_json::Value,
-    path: &DocPath,
-    f: &mut dyn FnMut(&DocPath, &str),
-) {
-    match field.r#type {
-        super::FieldType::Image => {
-            if let Some(r) = image_ref(value) {
-                f(path, &r.src);
-            }
-        }
-        _ if field.r#type.is_leaf() => {}
-        _ => field.each_child(value, path, &mut |child, v, at| {
-            each_field_image(child, v, at, f)
-        }),
     }
 }
 

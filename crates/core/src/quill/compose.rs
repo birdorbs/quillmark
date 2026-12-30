@@ -1,5 +1,5 @@
 //! Consumer-facing operations on a [`Quill`]: validation, seeding, and the
-//! blank-filled compile to backend wire JSON. Pure reads of the config.
+//! blank-filled compile a backend reads. Pure reads of the config.
 
 use std::collections::HashSet;
 use std::str::FromStr;
@@ -11,12 +11,11 @@ use super::{
     CalendarDate, CardSchema, CoercionError, FieldSchema, FieldType, Leniency, MATRIX_HELD_KEY,
     MATRIX_TITLE_KEY, Quill, QuillConfig, TODAY, VARIANT_DISCRIMINANT_KEY, seed,
 };
-use crate::document::BIBLIOGRAPHY_KEY;
-use crate::normalize::{normalize_document, normalize_field_name};
+use crate::normalize::normalize_field_name;
 use crate::path::DocPath;
 use crate::quill::{TITLE_KEY, blank};
 use crate::{
-    document::{Card, Codec, Document, Payload, SeedOverlay, TITLE_FIELD},
+    document::{Card, Document, Payload, SeedOverlay, TITLE_FIELD},
     error::{Diagnostic, RenderError, Severity},
     value::QuillValue,
     version::Version,
@@ -38,25 +37,13 @@ impl Quill {
     }
 }
 
-/// A coerced, validated and normalized document beside what each card's ladder
-/// yields, keyed as the plate keys it ([`plate_fields`]). Undeclared fields and
-/// cards of an undeclared kind (no schema) carry through as written.
-pub(crate) struct Laddered<'q> {
-    pub(crate) document: Document,
-    pub(crate) fields: IndexMap<String, QuillValue>,
-    pub(crate) cards: Vec<(Option<&'q CardSchema>, IndexMap<String, QuillValue>)>,
-}
-
-/// The document→data compile is a pure config read: coercion, validation,
-/// normalization, and blank-fill consult only the parsed schemas, never the
-/// quill's file tree. Living on [`QuillConfig`] lets a consumer that only
-/// compiles data (e.g. a live session's `update`) retain the config alone
-/// rather than the whole quill with its font/package bytes.
+/// The compile from a document to a plate consults only the parsed schemas,
+/// never the quill's file tree, so a session keeps the config alone rather than
+/// the whole quill with its font and package bytes.
 impl QuillConfig {
-    /// Coercion, validation, normalization and blank-filled render into the
-    /// plate-JSON projection (`prose/INVARIANTS.md` § "The schema and the render").
-    /// An unanswered cell compiles fine; only a *malformed* value — one that
-    /// will not coerce or validate — errors.
+    /// [`plate`](Self::plate) as JSON ([`Plate::to_json`](crate::plate::Plate::to_json)):
+    /// what a backend reads of `doc`, and nothing it does not. An undeclared key
+    /// and a card of an undeclared kind are absent.
     ///
     /// `today` is the render date a [`TODAY`] date renders as.
     pub fn compile_data(
@@ -64,79 +51,7 @@ impl QuillConfig {
         doc: &Document,
         today: CalendarDate,
     ) -> Result<serde_json::Value, RenderError> {
-        let Laddered {
-            document: normalized,
-            fields,
-            cards,
-        } = self.ladder(doc, today)?;
-
-        let document_card = Card::from_parts(
-            rebuild_payload_with_meta(normalized.document_card(), fields),
-            normalized.document_card().body().clone(),
-        );
-        // A card's `$body` is defined for the plate iff its kind resolves to a
-        // body-enabled schema. `$kind` is gated structurally by the plate builder.
-        let card_bodies: Vec<bool> = cards
-            .iter()
-            .map(|(schema, _)| schema.is_some_and(|s| s.body_enabled()))
-            .collect();
-        let cards: Vec<Card> = normalized
-            .cards()
-            .iter()
-            .zip(cards)
-            .map(|(card, (_, fields))| {
-                Card::from_parts(rebuild_payload_with_meta(card, fields), card.body().clone())
-            })
-            .collect();
-
-        let bibliography = normalized.bibliography().map(str::to_string);
-        let mut data = Document::from_parts(document_card, cards, None)
-            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies));
-        if self.bibliography.is_some() {
-            data[BIBLIOGRAPHY_KEY] = bibliography.into();
-        }
-        Ok(data)
-    }
-
-    /// Coerce, validate and normalize `doc`, then cut each card's ladder: what
-    /// [`compile_data`](Self::compile_data) and [`plate`](Self::plate) project.
-    pub(crate) fn ladder(
-        &self,
-        doc: &Document,
-        today: CalendarDate,
-    ) -> Result<Laddered<'_>, RenderError> {
-        // The one coercion pass: the ladder consumes its coerced,
-        // NFC-normalized output rather than re-conforming.
-        let document = normalize_document(self.coerce_and_validate(doc)?);
-        let laddered = |schema: &CardSchema, card: &Card| {
-            plate_fields(
-                schema,
-                ladder_sourced(schema, &card.payload().to_index_map(), today),
-            )
-        };
-        let fields = laddered(&self.document, document.document_card());
-        let cards = document
-            .cards()
-            .iter()
-            .map(|card| {
-                let schema = self.card_kind(card.kind().unwrap_or(""));
-                let fields = match schema {
-                    Some(schema) => laddered(schema, card),
-                    // No ladder, as `resolved::card_states` leaves it.
-                    None => {
-                        let mut fields = card.payload().to_index_map();
-                        fields.shift_remove(TITLE_FIELD);
-                        fields
-                    }
-                };
-                (schema, fields)
-            })
-            .collect();
-        Ok(Laddered {
-            document,
-            fields,
-            cards,
-        })
+        Ok(self.plate(doc, today)?.to_json())
     }
 
     /// Validate without backend compilation.
@@ -145,7 +60,7 @@ impl QuillConfig {
         self.coerce_and_validate(doc).map(|_| ())
     }
 
-    fn coerce_and_validate(&self, doc: &Document) -> Result<Document, RenderError> {
+    pub(crate) fn coerce_and_validate(&self, doc: &Document) -> Result<Document, RenderError> {
         let refused = |e: CoercionError| match self.validate_document(doc) {
             Err(errors) => validation_errors(&errors),
             Ok(()) => coercion_error(e),
@@ -449,7 +364,7 @@ fn coercion_error(e: CoercionError) -> RenderError {
 /// The total (keep-raw) resolver behind
 /// [`Quill::resolve`](crate::quill::Quill::resolve): conform each authored
 /// value under Render leniency, NFC-normalize the key, then cut the shared
-/// [`ladder_sourced`]. `compile_data` reaches the same rows through its own
+/// [`ladder_sourced`]. [`QuillConfig::plate`] reaches the same rows through its own
 /// fallible conform, and a document that passes that gate never takes the
 /// keep-raw branch, so the two cut one ladder over equal input.
 pub(crate) fn resolve_card_sourced(
@@ -487,7 +402,7 @@ fn conform_card_render(schema: &CardSchema, card: &Card) -> IndexMap<String, Qui
 }
 
 /// The shared sourced ladder both projections cut, the render-fidelity
-/// plate ([`compile_data`](QuillConfig::compile_data)) and the resolved-value
+/// plate ([`QuillConfig::plate`]) and the resolved-value
 /// view ([`Quill::resolve`](crate::quill::Quill::resolve)), over an
 /// already-coerced, NFC-normalized field map. For every declared field it
 /// reports the value the render projection uses and the [`FieldSource`]
@@ -516,27 +431,6 @@ pub(crate) fn ladder_sourced(
         );
     }
     out
-}
-
-/// Drop the sources from [`resolve_card_sourced`]'s map: the render plate
-/// consumes the value half only; the resolved-value view keeps both. The title
-/// goes where `schema` prints one: its `title` field, [`TITLE_KEY`] where it
-/// describes one, and nowhere else.
-fn plate_fields(
-    schema: &CardSchema,
-    sourced: IndexMap<String, (QuillValue, FieldSource)>,
-) -> IndexMap<String, QuillValue> {
-    let mut fields: IndexMap<String, QuillValue> = sourced
-        .into_iter()
-        .map(|(name, (value, _source))| (name, value))
-        .collect();
-    if !schema.fields.contains_key(TITLE_FIELD) {
-        let title = fields.shift_remove(TITLE_FIELD);
-        if let Some(title) = title.filter(|_| schema.title.is_some()) {
-            fields.shift_insert(0, TITLE_KEY.to_string(), title);
-        }
-    }
-    fields
 }
 
 /// The value half of [`resolve_value_sourced`], discarding the source tag: the
@@ -1315,62 +1209,7 @@ fn validate_declined(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     crate::backend::declined_constructs(&config.backend, declined, &plate)
 }
 
-/// Call `f` on every content leaf `json` holds under `field`, with its path,
-/// codec and value as stored: the walk a render's content fields follow,
-/// through variants, matrices, objects and arrays.
-fn each_content_leaf(
-    field: &FieldSchema,
-    json: &serde_json::Value,
-    path: &DocPath,
-    f: &mut dyn FnMut(&DocPath, Codec, &serde_json::Value),
-) {
-    match field.r#type.codec() {
-        Some(codec) => f(path, codec, json),
-        None => field.each_child(json, path, &mut |child, value, at| {
-            each_content_leaf(child, value, at, f)
-        }),
-    }
-}
-
 impl QuillConfig {
-    /// Call `each` on every image reference of the plate JSON `data`, in
-    /// document order: an `image` field's `src` at the field's path, and a
-    /// content image's url at its content field's.
-    pub fn each_plate_image(&self, data: &serde_json::Value, each: &mut dyn FnMut(&DocPath, &str)) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            each_card_image(
-                schema,
-                obj.iter().filter(|(k, _)| *k != "$body"),
-                obj.get("$body"),
-                path,
-                each,
-            )
-        });
-    }
-
-    /// Call `each` on the document card of the plate JSON `data` and then on each
-    /// card of a kind this quill declares, with its schema and its path.
-    pub(crate) fn each_plate_card(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&CardSchema, &serde_json::Map<String, serde_json::Value>, &DocPath),
-    ) {
-        let Some(document_card) = data.as_object() else {
-            return;
-        };
-        each(&self.document, document_card, &DocPath::document());
-        let cards = document_card.get("$cards").and_then(|c| c.as_array());
-        for (index, obj) in cards.into_iter().flatten().enumerate() {
-            let Some(obj) = obj.as_object() else { continue };
-            let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
-                continue;
-            };
-            if let Some(schema) = self.card_kind(kind) {
-                each(schema, obj, &DocPath::card(Some(kind), index));
-            }
-        }
-    }
-
     /// Every attachment key `doc` names, each once, in document order: what a
     /// host fetches and supplies before it opens or updates a session. A
     /// default naming an image counts, as the render draws it; a string that
@@ -1385,67 +1224,6 @@ impl QuillConfig {
         };
         let keys = plate.images().into_iter().map(|image| image.key);
         crate::attachment::distinct(keys.filter(|key| crate::attachment::is_key(key)))
-    }
-
-    /// Call `each` on every content field and body of the plate JSON `data`, at
-    /// its path, a card's fields ahead of its body.
-    pub fn each_plate_content(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&DocPath, &quillmark_content::model::Content),
-    ) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            for (key, value) in obj {
-                if let Some((name, field)) = schema.plate_cell(key) {
-                    each_content_leaf(field, value, &path.field(name), &mut |at, codec, leaf| {
-                        if let Some(Ok(imported)) = codec.decode_value(leaf) {
-                            each(at, &imported.content);
-                        }
-                    });
-                }
-            }
-            if let Some(body) = obj.get("$body")
-                && let Ok(read) = quillmark_content::model::Content::from_value_lenient(body)
-            {
-                each(&path.body(), &read.content);
-            }
-        });
-    }
-}
-
-/// The image references of one card: each declared field's, then the body's
-/// content images.
-fn each_card_image<'v>(
-    schema: &CardSchema,
-    fields: impl Iterator<Item = (&'v String, &'v serde_json::Value)>,
-    body: Option<&serde_json::Value>,
-    path: &DocPath,
-    each: &mut dyn FnMut(&DocPath, &str),
-) {
-    for (key, value) in fields {
-        let Some((name, field)) = schema.plate_cell(key) else {
-            continue;
-        };
-        let at = path.field(name);
-        super::image::each_field_image(field, value, &at, each);
-        each_content_leaf(field, value, &at, &mut |at, codec, leaf| {
-            if codec == Codec::Richtext {
-                content_images(leaf, at, each);
-            }
-        });
-    }
-    if let Some(body) = body.filter(|_| schema.body_enabled()) {
-        content_images(body, &path.body(), each);
-    }
-}
-
-/// Each content image's `src` in the content value `value`, at `path`.
-fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMut(&DocPath, &str)) {
-    let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) else {
-        return;
-    };
-    for src in image_sources(&read.content) {
-        each(path, src);
     }
 }
 
@@ -1780,16 +1558,14 @@ schema:
         let plate = config
             .compile_data(&doc, test_date())
             .expect("unclaimed input renders");
-        let cards = plate["$cards"].as_array().unwrap();
+        assert!(plate.get("$body").is_none());
         assert_eq!(
-            cards.len(),
-            3,
-            "every card rides `$cards` in document order"
+            plate["$cards"],
+            json!([
+                { "$kind": "stamp", "label": text("L") },
+                { "$kind": "stamp", "label": text("") },
+            ]),
         );
-        assert!(plate.get("$body").is_none() && cards[0].get("$body").is_none());
-        assert_eq!(cards[2]["$kind"], "ghost");
-        assert_eq!(cards[2]["note"], "g");
-        assert!(cards[2].get("$body").is_none());
 
         let warned: Vec<(String, String)> = validate_unclaimed(&config, &doc)
             .into_iter()

@@ -12,14 +12,14 @@ use serde_json::Value as Json;
 use crate::Content;
 use crate::document::{BIBLIOGRAPHY_KEY, Card, Codec, Document, LABEL_KEY};
 use crate::error::RenderError;
+use crate::normalize::normalize_document;
 use crate::path::DocPath;
-use crate::quill::compose::image_sources;
+use crate::quill::compose::{image_sources, ladder_sourced};
 use crate::quill::validation::document_type_mismatch;
 use crate::quill::{
     CalendarDate, CalendarDateTime, CardSchema, FieldSchema, FieldType, ImageRef, MATRIX_TITLE_KEY,
     Quill, QuillConfig, TITLE_KEY, VARIANT_DISCRIMINANT_KEY, image_ref,
 };
-use crate::value::QuillValue;
 
 /// A document typed by the quill it is rendered with, blank-filled: every
 /// declared field is present.
@@ -170,13 +170,14 @@ impl Quill {
 }
 
 impl QuillConfig {
-    /// Type `doc` by this quill: [`compile_data`](Self::compile_data)'s
-    /// coercion, validation and blank-fill, projected into a [`Plate`].
+    /// Type `doc` by this quill: coerce, validate and normalize it, then fill
+    /// each declared cell by the commitment ladder (`prose/INVARIANTS.md` § "The
+    /// schema and the render"). An unanswered cell types fine; a value that will
+    /// not coerce or validate is an error.
     ///
     /// `today` is the render date a [`TODAY`](crate::quill::TODAY) date reads as.
     pub fn plate(&self, doc: &Document, today: CalendarDate) -> Result<Plate<'_>, RenderError> {
-        let laddered = self.ladder(doc, today)?;
-        let normalized = &laddered.document;
+        let normalized = normalize_document(self.coerce_and_validate(doc)?);
         let kinds: Vec<Option<String>> = normalized
             .cards()
             .iter()
@@ -184,10 +185,10 @@ impl QuillConfig {
             .collect();
 
         let mut cards = Vec::new();
-        for (index, (card, (schema, fields))) in
-            normalized.cards().iter().zip(&laddered.cards).enumerate()
-        {
-            let Some(schema) = *schema else { continue };
+        for (index, card) in normalized.cards().iter().enumerate() {
+            let Some(schema) = card.kind().and_then(|kind| self.card_kind(kind)) else {
+                continue;
+            };
             let kind = schema.name.as_str();
             let ordinal = kinds[..index]
                 .iter()
@@ -196,7 +197,7 @@ impl QuillConfig {
             cards.push(plate_card(
                 schema,
                 card,
-                fields,
+                today,
                 format!("$cards.{kind}.{ordinal}"),
                 DocPath::card(Some(kind), index),
             )?);
@@ -207,7 +208,7 @@ impl QuillConfig {
             document: plate_card(
                 &self.document,
                 normalized.document_card(),
-                &laddered.fields,
+                today,
                 String::new(),
                 DocPath::document(),
             )?,
@@ -236,7 +237,7 @@ impl QuillConfig {
 fn plate_card<'q>(
     schema: &'q CardSchema,
     card: &Card,
-    laddered: &IndexMap<String, QuillValue>,
+    today: CalendarDate,
     address: String,
     path: DocPath,
 ) -> Result<PlateCard<'q>, RenderError> {
@@ -246,11 +247,12 @@ fn plate_card<'q>(
     };
     let mut title = None;
     let mut fields = Vec::new();
-    for (key, value) in laddered {
-        let Some((name, field)) = schema.plate_cell(key) else {
+    for (name, (value, _)) in ladder_sourced(schema, &card.payload().to_index_map(), today) {
+        let Some(field) = schema.declared_cell(&name) else {
             continue;
         };
-        let (address, path, json) = (below(key), path.field(name), value.as_json());
+        let key = schema.plate_key(&name);
+        let (address, path, json) = (below(key), path.field(&name), value.as_json());
         if key == TITLE_KEY {
             title = Some(Slot {
                 content: content(Codec::Richtext, json)
@@ -259,7 +261,7 @@ fn plate_card<'q>(
                 path,
             });
         } else {
-            fields.push(typed(field, name, address, path, json)?);
+            fields.push(typed(field, &name, address, path, json)?);
         }
     }
     let body = schema.body_enabled().then(|| Slot {
@@ -540,8 +542,25 @@ impl<'q> Plate<'q> {
             .find_map(|card| node_in(&card.fields, address))
     }
 
-    /// The plate as [`compile_data`](QuillConfig::compile_data) spells it, less
-    /// what the quill does not declare.
+    /// The plate as JSON, which [`compile_data`](QuillConfig::compile_data)
+    /// answers. Each field sits at its name beside `$`-prefixed keys no field
+    /// name can spell:
+    ///
+    /// ```json
+    /// {
+    ///   "$quill": "<ref>",
+    ///   "$body": <content>,
+    ///   "$cards": [{ "$kind": "<kind>", "$body": <content>, "$label": "<label>",
+    ///                "$title": <content>, "<field>": <value>, ... }],
+    ///   "$title": <content>,
+    ///   "<field>": <value>, ...,
+    ///   "$bibliography": "<BibTeX>"
+    /// }
+    /// ```
+    ///
+    /// A content is Content-JSON, a date its string, an enum with `variants:` its
+    /// `value` beside the fields it brings, a matrix the members it holds, and an
+    /// optional field nobody answered `null`.
     pub fn to_json(&self) -> Json {
         let mut map = serde_json::Map::new();
         map.insert("$quill".to_string(), self.quill.clone().into());

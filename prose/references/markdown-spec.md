@@ -201,13 +201,13 @@ and `card.seed()`. The bibliography is the document's own, read through
   no card holds, so equal markdown parses to equal ids. A card spelling an id
   outside the grammar, or one an earlier card holds, is minted one in its place,
   with a `parse::card_id_reminted` warning at the card. Like `$ext` it never
-  appears in the plate JSON.
+  appears in the plate.
 - **`$ext: <mapping>`**: an opaque, optional **mapping** reserved for
   out-of-band extension data (UI editor state, agent annotations, …).
   Required to be a YAML mapping (object); scalars and sequences are
   rejected. Contents are carried verbatim through Markdown and storage
-  DTO round-trips, and **never** appear in the plate JSON consumed by
-  backends. Bespoke consumers namespace their state inside the
+  DTO round-trips, and **never** appear in the plate a backend
+  reads. Bespoke consumers namespace their state inside the
   map, as an editor does under `$ext.editor`.
   An empty `$ext: {}` is preserved as a distinct, explicit declaration.
 - **`$seed: <mapping>`**: an optional **mapping keyed by card kind**, present on
@@ -219,14 +219,14 @@ and `card.seed()`. The bibliography is the document's own, read through
   names a field. Required to be a YAML
   mapping; scalars and sequences are rejected. Like `$ext` it carries verbatim
   through Markdown and storage DTO round-trips and **never** appears in the
-  plate JSON consumed by backends; unlike `$ext` the seeding layer interprets
+  plate a backend reads; unlike `$ext` the seeding layer interprets
   it. Overlays are validated advisorily by
   `Quill::validate` and never gate render. An empty `$seed: {}` is preserved.
 - **`$bibliography: <BibTeX>`**: the works the document cites, on the **root
   only**; a card carrying one is a parse error. A string, carried verbatim. A
   sequence or mapping is a parse error. A null or blank one is no bibliography
   and is not written back. A backend reads its entries at render, so malformed
-  BibTeX is no parse error. It reaches the plate JSON as `$bibliography` where
+  BibTeX is no parse error. It reaches the plate as `$bibliography` where
   the quill declares `bibliography:`.
 
 - `$` metadata entries may appear at any position within the payload, and
@@ -359,7 +359,7 @@ sigil.
 - A title is a formatted line of content, and text is content blocks. Markdown
   is how both are written, not how they are stored.
 
-How Quillmark serialises this model onto the wire for backends (the plate JSON)
+How Quillmark hands this model to a backend (the plate)
 lies outside this markdown standard.
 
 ## 6. Markdown Content

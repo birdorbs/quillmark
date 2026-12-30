@@ -792,7 +792,7 @@ impl Card {
 
     /// Opaque `$ext` map for out-of-band extension data (UI editor state,
     /// agent annotations, …). Carried through Markdown and storage DTO
-    /// round-trips; never emitted into the plate JSON backends consume.
+    /// round-trips; never emitted into the plate backends read.
     pub fn ext(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
         self.payload.ext()
     }
@@ -1213,87 +1213,5 @@ impl Document {
 
     pub(crate) fn cards_vec_mut(&mut self) -> &mut Vec<Card> {
         &mut self.cards
-    }
-
-    /// Serialize to the JSON wire shape consumed by backend plates. This is
-    /// the **only** place in `quillmark-core` that produces this shape:
-    ///
-    /// ```json
-    /// {
-    ///   "$quill": "<ref>",
-    ///   "$body": { "text": "…", "blocks": [...], "containers": [...], "marks": [...], "islands": [...] },
-    ///   "$cards": [{ "$kind": "<tag>", "$label": "<label>", "$body": <content>, "<field>": <value>, ... }],
-    ///   "<field>": <value>, ...
-    /// }
-    /// ```
-    ///
-    /// `$body` (global and per-card) is canonical Content-JSON: the content as
-    /// a nested object, not a markdown string. Richtext payload fields likewise
-    /// cross as content objects (committed at coercion time).
-    ///
-    /// `$`-prefixed keys carry document-level metadata (quill ref, body
-    /// text, card list, card kind and label). User payload fields stay flat at the
-    /// root: they cannot collide with `$` keys because user field names are
-    /// never `$`-prefixed (they match `[A-Za-z_][A-Za-z0-9_]*`).
-    ///
-    /// Body presence is the caller's decision: the root carries `$body` iff
-    /// `document_body`, and card *i* iff `card_bodies` is `None` (all present) or
-    /// `card_bodies[i]` holds. The schema-gated render plate
-    /// (`QuillConfig::compile_data`) passes the body-enabled bit it already
-    /// resolved per card, so a card whose kind enables no body carries no
-    /// `$body`, and the decision is never re-derived from the serialized plate.
-    /// `Document` stays schema-free: it receives the decision, not a schema.
-    pub(crate) fn to_plate_json_gated(
-        &self,
-        document_body: bool,
-        card_bodies: Option<&[bool]>,
-    ) -> serde_json::Value {
-        let mut map = serde_json::Map::new();
-
-        map.insert(
-            "$quill".to_string(),
-            serde_json::Value::String(self.quill_reference().to_string()),
-        );
-
-        // The seam carries the body as canonical Content-JSON: a nested content
-        // object, byte-identical to `to_canonical_json`, never a lossy markdown
-        // string. The markdown projection is `body_markdown`.
-        if document_body {
-            map.insert("$body".to_string(), self.document_card.body().to_value());
-        }
-
-        let cards_array: Vec<serde_json::Value> = self
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, card)| {
-                let mut card_map = serde_json::Map::new();
-                if let Some(kind) = card.kind() {
-                    card_map.insert(
-                        "$kind".to_string(),
-                        serde_json::Value::String(kind.to_string()),
-                    );
-                }
-                // `$body` iff the caller's schema defines a body for this card.
-                if card_bodies.map_or(true, |f| f.get(i).copied().unwrap_or(true)) {
-                    card_map.insert("$body".to_string(), card.body().to_value());
-                }
-                if let Some(label) = card.label() {
-                    card_map.insert(LABEL_KEY.to_string(), label.into());
-                }
-                for (key, value) in card.payload.iter() {
-                    card_map.insert(key.clone(), value.as_json().clone());
-                }
-                serde_json::Value::Object(card_map)
-            })
-            .collect();
-
-        map.insert("$cards".to_string(), serde_json::Value::Array(cards_array));
-
-        for (key, value) in self.document_card.payload.iter() {
-            map.insert(key.clone(), value.as_json().clone());
-        }
-
-        serde_json::Value::Object(map)
     }
 }
