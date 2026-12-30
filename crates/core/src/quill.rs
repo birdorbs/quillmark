@@ -28,7 +28,9 @@ pub(crate) use config::{Leniency, RICHTEXT_SINGLE_LINE_TARGET, TEXT_SINGLE_LINE_
 pub use conform::BoundParseError;
 pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
-pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
+pub use formats::{
+    CalendarDate, CalendarDateTime, ParseDateError, TODAY, parse_date, parse_datetime,
+};
 pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedDocumentCard, ResolvedField};
@@ -40,8 +42,8 @@ pub use schema::{
 pub use tree::FileTreeNode;
 pub(crate) use types::cell;
 pub use types::{
-    BibliographySchema, BlockConstruct, BodyCardSchema, CardSchema, FieldLayout, FieldSchema,
-    FieldType, GroupRegistry, GroupSchema, MATRIX_HELD_KEY, MATRIX_RESERVED_COLUMNS,
+    BibliographySchema, BlockConstruct, BodyCardSchema, CardSchema, ChildStep, FieldLayout,
+    FieldSchema, FieldType, GroupRegistry, GroupSchema, MATRIX_HELD_KEY, MATRIX_RESERVED_COLUMNS,
     MATRIX_TITLE_KEY, NumberRange, Shape, TITLE_KEY, TitleCardSchema, UiCardSchema, UiFieldSchema,
     VARIANT_DISCRIMINANT_KEY, VariantFields,
 };

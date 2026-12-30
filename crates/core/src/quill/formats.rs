@@ -116,6 +116,58 @@ impl std::fmt::Display for CalendarDate {
     }
 }
 
+/// A wall-clock date and time, as a `type: datetime` field holds one. It
+/// displays as it was written, so `09:30` and `09:30:00` are two spellings of
+/// one time and unequal values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CalendarDateTime {
+    date: CalendarDate,
+    hour: u8,
+    minute: u8,
+    second: Option<u8>,
+}
+
+impl CalendarDateTime {
+    /// The `type: datetime` grammar, [`parse_datetime`]. `None` for any other
+    /// string.
+    pub fn parse(s: &str) -> Option<Self> {
+        let (year, month, day, hour, minute, second) = parse_datetime(s)?;
+        Some(Self {
+            date: CalendarDate::new(year, month, day)?,
+            hour,
+            minute,
+            second: (s.matches(':').count() == 2).then_some(second),
+        })
+    }
+
+    pub fn date(self) -> CalendarDate {
+        self.date
+    }
+
+    pub fn hour(self) -> u8 {
+        self.hour
+    }
+
+    pub fn minute(self) -> u8 {
+        self.minute
+    }
+
+    /// `0` where the value names no seconds.
+    pub fn second(self) -> u8 {
+        self.second.unwrap_or(0)
+    }
+}
+
+impl std::fmt::Display for CalendarDateTime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}T{:02}:{:02}", self.date, self.hour, self.minute)?;
+        match self.second {
+            Some(second) => write!(f, ":{second:02}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// The grammar of a `format` (`date` or `datetime`) value, as a diagnostic
 /// names it.
 pub(crate) fn format_grammar(format: &str) -> &'static str {

@@ -774,6 +774,20 @@ impl<'de> Deserialize<'de> for TypeToken {
     }
 }
 
+/// The step from a declaration to one directly inside it
+/// ([`FieldSchema::children`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChildStep<'s> {
+    /// A typed dictionary's property.
+    Property(&'s str),
+    /// The field `name` that choosing `member` brings.
+    Variant { member: &'s str, name: &'s str },
+    /// An array's element.
+    Items,
+    /// A matrix's column, which every held member carries.
+    Column(&'s str),
+}
+
 /// The field set one enum member brings into play, in declaration order.
 pub type VariantFields = IndexMap<String, Box<FieldSchema>>;
 
@@ -1196,6 +1210,49 @@ impl FieldSchema {
             tick.default = Some(QuillValue::from_json(serde_json::Value::Bool(false)));
             tick
         })
+    }
+
+    /// Each declaration directly inside this one, with the step that reaches it,
+    /// in declaration order: a typed dictionary's properties, an array's
+    /// element, a matrix's columns, and every variant's fields whichever member
+    /// a document chooses. Empty for a leaf.
+    pub fn children(&self) -> Vec<(ChildStep<'_>, &FieldSchema)> {
+        fn named<'s>(
+            fields: &'s Option<IndexMap<String, Box<FieldSchema>>>,
+            step: fn(&'s str) -> ChildStep<'s>,
+        ) -> Vec<(ChildStep<'s>, &'s FieldSchema)> {
+            let fields = fields.iter().flatten();
+            fields
+                .map(|(name, field)| (step(name), field.as_ref()))
+                .collect()
+        }
+        match &self.r#type {
+            FieldType::Object => named(&self.properties, ChildStep::Property),
+            FieldType::Matrix { .. } => named(&self.properties, ChildStep::Column),
+            FieldType::Array => self
+                .items
+                .iter()
+                .map(|items| (ChildStep::Items, items.as_ref()))
+                .collect(),
+            FieldType::Enum { .. } => self
+                .variants
+                .iter()
+                .flatten()
+                .flat_map(|(member, fields)| {
+                    fields.iter().map(move |(name, field)| {
+                        (ChildStep::Variant { member, name }, field.as_ref())
+                    })
+                })
+                .collect(),
+            FieldType::Number
+            | FieldType::Integer
+            | FieldType::Boolean
+            | FieldType::Date
+            | FieldType::DateTime
+            | FieldType::RichText { .. }
+            | FieldType::Text { .. }
+            | FieldType::Image => Vec::new(),
+        }
     }
 
     /// Call `f` on each child value `json` holds under this field, with the

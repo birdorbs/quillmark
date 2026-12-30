@@ -47,6 +47,15 @@ impl Quill {
     }
 }
 
+/// A coerced, validated and normalized document beside what each card's ladder
+/// yields, keyed as the plate keys it ([`plate_fields`]). Undeclared fields and
+/// cards of an undeclared kind (no schema) carry through as written.
+pub(crate) struct Laddered<'q> {
+    pub(crate) document: Document,
+    pub(crate) fields: IndexMap<String, QuillValue>,
+    pub(crate) cards: Vec<(Option<&'q CardSchema>, IndexMap<String, QuillValue>)>,
+}
+
 /// The document→data compile is a pure config read: coercion, validation,
 /// normalization, and blank-fill consult only the parsed schemas, never the
 /// quill's file tree. Living on [`QuillConfig`] lets a consumer that only
@@ -64,42 +73,64 @@ impl QuillConfig {
         doc: &Document,
         today: CalendarDate,
     ) -> Result<serde_json::Value, RenderError> {
-        // The one coercion pass. The ladder below consumes its coerced,
-        // NFC-normalized output rather than re-conforming, so the plate is the
-        // sourced ladder with its sources dropped.
-        let coerced = self.coerce_and_validate(doc)?;
-        let normalized = normalize_document(coerced);
+        let Laddered {
+            document: normalized,
+            fields,
+            cards,
+        } = self.ladder(doc, today)?;
 
-        let final_document_card = Card::from_parts(
-            rebuild_payload_with_meta(
-                normalized.document_card(),
-                plate_fields(
-                    &self.document,
-                    ladder_sourced(
-                        &self.document,
-                        &normalized.document_card().payload().to_index_map(),
-                        today,
-                    ),
-                ),
-            ),
+        let document_card = Card::from_parts(
+            rebuild_payload_with_meta(normalized.document_card(), fields),
             normalized.document_card().body().clone(),
         );
         // A card's `$body` is defined for the plate iff its kind resolves to a
-        // body-enabled schema. Captured here, where the schema is already in
-        // hand for field lowering, so the decision is never re-derived from the
-        // serialized plate; `$kind` is gated structurally by the plate builder.
-        let mut card_bodies: Vec<bool> = Vec::with_capacity(normalized.cards().len());
-        let cards_resolved: Vec<Card> = normalized
+        // body-enabled schema. `$kind` is gated structurally by the plate builder.
+        let card_bodies: Vec<bool> = cards
+            .iter()
+            .map(|(schema, _)| schema.is_some_and(|s| s.body_enabled()))
+            .collect();
+        let cards: Vec<Card> = normalized
+            .cards()
+            .iter()
+            .zip(cards)
+            .map(|(card, (_, fields))| {
+                Card::from_parts(rebuild_payload_with_meta(card, fields), card.body().clone())
+            })
+            .collect();
+
+        let bibliography = normalized.bibliography().map(str::to_string);
+        let mut data = Document::from_parts(document_card, cards, None)
+            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies));
+        if self.bibliography.is_some() {
+            data[BIBLIOGRAPHY_KEY] = bibliography.into();
+        }
+        Ok(data)
+    }
+
+    /// Coerce, validate and normalize `doc`, then cut each card's ladder: what
+    /// [`compile_data`](Self::compile_data) and [`plate`](Self::plate) project.
+    pub(crate) fn ladder(
+        &self,
+        doc: &Document,
+        today: CalendarDate,
+    ) -> Result<Laddered<'_>, RenderError> {
+        // The one coercion pass: the ladder consumes its coerced,
+        // NFC-normalized output rather than re-conforming.
+        let document = normalize_document(self.coerce_and_validate(doc)?);
+        let laddered = |schema: &CardSchema, card: &Card| {
+            plate_fields(
+                schema,
+                ladder_sourced(schema, &card.payload().to_index_map(), today),
+            )
+        };
+        let fields = laddered(&self.document, document.document_card());
+        let cards = document
             .cards()
             .iter()
             .map(|card| {
                 let schema = self.card_kind(card.kind().unwrap_or(""));
-                card_bodies.push(schema.is_some_and(|s| s.body_enabled()));
                 let fields = match schema {
-                    Some(schema) => plate_fields(
-                        schema,
-                        ladder_sourced(schema, &card.payload().to_index_map(), today),
-                    ),
+                    Some(schema) => laddered(schema, card),
                     // No ladder, as `resolved::card_states` leaves it.
                     None => {
                         let mut fields = card.payload().to_index_map();
@@ -107,17 +138,14 @@ impl QuillConfig {
                         fields
                     }
                 };
-                Card::from_parts(rebuild_payload_with_meta(card, fields), card.body().clone())
+                (schema, fields)
             })
             .collect();
-
-        let bibliography = normalized.bibliography().map(str::to_string);
-        let mut data = Document::from_parts(final_document_card, cards_resolved, None)
-            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies));
-        if self.bibliography.is_some() {
-            data[BIBLIOGRAPHY_KEY] = bibliography.into();
-        }
-        Ok(data)
+        Ok(Laddered {
+            document,
+            fields,
+            cards,
+        })
     }
 
     /// [`compile_data`](Self::compile_data) behind the `$quill` pairing check.
@@ -1477,19 +1505,22 @@ fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMu
     let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) else {
         return;
     };
-    for island in &read.content.islands {
-        if island.island_type != quillmark_content::model::IslandType::Image {
-            continue;
-        }
-        if let Some(src) = island
-            .props
-            .get(quillmark_content::model::IMAGE_SRC)
-            .and_then(|u| u.as_str())
-            && !src.is_empty()
-        {
-            each(path, src);
-        }
+    for src in image_sources(&read.content) {
+        each(path, src);
     }
+}
+
+/// Each content image's `src` in `content`, in document order.
+pub(crate) fn image_sources(
+    content: &quillmark_content::model::Content,
+) -> impl Iterator<Item = &str> {
+    use quillmark_content::model::{IMAGE_SRC, IslandType};
+    content
+        .islands
+        .iter()
+        .filter(|island| island.island_type == IslandType::Image)
+        .filter_map(|island| island.props.get(IMAGE_SRC)?.as_str())
+        .filter(|src| !src.is_empty())
 }
 
 /// Report every authored cell that belongs to a variant the discriminant does
