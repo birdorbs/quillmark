@@ -1,7 +1,7 @@
 //! One schema address grammar, two implementations: `QuillConfig::field_at`,
 //! which acroform's `bind` and the Typst widget tooltip resolve through, walks the
-//! `QuillConfig`, and the Typst helper's `_qm-known-path` walks the address tree
-//! `SchemaMeta` derives from the transform schema. `prose/INVARIANTS.md` promises a
+//! `QuillConfig`, and the Typst helper's `_qm-known-path` walks the tables
+//! `helper::address_tables` lists from it. `prose/INVARIANTS.md` promises a
 //! plate author that one address binds on either backend, and `GRAMMAR` is what
 //! holds the two to it.
 //!
@@ -15,6 +15,8 @@ use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
+#[path = "../../backends/typst/tests/common/document.rs"]
+mod document;
 
 /// Every position the schema admits, containers nested inside containers and a
 /// variant cell holding a typed table among them, declared on `document` and again
@@ -257,10 +259,11 @@ fn bound(call: &str, address: &str) -> String {
 }
 
 fn compile(plate: &str) -> Result<quillmark::LiveSession, String> {
+    let quill = quill(plate);
     LiveSession::open(
         &TypstBackend::default(),
-        &quill(plate),
-        &data(),
+        &quill,
+        &document::document(&quill, &data()),
         common::test_date(),
         quillmark_core::attachment::Attachments::new(),
     )

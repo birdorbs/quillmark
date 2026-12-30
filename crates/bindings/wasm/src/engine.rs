@@ -937,9 +937,10 @@ impl Quill {
         serialize_or_throw(&diags, "conform")
     }
 
-    /// The JSON a backend receives for `doc` on `today`, before it lowers it:
-    /// every declared field blank-filled, a `text` or `richtext` value as a
-    /// content object and a date as its string. Throws what a render's compile
+    /// What a backend reads of `doc` on `today`, as JSON: every declared
+    /// field blank-filled, a `text` or `richtext` value as a content object and
+    /// a date as its string. An undeclared key and a card of an undeclared kind
+    /// are absent; `validate` warns of each. Throws what a render's compile
     /// throws on an invalid document. `today` reads as on `Engine.open`.
     #[wasm_bindgen(js_name = compileData, unchecked_return_type = "Record<string, unknown>")]
     pub fn compile_data(&self, doc: &Document, today: Option<String>) -> Result<JsValue, JsValue> {

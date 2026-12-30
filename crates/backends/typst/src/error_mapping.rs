@@ -300,7 +300,7 @@ mod tests {
         match LiveSession::open(
             &TypstBackend::default(),
             source,
-            &serde_json::json!({}),
+            &source.empty_document(),
             test_date(),
             quillmark_core::attachment::Attachments::new(),
         ) {
@@ -437,7 +437,7 @@ mod tests {
         let session = LiveSession::open(
             &TypstBackend::default(),
             &source,
-            &serde_json::json!({}),
+            &source.empty_document(),
             test_date(),
             quillmark_core::attachment::Attachments::new(),
         )

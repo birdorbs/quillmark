@@ -173,12 +173,12 @@ fn dropped_constructs(warnings: &[Diagnostic]) -> Value {
 /// to the next top-level `#let` or doc comment. A blank body lowers to `""`
 /// and has no block.
 fn lowering(quill: &Quill, doc: &Document) -> Result<String, String> {
-    let data = quill
-        .compile_checked(doc, common::test_date())
+    let plate = quill
+        .plate_checked(doc, common::test_date())
         .map_err(|e| format!("compile fails: {e:?}"))?;
     let workspace = quillmark_typst::workspace::workspace(
         quill,
-        &data,
+        &plate,
         &Default::default(),
         &Default::default(),
     )

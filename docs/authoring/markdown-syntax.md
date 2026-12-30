@@ -53,7 +53,7 @@ A title is one line of formatted text. The quill decides whether it prints, and 
 - **To show code**, put it between backtick fences. A `~~~` block away from a `#` line is code too, and warns where it looks like fields. Right under a `#` line, a backtick `yaml` block is read as fields, so put a sentence above a YAML sample there.
 - **Where a field's value holds a line of `~~~`**, open and close its block with `~~~~`.
 
-The quill declares the fields and the card kinds. A field you leave out prints its default or a blank. A field or kind the quill does not declare draws a warning, and an undeclared field does not print.
+The quill declares the fields and the card kinds. A field you leave out prints its default or a blank. A field or kind the quill does not declare draws a warning and does not print.
 
 ### `$` keys
 

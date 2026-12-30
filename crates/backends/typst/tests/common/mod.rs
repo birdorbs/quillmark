@@ -5,7 +5,11 @@
 // Each integration test binary compiles this module and uses part of it.
 #![allow(dead_code)]
 
+mod document;
+pub use document::document;
+
 use quillmark_core::attachment::Attachments;
+use quillmark_core::document::Document;
 use quillmark_core::error::{Diagnostic, RenderError};
 use quillmark_core::quill::{CalendarDate, FileTreeNode, Quill};
 use quillmark_core::session::LiveSession;
@@ -91,13 +95,18 @@ pub fn test_date() -> CalendarDate {
     CalendarDate::new(2026, 3, 14).expect("a calendar day")
 }
 
-/// A session of the default backend over `quill` and `data`, with no
-/// attachments.
+/// A session of the default backend over the [`document`] of `quill` holding
+/// `data`, with no attachments.
 pub fn try_open(quill: &Quill, data: &serde_json::Value) -> Result<LiveSession, RenderError> {
+    open_document(quill, &document(quill, data))
+}
+
+/// A session of the default backend over `doc`, with no attachments.
+pub fn open_document(quill: &Quill, doc: &Document) -> Result<LiveSession, RenderError> {
     LiveSession::open(
         &TypstBackend::default(),
         quill,
-        data,
+        doc,
         test_date(),
         Attachments::new(),
     )
@@ -109,8 +118,8 @@ pub fn open(quill: &Quill, data: &serde_json::Value) -> LiveSession {
 }
 
 /// Each Typst fixture quill's seed and example documents, as the fixture's
-/// name, its quill, and the document's compiled data.
-pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_json::Value)> {
+/// name, its quill, and the document.
+pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, Document)> {
     quillmark_fixtures::quill_names()
         .into_iter()
         .flat_map(|name| {
@@ -123,12 +132,8 @@ pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_j
             } else {
                 Vec::new()
             };
-            docs.into_iter().map(move |doc| {
-                let data = quill
-                    .compile_checked(&doc, test_date())
-                    .unwrap_or_else(|e| panic!("{name} compiles its data: {e:?}"));
-                (name.clone(), quill.clone(), data)
-            })
+            docs.into_iter()
+                .map(move |doc| (name.clone(), quill.clone(), doc))
         })
 }
 

@@ -10,8 +10,8 @@ mod common;
 #[test]
 fn the_probes_leave_every_fixture_page_drawn_as_it_was() {
     let mut checked = 0;
-    for (name, quill, data) in common::typst_fixture_documents() {
-        let check = probe_check(&quill, &data, common::test_date())
+    for (name, quill, doc) in common::typst_fixture_documents() {
+        let check = probe_check(&quill, &doc, common::test_date())
             .unwrap_or_else(|e| panic!("{name} compiles: {e:?}"));
         assert_eq!(
             check.plain_hashes, check.probed_hashes,
@@ -51,7 +51,8 @@ one #box[two three] \ four
 = last
 "#;
     let quill = common::quill_with_plate(&common::yaml(""), plate);
-    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
+    let check =
+        probe_check(&quill, &quill.empty_document(), common::test_date()).expect("compiles");
     assert!(check.plain_svg == check.probed_svg);
     let hints: Vec<&str> = check.probed_hints.iter().map(String::as_str).collect();
     assert_eq!(
@@ -77,7 +78,7 @@ fn a_document_that_sets_its_own_page_foreground_or_background_keeps_its_ink() {
         );
         let quill = common::quill_with_plate(&common::yaml(""), &plate);
         let check =
-            probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
+            probe_check(&quill, &quill.empty_document(), common::test_date()).expect("compiles");
         assert_eq!(check.plain_hashes, check.probed_hashes, "{sets}: ink moved");
         assert!(
             check.plain_svg == check.probed_svg,

@@ -324,14 +324,20 @@ fn failed_update_keeps_serving_last_good_regions() {
 #import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 612pt, height: 792pt, margin: 72pt)
 
+#if qm.data.fails { panic("fails") }
+
 #qm.data.intro
 "#;
-    let mut session = open(
-        "schema:\n  document:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      when: { type: date }\n",
+    let quill = quill(
+        &yaml(
+            "schema:\n  document:\n    fields:\n      intro: { type: richtext, shape: blocks }\n      fails: { type: boolean }\n",
+        ),
         PLATE,
-        serde_json::json!({
+    );
+    let mut session = common::open(
+        &quill,
+        &serde_json::json!({
             "intro": content("A stable paragraph the session keeps serving."),
-            "when": "2026-07-03",
         }),
     );
     let before = session.regions();
@@ -341,11 +347,14 @@ fn failed_update_keeps_serving_last_good_regions() {
         .expect("baseline intro region");
 
     // Shorter content shifts every byte offset in the regenerated helper, and
-    // the unparseable date fails the compile at data-assembly time.
-    let bad = serde_json::json!({ "intro": content("X"), "when": "not-a-date" });
+    // the plate refuses the flag.
+    let bad = common::document(
+        &quill,
+        &serde_json::json!({ "intro": content("X"), "fails": true }),
+    );
     session
-        .update_data(&bad)
-        .expect_err("the bad date must fail the compile");
+        .update(&bad)
+        .expect_err("the plate must fail the compile");
 
     assert_eq!(
         session.regions(),
@@ -411,7 +420,7 @@ fn adversarial_codegen_inputs_still_compile() {
     common::open(
         &quill(
             &yaml(
-                "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n",
+                "schema:\n  document:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n      n: { type: integer }\n",
             ),
             PLATE,
         ),

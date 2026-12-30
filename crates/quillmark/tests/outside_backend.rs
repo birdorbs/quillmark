@@ -5,8 +5,8 @@ use quillmark::{
     Artifact, CalendarDate, Document, Engine, OutputFormat, Quill, RenderError, RenderOptions,
     RenderResult,
 };
-use quillmark_core::backend::{Backend, CompileInput, Compiled, Compiler};
-use quillmark_core::quill::BlockConstruct;
+use quillmark_core::backend::{Backend, CompileInput, Compiled, Compiler, Declared, Refusal};
+use quillmark_core::quill::{BlockConstruct, FieldType};
 
 mod common;
 
@@ -44,6 +44,32 @@ impl Backend for WebBackend {
     fn declines(&self) -> &[BlockConstruct] {
         &[BlockConstruct::Math]
     }
+    fn refuses(&self, declared: Declared<'_>) -> Option<Refusal> {
+        let why = match declared {
+            Declared::Body => return None,
+            Declared::Title => "writes no headings",
+            Declared::Bibliography => "lists no works",
+            Declared::CardKinds => return None,
+            Declared::Field(field) => match &field.r#type {
+                FieldType::Image => "writes no pictures",
+                FieldType::Object => "writes no records",
+                FieldType::Array
+                | FieldType::Number
+                | FieldType::Integer
+                | FieldType::Boolean
+                | FieldType::Date
+                | FieldType::DateTime
+                | FieldType::RichText { .. }
+                | FieldType::Text { .. }
+                | FieldType::Enum { .. }
+                | FieldType::Matrix { .. } => return None,
+            },
+        };
+        Some(Refusal {
+            why,
+            hint: "Render the quill with the typst backend.",
+        })
+    }
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
         let lang = source.config().backend_config["lang"].as_str();
         Ok(Box::new(WebCompiler {
@@ -54,7 +80,8 @@ impl Backend for WebBackend {
 
 impl Compiler for WebCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let text = input.data["$body"]["text"].as_str().unwrap_or_default();
+        let body = input.plate.document.body.as_ref();
+        let text = body.map_or("", |body| body.content.text.as_str());
         Ok(Box::new(WebPage(format!(
             "<html lang={}><p>{text}",
             self.lang
@@ -134,5 +161,50 @@ fn a_backend_no_engine_registers_is_refused_when_it_is_asked_for() {
     assert_eq!(
         err.diagnostics()[0].code.as_deref(),
         Some("engine::backend_not_found")
+    );
+}
+
+/// A quill of a backend core does not name loads whatever it declares, and a
+/// session refuses all of it at once: slots on every card, and a refused
+/// container in place of what it holds.
+#[test]
+fn a_registered_backend_refuses_a_declaration_when_a_session_opens() {
+    let (engine, _) = setup();
+    let yaml = format!(
+        "{QUILL}    title: {{}}
+    fields:
+      kin:
+        type: object
+        properties:
+          photo: {{ type: image }}
+      logos: {{ type: array, items: {{ type: image }} }}
+  note:
+    title: {{}}
+    fields:
+      icon: {{ type: image }}
+"
+    );
+    let quill = common::quill_from_files(&[("Quill.yaml", &yaml)]);
+    let err = engine
+        .open(&quill, &parse(&quill, "Bonjour"), today())
+        .err()
+        .expect("refused");
+    let refused: Vec<_> = err
+        .diagnostics()
+        .iter()
+        .map(|d| {
+            let arg = |key: &str| d.args.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            (d.code.as_deref().unwrap(), arg("field"), arg("type"))
+        })
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            ("quill::title_unsupported", "", ""),
+            ("quill::title_unsupported", "", ""),
+            ("quill::field_unsupported", "kin", "object"),
+            ("quill::field_unsupported", "logos[]", "image"),
+            ("quill::field_unsupported", "icon", "image"),
+        ]
     );
 }

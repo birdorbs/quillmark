@@ -167,9 +167,7 @@ fn cards(cards: &str, checks: &str) -> Vec<(String, String)> {
     let plate = format!("{HEAD}{PRINTS}{checks}");
     let quill = common::quill_with_plate(&common::yaml(CARDS), &plate);
     let doc = quill.parse(&format!("~~~yaml\n$quill: t@0.1\n~~~\n\n{cards}"));
-    let today = common::test_date();
-    let data = quill.compile_checked(&doc.expect("parse").document, today);
-    let session = common::try_open(&quill, &data.expect("plate data"));
+    let session = common::open_document(&quill, &doc.expect("parse").document);
     let session = session.unwrap_or_else(|e| panic!("{cards:?} compiles: {e}"));
     let options = RenderOptions::default().with_output_format(OutputFormat::SVG);
     let warnings = session.render(&options).expect("render").warnings;
@@ -214,4 +212,26 @@ fn a_reference_to_a_card_whose_title_is_not_printed_warns() {
     let unprinted = |path: &str| ("ref::unprinted".to_string(), path.to_string());
     let expected = ["cards.sect[0].body", "cards.silent[1].body"].map(unprinted);
     assert_eq!(warnings, expected);
+}
+
+/// The label of a card of an undeclared kind is none of the document's: it
+/// answers no reference, and leaves the name to a card the quill declares.
+#[test]
+fn a_label_on_a_card_of_an_undeclared_kind_names_nothing() {
+    let unresolved = ("ref::unresolved".into(), "cards.sect[1].body".into());
+    assert_eq!(
+        cards(
+            "# stray :: Other {#sec:other}\n\n# sect :: A\n\n[@sec:other]\n",
+            ""
+        ),
+        [unresolved]
+    );
+    let shared = cards(
+        "# stray :: First {#sec:law}\n\n# sect :: Law {#sec:law}\n\n# sect :: B\n\n[@sec:law]\n",
+        r#"#context assert.eq(
+  query(selector(link).after(<cards>)).map(words).map(t => t.replace("\u{a0}", " ")),
+  ("Section 1",),
+)"#,
+    );
+    assert_eq!(shared, []);
 }

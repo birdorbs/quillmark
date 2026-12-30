@@ -29,7 +29,7 @@ pub enum PathSegment {
 ///
 /// Every path that stores a value into a `Document` bounds nesting at
 /// [`MAX_JSON_DEPTH`](quillmark_content::MAX_JSON_DEPTH), so the recursive consumers
-/// (emit, plate-JSON serialization, DTO conversion) are bounded by
+/// (emit, plate serialization, DTO conversion) are bounded by
 /// construction. The Python binding's `py_to_json_at` charges levels the same
 /// way.
 pub use quillmark_content::json_depth_exceeds;

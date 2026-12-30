@@ -1101,7 +1101,7 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
         &common::yaml("schema:\n  document:\n    fields:\n      title: { type: text }\n"),
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #set page(width: 300pt, height: 300pt, margin: 30pt)\n\
-         #if qm.data.title == \"boom\" { panic(\"boom\") }\n\
+         #if qm.data.title == [boom] { panic(\"boom\") }\n\
          #block[Title #qm.data.title]\n#block[Second block.]\n",
     );
     let mut session = common::open(&quill, &serde_json::json!({ "title": "ok" }));
@@ -1109,7 +1109,10 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
     let before = session.render(&docx).expect("render");
     assert!(
         session
-            .update_data(&serde_json::json!({ "title": "boom" }))
+            .update(&common::document(
+                &quill,
+                &serde_json::json!({ "title": "boom" })
+            ))
             .is_err()
     );
     let after = session.render(&docx).expect("render");

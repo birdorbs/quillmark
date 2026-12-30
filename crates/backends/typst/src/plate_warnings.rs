@@ -2,6 +2,7 @@
 //! warnings `qm.warn` raises through it.
 
 use quillmark_core::error::{Diagnostic, Severity};
+use quillmark_core::plate::Plate;
 use quillmark_core::region::plate_addr_to_doc_path;
 use typst::foundations::{Dict, Label, Selector, Value};
 use typst::introspection::Introspector;
@@ -13,27 +14,17 @@ use quillmark_docx::from_typst::tags::marker;
 const WARN: &str = "__qm_warn__";
 const UNPRINTED: &str = "__qm_unprinted__";
 
-/// The kind of each card of the plate JSON `data`, which a card's address names.
-pub(crate) fn card_kinds(data: &serde_json::Value) -> Vec<Option<&str>> {
-    data.get("$cards")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
-        .collect()
-}
-
 /// Each marker of `kind` in `doc`, in document order, by the document path of
 /// the field it names.
 pub(crate) fn field_markers(
     doc: &PagedDocument,
-    data: &serde_json::Value,
+    plate: &Plate<'_>,
     kind: &str,
 ) -> Vec<(String, Dict)> {
     let Some(label) = Label::new(PicoStr::intern(kind)) else {
         return Vec::new();
     };
-    let kinds = card_kinds(data);
+    let kinds = plate.card_kinds();
     doc.introspector()
         .query(&Selector::Label(label))
         .iter()
@@ -49,9 +40,9 @@ pub(crate) fn field_markers(
 }
 
 /// A warning for each key a field refers to whose label the plate left out.
-pub(crate) fn unprinted(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Diagnostic> {
+pub(crate) fn unprinted(doc: &PagedDocument, plate: &Plate<'_>) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = Vec::new();
-    for (path, dict) in field_markers(doc, data, UNPRINTED) {
+    for (path, dict) in field_markers(doc, plate, UNPRINTED) {
         let Ok(Value::Str(key)) = dict.get("key") else {
             continue;
         };
@@ -74,9 +65,9 @@ pub(crate) fn unprinted(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Di
 }
 
 /// The warnings the plate raised with `qm.warn`, one for each field and message.
-pub(crate) fn raised(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Diagnostic> {
+pub(crate) fn raised(doc: &PagedDocument, plate: &Plate<'_>) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = Vec::new();
-    for (path, dict) in field_markers(doc, data, WARN) {
+    for (path, dict) in field_markers(doc, plate, WARN) {
         let Ok(Value::Str(message)) = dict.get("message") else {
             continue;
         };

@@ -1,5 +1,8 @@
 use crate::attachment::Attachments;
-use crate::backend::{Backend, CompileInput, Compiled, Compiler, Pages, unsupported_format};
+use crate::backend::{
+    Backend, CompileInput, Compiled, Compiler, Pages, config_keys, declined_constructs,
+    unsupported_format,
+};
 use crate::link::PageLink;
 use crate::quill::{BlockConstruct, CalendarDate, Quill, QuillConfig};
 use crate::widget::{TextFit, Widget};
@@ -10,6 +13,7 @@ use crate::{
     types::{Artifact, OutputFormat, RenderOptions, is_artifact_path},
 };
 use quillmark_content::units::{self, Units};
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// What a committed [`LiveSession::update`] changed.
@@ -53,9 +57,7 @@ pub struct LiveSession {
     compiler: Box<dyn Compiler>,
     /// The compile every read serves, swapped whole and only for one that
     /// succeeded.
-    live: Box<dyn Compiled>,
-    /// `live`'s [`Pages::digest`]s, which the next compile's are diffed against.
-    digests: Vec<u128>,
+    live: Live,
     /// Held as the config rather than the whole [`Quill`](crate::quill::Quill)
     /// because the compile is a pure config read; the font and package bytes
     /// stay with the backend that needed them.
@@ -63,95 +65,127 @@ pub struct LiveSession {
     /// The render date the session was opened with, which every
     /// [`update`](Self::update) compiles against.
     today: CalendarDate,
-    /// The current compile's geometry, asked of the backend at most once per
-    /// compile: invariant between commits, so [`serve`](Self::serve) clears it.
-    regions: OnceLock<Vec<RenderedRegion>>,
-    /// The backend's warnings for the quill, then for the current compile, then
-    /// the session's own
-    /// `backend::declined_construct` ones.
-    warnings: Vec<Diagnostic>,
-    /// The plate data the current compile read, for [`coverage`](Self::coverage).
-    data: serde_json::Value,
+    /// The document the current compile read, which types into the same plate
+    /// each time.
+    document: Document,
     /// The attachments the current compile read, which
     /// [`attach`](Self::attach) edits.
     attachments: Attachments,
 }
 
+/// One compile and what the session derives from it.
+struct Live {
+    compiled: Box<dyn Compiled>,
+    /// Each page's [`Pages::digest`], which the next compile's are diffed
+    /// against.
+    digests: Vec<u128>,
+    /// The compile's geometry, asked of the backend at most once.
+    regions: OnceLock<Vec<RenderedRegion>>,
+    /// The backend's warnings for the quill, then for the compile, then the
+    /// session's own `backend::declined_construct` ones.
+    warnings: Vec<Diagnostic>,
+    /// The text of each content value of the plate by its address, which a
+    /// `span` and a content position count into.
+    texts: HashMap<String, String>,
+}
+
+impl Live {
+    fn compile(
+        compiler: &mut dyn Compiler,
+        input: CompileInput<'_>,
+        backend: &str,
+        declines: &[BlockConstruct],
+    ) -> Result<Self, RenderError> {
+        let compiled = compiler.compile(input)?;
+        let mut warnings = [compiler.warnings(), compiled.warnings()].concat();
+        warnings.extend(declined_constructs(backend, declines, input.plate));
+        Ok(Self {
+            digests: compiled
+                .pages()
+                .map(|pages| (0..pages.count()).map(|page| pages.digest(page)).collect())
+                .unwrap_or_default(),
+            compiled,
+            regions: OnceLock::new(),
+            warnings,
+            texts: input
+                .plate
+                .contents()
+                .into_iter()
+                .map(|at| (at.address.to_string(), at.content.text.clone()))
+                .collect(),
+        })
+    }
+}
+
 impl LiveSession {
-    /// Compile `json_data`, the plate data of a document of `source`, with
-    /// `backend` and serve it. `attachments` holds the bytes its image
-    /// references name.
+    /// Type `doc` by `source`, compile it with `backend` and serve it.
+    /// `attachments` holds the bytes its image references name.
     ///
     /// Born bound: a session cannot exist without the schema it renders, so
     /// every [`update`](Self::update) compiles its document's plate by
     /// `source`'s config.
+    ///
+    /// A `source` declaring something `backend` cannot render
+    /// ([`Backend::refuses`]) fails here as it fails to load for a built-in
+    /// backend.
     pub fn open(
         backend: &dyn Backend,
         source: &Quill,
-        json_data: &serde_json::Value,
+        doc: &Document,
         today: CalendarDate,
         attachments: Attachments,
     ) -> Result<Self, RenderError> {
+        let config = source.config();
+        let plate = config.plate_checked(doc, today)?;
+        if config_keys(backend.id()).is_none() {
+            let refused = config.refused_by(backend);
+            if !refused.is_empty() {
+                return Err(RenderError::new(refused));
+            }
+        }
         let mut compiler = backend.compiler(source)?;
-        let live = compiler
-            .compile(CompileInput::new(json_data, &attachments, today))
-            .map_err(|e| {
-                let mut diags = e.into_diagnostics();
-                diags.extend_from_slice(compiler.warnings());
-                RenderError::new(diags)
-            })?;
-        let mut session = Self {
+        let live = Live::compile(
+            &mut *compiler,
+            CompileInput::new(&plate, &attachments, today),
+            &config.backend,
+            backend.declines(),
+        )
+        .map_err(|e| {
+            let mut diags = e.into_diagnostics();
+            diags.extend_from_slice(compiler.warnings());
+            RenderError::new(diags)
+        })?;
+        Ok(Self {
             backend: backend.id().to_string(),
             formats: backend.supported_formats().to_vec(),
             declines: backend.declines().to_vec(),
             compiler,
-            digests: Vec::new(),
             live,
-            config: source.config().clone(),
+            config: config.clone(),
             today,
-            regions: OnceLock::new(),
-            warnings: Vec::new(),
-            data: serde_json::Value::Null,
+            document: doc.clone(),
             attachments,
-        };
-        session.read_live(json_data);
-        Ok(session)
+        })
     }
 
-    /// Serve `live`, the compile of `json_data`, from here on, reporting the
-    /// pages it changed.
-    fn serve(&mut self, live: Box<dyn Compiled>, json_data: &serde_json::Value) -> ChangeSet {
-        let before = std::mem::take(&mut self.digests);
-        self.live = live;
-        self.read_live(json_data);
-        let dirty = (0..self.digests.len())
-            .filter(|&page| before.get(page) != Some(&self.digests[page]))
+    /// Serve `live` from here on, reporting the pages it changed.
+    fn serve(&mut self, live: Live) -> ChangeSet {
+        let before = std::mem::replace(&mut self.live, live).digests;
+        let after = &self.live.digests;
+        let dirty = (0..after.len())
+            .filter(|&page| before.get(page) != Some(&after[page]))
             .collect();
-        ChangeSet::new(self.digests.len(), dirty)
-    }
-
-    /// Derive what the session keeps of the live compile, that of `json_data`.
-    fn read_live(&mut self, json_data: &serde_json::Value) {
-        self.digests = self
-            .live
-            .pages()
-            .map(|pages| (0..pages.count()).map(|page| pages.digest(page)).collect())
-            .unwrap_or_default();
-        self.regions.take();
-        self.warnings = [self.compiler.warnings(), self.live.warnings()].concat();
-        self.warnings
-            .extend(self.config.declined_in_plate(json_data, &self.declines));
-        self.data = json_data.clone();
+        ChangeSet::new(after.len(), dirty)
     }
 
     fn pages(&self) -> Option<&dyn Pages> {
-        self.live.pages()
+        self.live.compiled.pages()
     }
 
     /// The current compile's page count, 0 for a backend whose output has no
     /// pages.
     pub fn page_count(&self) -> usize {
-        self.digests.len()
+        self.live.digests.len()
     }
 
     /// Page dimensions in points, or `None` if `page` is out of range; see
@@ -208,7 +242,8 @@ impl LiveSession {
     }
 
     fn cached_regions(&self) -> &[RenderedRegion] {
-        self.regions
+        self.live
+            .regions
             .get_or_init(|| self.pages().map(Pages::regions).unwrap_or_default())
     }
 
@@ -235,7 +270,11 @@ impl LiveSession {
     /// click, and the region address that reaches it, `None` where no click
     /// does: [`crate::region::coverage`] over [`regions`](Self::regions).
     pub fn coverage(&self) -> Vec<FieldCoverage> {
-        crate::region::coverage(&self.config, &self.data, self.cached_regions())
+        let plate = self
+            .config
+            .plate(&self.document, self.today)
+            .expect("the served document compiled");
+        crate::region::coverage(&plate, self.cached_regions())
     }
 
     /// The schema field whose content is under a point on `page`, or within
@@ -290,7 +329,7 @@ impl LiveSession {
         u: impl Units,
     ) -> Option<ContentHit> {
         let mut hit = self.position_at(page, x, y, tol)?;
-        if let Some(text) = self.content_text(&hit.field) {
+        if let Some(text) = self.live.texts.get(&hit.field) {
             hit.pos = units::from_scalars(u, text, hit.pos);
         }
         Some(hit)
@@ -299,7 +338,7 @@ impl LiveSession {
     /// [`locate`](Self::locate) with `pos` in `u`: `None` also where `pos`
     /// falls inside a character or past the field's text.
     pub fn locate_in(&self, field: &str, pos: usize, u: impl Units) -> Option<RenderedRegion> {
-        let at = units::to_scalars(u, self.content_text(field)?, pos)?;
+        let at = units::to_scalars(u, self.live.texts.get(field)?, pos)?;
         let mut region = self.locate(field, at)?;
         region.span = region.span.map(|_| [pos, pos]);
         Some(region)
@@ -319,7 +358,7 @@ impl LiveSession {
     fn spans_in(&self, mut regions: Vec<RenderedRegion>, u: impl Units) -> Vec<RenderedRegion> {
         for region in &mut regions {
             if let (Some(span), Some(text)) =
-                (region.span.as_mut(), self.content_text(&region.field))
+                (region.span.as_mut(), self.live.texts.get(&region.field))
             {
                 *span = span.map(|n| units::from_scalars(u, text, n));
             }
@@ -327,40 +366,12 @@ impl LiveSession {
         regions
     }
 
-    /// The text of the content value the current compile read at `field`, a
-    /// plate-space address: what a `span` and a content position count into.
-    fn content_text(&self, field: &str) -> Option<&str> {
-        let (mut value, tail) = match field.strip_prefix("$cards.") {
-            Some(rest) => {
-                let mut it = rest.splitn(3, '.');
-                let (kind, ord) = (it.next()?, it.next()?.parse::<usize>().ok()?);
-                let card = self
-                    .data
-                    .get("$cards")?
-                    .as_array()?
-                    .iter()
-                    .filter(|c| c.get("$kind").and_then(|k| k.as_str()) == Some(kind))
-                    .nth(ord)?;
-                (card, it.next()?)
-            }
-            None => (&self.data, field),
-        };
-        for piece in tail.split('.') {
-            value = match value {
-                serde_json::Value::Array(items) => items.get(piece.parse::<usize>().ok()?)?,
-                serde_json::Value::Object(map) => map.get(piece)?,
-                _ => return None,
-            };
-        }
-        value.get("text")?.as_str()
-    }
-
     /// Non-fatal diagnostics of the session's **current compile**, refreshed by
     /// each committed [`update`](Self::update); a failed update keeps the
     /// last-good compile *and* its warnings. Also appended to
     /// [`RenderResult::warnings`], for consumers that never call `render`.
     pub fn warnings(&self) -> &[Diagnostic] {
-        &self.warnings
+        &self.live.warnings
     }
 
     /// The formats [`render`](Self::render) answers with, the default first.
@@ -389,9 +400,9 @@ impl LiveSession {
                 )
             })?,
         };
-        let mut result = self.live.render(*format, opts)?;
+        let mut result = self.live.compiled.render(*format, opts)?;
         check_paths(&self.backend, &result.artifacts)?;
-        result.warnings.extend(self.warnings.iter().cloned());
+        result.warnings.extend(self.live.warnings.iter().cloned());
         if opts.regions {
             result.regions = self.regions();
         }
@@ -406,21 +417,15 @@ impl LiveSession {
     /// same pipeline as the first compile, so an edit cannot reach the backend
     /// under a schema the session was not opened against.
     pub fn update(&mut self, doc: &Document) -> Result<ChangeSet, RenderError> {
-        let json_data = self.config.compile_checked(doc, self.today)?;
-        self.update_data(&json_data)
-    }
-
-    /// [`update`](Self::update) with the schema layer cut away: plate data
-    /// straight to the backend, no `$quill` check and no compile.
-    ///
-    /// A test seam: the one lever that makes a backend's compile fail on
-    /// demand, with data the schema would refuse.
-    #[doc(hidden)]
-    pub fn update_data(&mut self, json_data: &serde_json::Value) -> Result<ChangeSet, RenderError> {
-        let live =
-            self.compiler
-                .compile(CompileInput::new(json_data, &self.attachments, self.today))?;
-        Ok(self.serve(live, json_data))
+        let plate = self.config.plate_checked(doc, self.today)?;
+        let live = Live::compile(
+            &mut *self.compiler,
+            CompileInput::new(&plate, &self.attachments, self.today),
+            &self.config.backend,
+            &self.declines,
+        )?;
+        self.document = doc.clone();
+        Ok(self.serve(live))
     }
 
     /// Supply `bytes` under `key` and recompile, so every reference to `key`
@@ -444,12 +449,15 @@ impl LiveSession {
     }
 
     fn recompile_attached(&mut self, next: Attachments) -> Result<ChangeSet, RenderError> {
-        let data = self.data.clone();
-        let live = self
-            .compiler
-            .compile(CompileInput::new(&data, &next, self.today))?;
+        let plate = self.config.plate(&self.document, self.today)?;
+        let live = Live::compile(
+            &mut *self.compiler,
+            CompileInput::new(&plate, &next, self.today),
+            &self.config.backend,
+            &self.declines,
+        )?;
         self.attachments = next;
-        Ok(self.serve(live, &data))
+        Ok(self.serve(live))
     }
 }
 
@@ -483,6 +491,7 @@ fn check_paths(backend: &str, artifacts: &[Artifact]) -> Result<(), RenderError>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::{Declared, Refusal};
     use crate::error::Severity;
     use crate::quill::{blank_doc as doc, test_date};
     use std::sync::Mutex;
@@ -499,7 +508,22 @@ schema:
       subject:
         type: text
         shape: lines
+      refs:
+        type: array
+        items: { type: text }
+    body:
+  note:
+    body:
+    fields: {}
+  other:
+    body:
+    fields: {}
 ";
+
+    fn parsed(rest: &str) -> Document {
+        let source = format!("~~~yaml\n$quill: memo@1.0.0\n{rest}");
+        Document::parse(&source).expect("parse").document
+    }
 
     /// A compile whose pages are its `digests`, blank letter paper.
     #[derive(Default)]
@@ -587,14 +611,11 @@ schema:
         }
     }
 
-    fn open<C: Compiled>(
-        compiles: Vec<Result<C, RenderError>>,
-        data: &serde_json::Value,
-    ) -> LiveSession {
+    fn open<C: Compiled>(compiles: Vec<Result<C, RenderError>>, doc: &Document) -> LiveSession {
         LiveSession::open(
             &Scripted(Mutex::new(Some(Box::new(Script(compiles.into_iter()))))),
             &crate::quill::quill_from_yaml(QUILL_YAML),
-            data,
+            doc,
             test_date(),
             Attachments::new(),
         )
@@ -618,6 +639,9 @@ schema:
         fn declines(&self) -> &[BlockConstruct] {
             &[]
         }
+        fn refuses(&self, _: Declared<'_>) -> Option<Refusal> {
+            None
+        }
         fn compiler(&self, _: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
             Ok(self.0.lock().unwrap().take().expect("one session"))
         }
@@ -638,7 +662,7 @@ schema:
                 Ok(Page::warning("second", [1, 9])),
                 Ok(Page::warning("third", [1, 9, 4])),
             ],
-            &serde_json::Value::Null,
+            &doc(),
         );
         assert_eq!(session.warnings()[0].message, "first");
 
@@ -652,7 +676,7 @@ schema:
 
     #[test]
     fn a_render_defaults_to_the_backends_first_format_and_refuses_one_it_lacks() {
-        let session = open(vec![Ok(Page::default())], &serde_json::Value::Null);
+        let session = open(vec![Ok(Page::default())], &doc());
         let render = |opts: RenderOptions| session.render(&opts).map(|r| r.output_format);
 
         assert_eq!(render(RenderOptions::default()).unwrap(), WEB);
@@ -715,22 +739,23 @@ schema:
                 Err(refused()),
                 Ok(Page::warning("next", [1])),
             ],
-            &serde_json::json!({ "subject": "kept" }),
+            &parsed("subject: kept\n~~~\n"),
         );
         session
-            .update_data(&serde_json::json!({ "subject": "dropped" }))
+            .update(&parsed("subject: dropped\n~~~\n"))
             .unwrap_err();
         session.attach("seal", [0u8; 4]).unwrap_err();
 
         assert_eq!(session.warnings()[0].message, "good");
-        assert_eq!(session.data["subject"], "kept");
+        assert_eq!(session.live.texts["subject"], "kept");
+        assert_eq!(session.coverage()[0].field, "subject");
         assert_eq!(session.attachment_keys().count(), 0);
         assert_eq!(session.update(&doc()).unwrap(), ChangeSet::new(1, vec![]));
     }
 
     #[test]
     fn a_compile_with_no_pages_paints_nothing_and_places_nothing() {
-        let session = open(vec![Ok(Pageless)], &serde_json::Value::Null);
+        let session = open(vec![Ok(Pageless)], &doc());
         assert_eq!(session.page_count(), 0);
         assert_eq!(session.page_size_pt(0), None);
         assert!(session.render_rgba(0, 1.0).unwrap().is_none());
@@ -741,24 +766,17 @@ schema:
 
     #[test]
     fn a_span_counts_in_the_hosts_units_into_its_fields_text() {
-        let text = |t: &str| serde_json::json!({ "text": t, "lines": [] });
-        let data = serde_json::json!({
-            "refs": [text("ab"), text("😀b")],
-            "$body": text("é😀"),
-            "subject": "😀😀",
-            "$cards": [
-                { "$kind": "note", "$body": text("ab") },
-                { "$kind": "other", "$body": text("ab") },
-                { "$kind": "note", "$body": text("😀😀") },
-            ],
-        });
+        let doc = parsed(
+            "refs: [ab, 😀b]\nsubject: 😀😀\n~~~\n\né😀\n\n\
+             # note ::\n\nab\n\n# other ::\n\nab\n\n# note ::\n\n😀😀\n",
+        );
         let session = open(
             vec![Ok(Page::with_regions(
                 ["refs.1", "$cards.note.1.$body", "$body", "subject"].map(|field| {
                     RenderedRegion::new(field.to_string(), 0, [0.0; 4]).with_span([0, 2])
                 }),
             ))],
-            &data,
+            &doc,
         );
         let spans: Vec<_> = session
             .regions_in(quillmark_content::units::Utf16)
@@ -769,7 +787,7 @@ schema:
             ("refs.1", [0, 3]),
             ("$cards.note.1.$body", [0, 4]),
             ("$body", [0, 3]),
-            ("subject", [0, 2]),
+            ("subject", [0, 4]),
         ];
         assert_eq!(spans, want.map(|(f, s)| (f.to_string(), Some(s))));
     }

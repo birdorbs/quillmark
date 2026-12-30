@@ -971,6 +971,14 @@ schema:
             )
             .args,
         );
+        let refused = crate::quill::QuillConfig::from_yaml_with_warnings(
+            "quill: { name: q, version: 1.0.0, backend: acroform, description: q }\n\
+             schema: { document: { fields: { f: { type: image } } } }\n",
+        )
+        .expect_err("an acroform quill declares no image");
+        for sample in refused {
+            add(sample.code.as_deref().expect("coded"), sample.args);
+        }
         let mut files =
             crate::attachment::Attachments::new().with_limits(crate::attachment::ImageLimits {
                 image_bytes: 16,

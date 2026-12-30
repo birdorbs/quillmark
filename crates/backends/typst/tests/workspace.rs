@@ -1,9 +1,16 @@
 //! The workspace Typst's own tooling compiles a plate from.
 
+use quillmark_core::plate::Plate;
+use quillmark_core::quill::Quill;
 use quillmark_typst::workspace::{standalone, workspace};
 
 mod common;
 use common::quill;
+
+fn plate<'q>(quill: &'q Quill, data: &serde_json::Value) -> Plate<'q> {
+    let doc = common::document(quill, data);
+    quill.plate(&doc, common::test_date()).expect("a plate")
+}
 
 /// A vendored package lands at the spec its manifest names, not its directory
 /// name, and a quill shipping no fonts exports the faces it renders in.
@@ -24,7 +31,7 @@ fn a_workspace_lays_out_packages_by_spec_and_carries_the_fallback_fonts() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({ "title": "Quarterly Findings" }),
+        &plate(&q, &serde_json::json!({ "title": "Quarterly Findings" })),
         &Default::default(),
         &Default::default(),
     )
@@ -58,7 +65,7 @@ fn a_quill_of_another_backend_has_no_workspace() {
     );
     let Err(err) = workspace(
         &q,
-        &serde_json::json!({}),
+        &plate(&q, &serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     ) else {
@@ -101,7 +108,7 @@ fn a_manifest_cannot_escape_the_workspace_or_replace_the_helper() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &plate(&q, &serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -135,7 +142,7 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &plate(&q, &serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -163,7 +170,7 @@ fn a_standalone_export_carries_the_quill_beside_the_workspace() {
     );
     let ws = standalone(
         &q,
-        &serde_json::json!({}),
+        &plate(&q, &serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -201,7 +208,7 @@ fn a_workspace_carries_each_package_file_below_its_directory() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &plate(&q, &serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -244,7 +251,8 @@ fn a_workspace_carries_the_attachments_a_render_draws() {
     let mut attachments = quillmark_core::attachment::Attachments::new();
     attachments.insert("site.png", common::png(2, 2)).unwrap();
     let data = serde_json::json!({ "photo": { "src": "site.png" }, "logo": { "src": "gone.png" } });
-    let ws = workspace(&q, &data, &Default::default(), &attachments).expect("workspace");
+    let ws =
+        workspace(&q, &plate(&q, &data), &Default::default(), &attachments).expect("workspace");
 
     let helper = std::path::Path::new("packages/local/quillmark-helper/0.2.0");
     let lib = ws

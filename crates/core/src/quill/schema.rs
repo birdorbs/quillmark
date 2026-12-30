@@ -13,9 +13,8 @@ use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, LABEL_FIELD, TITLE_F
 use crate::value::QuillValue;
 
 /// The `contentMediaType` marking a richtext field in the transform schema. The
-/// value crossing the seam for such a field is canonical Content-JSON (an
-/// object), not a string: backends classify on this media type to lower the
-/// content rather than a scalar.
+/// value the plate's JSON holds for such a field is canonical Content-JSON (an
+/// object), not a string.
 pub const CONTENT_MEDIA_TYPE: &str = "application/quillmark-content+json";
 
 /// Transform-schema keyword carrying a `text` or `richtext` field's `shape:`
@@ -32,8 +31,8 @@ pub const QUILLMARK_MAX_ITEMS_KEY: &str = "quillmark:maxItems";
 pub const QUILLMARK_MAX_LENGTH_KEY: &str = "quillmark:maxLength";
 
 /// Transform-schema keyword marking a `text` field: the literal-codec
-/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`], so backends
-/// lower it identically; this annotation only tells editors to mount a
+/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`]; this
+/// annotation tells editors to mount a
 /// formatting-free surface and to author/project through the literal codec.
 pub const QUILLMARK_PLAIN_KEY: &str = "quillmark:plain";
 
@@ -44,12 +43,6 @@ pub const QUILLMARK_BLANK_TITLE_KEY: &str = "quillmark:blank_title";
 
 /// Transform-schema keyword carrying a `matrix`'s roster, its `[id, title]`
 /// pairs in declaration order: the vocabulary a plate prints, held or not.
-///
-/// It also fixes the key order a held value lowers in. The backend's dictionary
-/// keys sort, so a reorder-only update rebuilds byte-identical source; this
-/// order is a property of the schema rather than of the data, so honoring it
-/// costs that nothing. The keys it does not name, an open matrix's added items,
-/// trail it sorted.
 pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 
 /// Transform-schema keyword marking an `image` field: an object of an
@@ -96,8 +89,8 @@ fn discriminant_schema(field: &FieldSchema) -> serde_json::Value {
 /// documents [`build_transform_schema`] describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaCodec {
-    /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: the plate
-    /// seam backends lower, with `$title` and `$body` among a card's properties,
+    /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: what
+    /// [`compile_data`](QuillConfig::compile_data) answers, with `$title` and `$body` among a card's properties,
     /// `$bibliography` among the document's and each
     /// kind under `$defs` as `<kind>_card`.
     Content,
@@ -472,7 +465,7 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         if codec == SchemaCodec::Text {
             return variant_union(field, variants);
         }
-        // A variant-bearing enum crosses the plate seam as the container it
+        // A variant-bearing enum stands in the plate's JSON as the container it
         // rests as, every world's fields flattened beside the discriminant: at
         // schema time there is no live world, so the union is the only
         // projection available.
@@ -503,12 +496,6 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         FieldType::RichText { shape } | FieldType::Text { shape } => {
             let plain = matches!(field.r#type, FieldType::Text { .. });
             match codec {
-                // The content crosses the seam as a JSON object (canonical
-                // Content-JSON), not a string; `type: object` + the content
-                // media type is how a backend classifies it to lower the
-                // content. Text rides the same type, so a backend lowers it
-                // identically; `quillmark:plain` tells editors to mount a
-                // formatting-free surface.
                 SchemaCodec::Content => {
                     schema.insert("type".to_string(), "object".into());
                     schema.insert("contentMediaType".to_string(), CONTENT_MEDIA_TYPE.into());

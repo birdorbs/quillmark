@@ -4,9 +4,9 @@
 
 #![allow(dead_code)]
 
+use quillmark_core::document::Document;
 use quillmark_core::quill::Quill;
 use quillmark_core::types::{OutputFormat, RenderOptions};
-use serde_json::json;
 
 use crate::common;
 
@@ -175,8 +175,8 @@ pub fn typst_baseline(quill: &Quill, text: &str) -> f64 {
 /// The page, from 0, and baseline of the first line Typst sets holding
 /// `text`.
 pub fn typst_line(quill: &Quill, text: &str) -> (u32, f64) {
-    let doc =
-        quillmark_typst::testing::layout(quill, &json!({}), common::test_date()).expect("layout");
+    let doc = quillmark_typst::testing::layout(quill, &quill.empty_document(), common::test_date())
+        .expect("layout");
     doc.nodes
         .iter()
         .flat_map(|n| &n.lines)
@@ -191,13 +191,16 @@ pub fn typst_line(quill: &Quill, text: &str) -> (u32, f64) {
 }
 
 pub fn render_quill(quill: &Quill) -> Word {
-    render_data(quill, &json!({}))
+    render_document(quill, &quill.empty_document())
 }
 
-/// The DOCX `quill` renders `data` to.
-pub fn render_data(quill: &Quill, data: &serde_json::Value) -> Word {
+/// The DOCX `quill` renders `doc` to.
+pub fn render_document(quill: &Quill, doc: &Document) -> Word {
     let docx = RenderOptions::default().with_output_format(OutputFormat::DOCX);
-    let result = common::open(quill, data).render(&docx).expect("render");
+    let result = common::open_document(quill, doc)
+        .expect("open")
+        .render(&docx)
+        .expect("render");
     assert_eq!(result.artifacts.len(), 1, "a DOCX render is one artifact");
     assert_eq!(result.artifacts[0].output_format, OutputFormat::DOCX);
     Word {

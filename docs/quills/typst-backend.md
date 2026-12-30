@@ -16,7 +16,7 @@ A plate imports the helper as a module, under a name of its choosing. The module
 
 #qm.ink(qm.data, "subject")           // print a field
 #qm.str(qm.data.subject).len()        // compute with a text field
-#qm.data.at("$body", default: "")     // a `$` key, or a key that may be absent
+#qm.data.at("$body", default: "")     // a `$` key
 ```
 
 The rule: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed content with `qm.region(..)`.**
@@ -29,7 +29,7 @@ Whether a key can be absent decides the accessor:
 |---|---|---|
 | A field declared in `Quill.yaml` | `qm.data.subtitle` | Always present: the writer's value, else the schema `default:`, else its [blank](#blank-values). |
 | `$kind`, `$title`, `$body`, `$cards`, `$path` | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, and `$title` and `$body` exist only where the card kind declares a `title:` and a `body:`. |
-| An undeclared key | `qm.data.at("logo", default: none)` | Nothing fills it. Declare every key the plate reads. |
+| An undeclared key | none | The plate never sees one, though a document writes it. Declare every key the plate reads. |
 
 A declared field is always present, so test its value and put its default in `Quill.yaml`: an `.at(.., default: ..)` on one never fires.
 

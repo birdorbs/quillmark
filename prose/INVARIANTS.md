@@ -32,7 +32,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A blank is a property of the field, not a member of its domain.** An enum's blank is `""` and is never in `values:` (a load error), because a blank inside the domain is a real choice nobody made, and a cosmetic reorder of `values:` would change what an unanswered document renders. At `integer`, `number` and `boolean` the blank reads as an answer, so a field whose plate must see "unanswered" declares itself optional, `t?`, which renders `none`. Rejected: a uniform `none` blank, which Typst arithmetic and comparison reject, costing every plate the totality the blank exists to buy.
 
-**A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type, one outside the domain its field declares, or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
+**A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type, one outside the domain its field declares, or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, warns and lets the document render: it never reaches the plate, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
 
 **A number's bounds are its domain; a cap on a count is not.** A plate is written for the domain its field declares: it branches on an enum's `values:` and computes with a number inside its `min:` and `max:`, so a value outside either is refused, on `validate` and the render alike.
 
@@ -43,7 +43,14 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A backend id is one `snake_case` word, and every other spelling is reserved.** Each quill writes its id down and names a section after it, so the grammar may loosen and never tighten: a vendor-qualified id can arrive later without meeting one already in use. An id no built-in backend has still loads, unwarned, since the engine a host renders with is what knows its backends; a render refuses it as `engine::backend_not_found`.
 
-**A backend answers with values; the session owns the state.** `Compiler::compile` turns plate data into an immutable `Compiled`, and `LiveSession` decides which compile is served, holds the attachments and diffs page digests into what an edit changed. So keeping the last good compile through a failed edit is written once, and each backend gets it. Pages are optional on a `Compiled`, since a backend may emit a format with none. Rejected: a session trait each backend implements, under which every backend rewrites the swap, the attachments and the dirty pages, and a format without pages has to invent them.
+**A backend answers with values; the session owns the state.** `Compiler::compile` turns a plate into an immutable `Compiled`, and `LiveSession` types the document into that plate, decides which compile is served, holds the document and the attachments, and diffs page digests into what an edit changed. So keeping the last good compile through a failed edit is written once, and each backend gets it. Pages are optional on a `Compiled`, since a backend may emit a format with none. Rejected: a session trait each backend implements, under which every backend rewrites the swap, the attachments and the dirty pages, and a format without pages has to invent them.
+
+**A backend reads the plate, never plate JSON.** The plate is the document typed by its quill, built once in core: each value carries its declared type, its schema and both its addresses. So no backend infers a type from a value's shape, where a date and a word are both a string and a matrix member and an object both a mapping, and none reads the schema a second way to find out.
+
+- A backend matches the values with no wildcard, so a new type stops its build until it answers for it, as its refusals do.
+- What the quill does not declare has no type, so the plate leaves it out, and a template cannot come to depend on a key no schema promises it.
+- `compileData` is the plate printed as JSON, so a host sees what a backend reads and nothing it does not.
+- Rejected: the JSON beside the typed values as an escape hatch. A backend reaches for the untyped form wherever it is shorter, and an undeclared key is back on the page.
 
 **A compile reads its input alone, and a backend loaded on its own brings its own core.** `Backend` is a Rust trait over the whole `Quill`, and a compile is synchronous: it fetches nothing and calls back to no host. A module loaded apart from the page, as the npm package's render build is, holds its own copy of core, so what crosses into it is a quill's files and a stored document, never the trait. Rejected: a trait narrowed to plain data so that a plug-in can cross at it, which each backend would pay for by reading the quill's schema a second way; and a host callback during a compile, which makes every session asynchronous.
 
@@ -55,7 +62,12 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `quillmark check <quill>` holds a quill outside the fixtures to this.
 
-**An acroform quill declares only what its boxes answer as typed text.** No card kind, no `body:`, and no `richtext`, `datetime` or array of anything but one-line `text`, refused at load. A form is a fixed set of boxes, each printing one run of typed text, so any other value is one a reader could enter in an editor and never see on the page, or in the PDF's own box and not type at all. Rejected: binding card slots by `$cards.<kind>.<n>`, since a card added past the last slot prints nowhere; and richtext lowered to plain text, whose markup the page never draws and a box cannot type.
+**A backend answers for each declaration it does not render, and a refusal fails the quill.** `Backend::refuses` is asked about every field at every depth and about each slot, so what a quill declares reaches the page or stops the load, and never renders as nothing. A backend matches the declarations and the field types with no wildcard, so a new type stops its build until it answers.
+
+- The built-in backends' answers are one table in core, because a quill loads with no backend at hand. A refusal only a backend held would leave an author a quill that loads and cannot render.
+- A backend core does not name is asked when a session opens, under the same codes. Its quill loads unwarned until then.
+
+**An acroform quill declares only what its boxes answer as typed text.** No card kind, no `title:`, `body:` or `bibliography:`, no open matrix, and no `richtext`, `datetime`, `image` or array of anything but one-line `text` or records, refused at load. A form is a fixed set of boxes, each printing one run of typed text, so any other value is one a reader could enter in an editor and never see on the page, or in the PDF's own box and not type at all. Rejected: binding card slots by `$cards.<kind>.<n>`, since a card added past the last slot prints nowhere; and richtext lowered to plain text, whose markup the page never draws and a box cannot type.
 
 **A declared type change is a new quill version.** The next bound load rewrites every stored value in a retyped field, and scalar to content is lossy: markup in the string is consumed as structure. Nothing enforces the version bump, because an in-place schema edit at the same version matches every check.
 
@@ -163,7 +175,7 @@ Rejected:
 
 ## The Typst backend
 
-**A declared type means the same thing at every depth.** Every type lowers to its native Typst value unless it has a canonical rendering, and only content does; a date lowers to a native `datetime`, because every rendering of a date is the plate's typographic decision. The lowering dispatches on the schema node beside each value, never on a table of field names, which is what makes it depth-invariant.
+**A declared type means the same thing at every depth.** Every type lowers to its native Typst value unless it has a canonical rendering, and only content does; a date lowers to a native `datetime`, because every rendering of a date is the plate's typographic decision. The lowering matches the typed value the plate holds, never a table of field names, which is what makes it depth-invariant.
 
 **Every Typst figure a content figure lowers to has a number.** Journal templates write one `show figure` rule and call `numbering` in it, so a figure with `numbering: none` fails their render. A figure with neither caption nor label lowers to a plain block. Rejected: an unnumbered figure with a caption, which no spelling gives.
 

@@ -17,7 +17,7 @@ fn a_docx_render_carries_a_content_fields_text() {
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.prose\n",
     );
     let data = json!({ "prose": common::content("Hello *there* & welcome.") });
-    let w = word::render_data(&quill, &data);
+    let w = word::render_document(&quill, &common::document(&quill, &data));
     assert_eq!(w.texts(), ["Hello there & welcome."]);
 }
 
@@ -115,8 +115,8 @@ fn page_setup_chrome_and_numbers_become_section_properties_and_fields() {
 
 #[test]
 fn every_fixture_exports_with_all_its_text_placed() {
-    for (name, quill, data) in common::typst_fixture_documents() {
-        let w = word::render_data(&quill, &data);
+    for (name, quill, doc) in common::typst_fixture_documents() {
+        let w = word::render_document(&quill, &doc);
         assert!(
             !w.has("docx::ink_dropped") && !w.has("docx::probes_disabled"),
             "{name}: {:?}",
@@ -207,10 +207,7 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
     let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("numbered_letter"))
         .expect("loads");
     let example = quill.example_document().expect("an example");
-    let data = quill
-        .compile_checked(&example, common::test_date())
-        .expect("data");
-    let w = word::render_data(&quill, &data);
+    let w = word::render_document(&quill, &example);
     let xml = w.xml("word/document.xml");
     let texts = w.texts();
     assert!(

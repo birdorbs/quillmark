@@ -42,19 +42,28 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
     assert!(pages >= 3, "fixture must span several pages, got {pages}");
 
     let cs = session
-        .update_data(&json!({ "msg": msg(n, Some(n - 1), "EDITED") }))
+        .update(&common::document(
+            &q,
+            &json!({ "msg": msg(n, Some(n - 1), "EDITED") }),
+        ))
         .expect("update");
     assert_eq!(cs.page_count, pages);
     assert_eq!(cs.dirty_pages, vec![pages - 1]);
 
     // A front edit dirties the first page and possibly shifted successors.
     let cs = session
-        .update_data(&json!({ "msg": msg(n, Some(0), "EDITED") }))
+        .update(&common::document(
+            &q,
+            &json!({ "msg": msg(n, Some(0), "EDITED") }),
+        ))
         .expect("update");
     assert!(cs.dirty_pages.contains(&0), "dirty: {:?}", cs.dirty_pages);
 
     let cs = session
-        .update_data(&json!({ "msg": msg(n, Some(0), "EDITED") }))
+        .update(&common::document(
+            &q,
+            &json!({ "msg": msg(n, Some(0), "EDITED") }),
+        ))
         .expect("update");
     assert!(cs.dirty_pages.is_empty(), "dirty: {:?}", cs.dirty_pages);
 }
@@ -91,7 +100,9 @@ fn update_with_reordered_fields_same_content_is_clean() {
     .unwrap();
 
     let mut session = common::open(&q, &opened);
-    let cs = session.update_data(&reordered).expect("update reordered");
+    let cs = session
+        .update(&common::document(&q, &reordered))
+        .expect("update reordered");
     assert!(
         cs.dirty_pages.is_empty(),
         "same content in a different field order moved no ink; got dirty {:?}",
@@ -100,7 +111,9 @@ fn update_with_reordered_fields_same_content_is_clean() {
 
     let mut edited = reordered.clone();
     edited["prose"] = json!("**Body** paragraph with real ink, now extended further.");
-    let cs = session.update_data(&edited).expect("update edited");
+    let cs = session
+        .update(&common::document(&q, &edited))
+        .expect("update edited");
     assert!(!cs.dirty_pages.is_empty(), "a real edit must still dirty");
 }
 
@@ -112,14 +125,14 @@ fn update_tracks_page_count_growth_and_shrink() {
     let small = session.page_count();
 
     let cs = session
-        .update_data(&json!({ "msg": msg(120, None, "") }))
+        .update(&common::document(&q, &json!({ "msg": msg(120, None, "") })))
         .expect("grow");
     assert!(cs.page_count > small);
     assert_eq!(cs.page_count, session.page_count());
     assert!(cs.dirty_pages.contains(&(cs.page_count - 1)));
 
     let cs = session
-        .update_data(&json!({ "msg": msg(4, None, "") }))
+        .update(&common::document(&q, &json!({ "msg": msg(4, None, "") })))
         .expect("shrink");
     assert_eq!(cs.page_count, small);
     assert_eq!(cs.page_count, session.page_count());
