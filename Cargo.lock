@@ -2520,6 +2520,7 @@ version = "0.157.0"
 dependencies = [
  "hayro",
  "lopdf",
+ "png",
  "proptest",
  "quillmark",
  "quillmark-content",

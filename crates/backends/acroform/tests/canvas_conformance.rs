@@ -3,7 +3,7 @@
 //! included, into the pixels, and `page_size_pt` / `regions` measure from the
 //! raster's own origin, the lower-left corner of the page's canvas box.
 
-use quillmark::{Document, Engine, FileTreeNode, Quill};
+use quillmark::{Document, Engine, FileTreeNode, OutputFormat, Quill, RenderOptions};
 use quillmark_core::session::LiveSession;
 use quillmark_fixtures::pdf::BasePdf;
 
@@ -141,14 +141,24 @@ fn a_translated_media_box_or_crop_box_keeps_page_geometry_on_the_ink() {
 /// One text widget on an otherwise blank page, so every non-white pixel is the
 /// field's drawn value, and the field's region must hold all of them.
 fn geometry_lands_on_the_ink(form_pdf: Vec<u8>) {
-    const FORM_YAML: &str = "\
+    let (ink, field_box) = ink_and_box(&open_form(form_pdf, 0), "full_name");
+    assert!(!ink.is_empty(), "the field value draws ink");
+    let stray = ink.iter().find(|px| !inside(field_box, px));
+    assert_eq!(stray, None, "ink outside the region box {field_box:?}");
+}
+
+/// `sample_form` over `form_pdf`, its one box a text widget on `page`.
+fn open_form(form_pdf: Vec<u8>, page: usize) -> LiveSession {
+    let form_yaml = format!(
+        "\
 schema: quillmark/form@0.2.0
 fields:
   - name: FullName
     schema_field: full_name
-    page: 0
-    rect: { x: 180, y: 90, w: 200, h: 20 }
-";
+    page: {page}
+    rect: {{ x: 180, y: 90, w: 200, h: 20 }}
+"
+    );
 
     let mut tree = quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_form"))
         .expect("load sample_form tree");
@@ -157,13 +167,66 @@ fields:
     tree.insert(
         "Form.yaml",
         FileTreeNode::File {
-            contents: FORM_YAML.as_bytes().to_vec(),
+            contents: form_yaml.into_bytes(),
         },
     )
     .expect("replace Form.yaml");
+    open_tree(tree, FILLED)
+}
 
-    let (ink, field_box) = ink_and_box(&open_tree(tree, FILLED), "full_name");
-    assert!(!ink.is_empty(), "the field value draws ink");
-    let stray = ink.iter().find(|px| !inside(field_box, px));
-    assert_eq!(stray, None, "ink outside the region box {field_box:?}");
+/// The size and RGBA bytes a PNG decodes to.
+fn decoded(png: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
+        .read_info()
+        .expect("a PNG");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("a size")];
+    let info = reader.next_frame(&mut rgba).expect("a frame");
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    (info.width, info.height, rgba)
+}
+
+#[test]
+fn a_png_render_is_the_canvas_raster_of_each_page_selected() {
+    let session = open_form(BasePdf::letter(2).build(), 1);
+    let ppi = 108.0;
+    let png = |pages: Option<Vec<usize>>| {
+        let mut opts = RenderOptions::default()
+            .with_output_format(OutputFormat::PNG)
+            .with_ppi(ppi);
+        opts.pages = pages;
+        session.render(&opts)
+    };
+
+    let whole = png(None).expect("render ok");
+    assert_eq!(whole.output_format, OutputFormat::PNG);
+    assert_eq!(whole.artifacts.len(), 2);
+    for (page, artifact) in whole.artifacts.iter().enumerate() {
+        let painted = session
+            .render_rgba(page, ppi / 72.0)
+            .expect("rasterizes")
+            .expect("a counted page paints");
+        assert!(decoded(&artifact.bytes) == painted, "page {page}");
+    }
+    assert_ne!(
+        whole.artifacts[0].bytes, whole.artifacts[1].bytes,
+        "only the second page holds the field"
+    );
+
+    let selected = png(Some(vec![1, 0, 1])).expect("render ok");
+    let bytes =
+        |result: &quillmark::RenderResult, page: usize| result.artifacts[page].bytes.clone();
+    assert_eq!(
+        [
+            bytes(&selected, 0),
+            bytes(&selected, 1),
+            bytes(&selected, 2)
+        ],
+        [bytes(&whole, 1), bytes(&whole, 0), bytes(&whole, 1)]
+    );
+
+    let err = png(Some(vec![2])).expect_err("refused");
+    assert_eq!(
+        err.diagnostics()[0].code.as_deref(),
+        Some("backend::page_index_out_of_bounds")
+    );
 }

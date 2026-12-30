@@ -262,11 +262,11 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
 }
 
 #[test]
-fn a_form_renders_whole_as_pdf_and_nothing_else() {
+fn a_form_renders_whole_as_pdf_and_by_page_as_png() {
     let engine = Engine::new();
     assert_eq!(
         engine.supported_formats(&quill()).unwrap(),
-        [OutputFormat::PDF]
+        [OutputFormat::PDF, OutputFormat::PNG]
     );
     let mut first_page = pdf();
     first_page.pages = Some(vec![0]);
@@ -277,4 +277,24 @@ fn a_form_renders_whole_as_pdf_and_nothing_else() {
         err.diagnostics()[0].code.as_deref(),
         Some("backend::page_selection_not_supported")
     );
+}
+
+fn png(ppi: f32) -> RenderOptions {
+    RenderOptions::default()
+        .with_output_format(OutputFormat::PNG)
+        .with_ppi(ppi)
+}
+
+#[test]
+fn a_png_ppi_past_the_raster_ceiling_is_refused_in_ppi() {
+    let err = open_session(FILLED)
+        .render(&png(100_000.0))
+        .expect_err("refused");
+    let diagnostic = &err.diagnostics()[0];
+    assert_eq!(
+        diagnostic.code.as_deref(),
+        Some("backend::invalid_raster_scale")
+    );
+    let hint = diagnostic.hint.as_deref().expect("a hint");
+    assert!(hint.contains("ppi"), "{hint}");
 }
