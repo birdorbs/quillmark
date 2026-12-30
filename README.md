@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-**Turn data into documents.** Quillmark is a document framework that maps semantic data to document layouts with a schema. Users fill in the fields in Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back PDF, SVG, PNG, or Word files.
+**Turn data into documents.** Quillmark maps typed fields to document layouts. Users fill in the fields with Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back a beautifully typeset document as PDF, Word, or image files.
 
 <p>
 <a href="https://play.quillmark.dev/#invoice">
