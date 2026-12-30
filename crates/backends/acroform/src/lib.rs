@@ -2,7 +2,7 @@
 //! quill ships two assets: `form.pdf`, the stripped background (the normalized
 //! form with its `/AcroForm`, widget annotations, and page `/Annots` removed),
 //! and `Form.yaml`, the value-free field spec. The backend binds document
-//! values against `compile_data` and writes a fresh AcroForm onto the
+//! values from the plate and writes a fresh AcroForm onto the
 //! background via the `quillmark-pdf` stamping spine; it never reads or
 //! reconciles a foreign AcroForm.
 
@@ -209,13 +209,6 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
     bind::bind(config, "", path).is_ok()
 }
 
-fn resolve_field_specs(bound: &[BoundWidget], json_data: &serde_json::Value) -> Vec<FieldSpec> {
-    bound
-        .iter()
-        .map(|widget| resolve::field_spec(widget, json_data))
-        .collect()
-}
-
 /// Stamp `field_specs` onto the base as the canvas draws it, then parse the
 /// result for hayro. hayro reads a widget's `/AP` `/N` only as a stream, so each
 /// checkbox carries the one state its `/AS` names; the deliverable `render`
@@ -246,7 +239,10 @@ struct FormCompiler {
 
 impl Compiler for FormCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let field_specs = resolve_field_specs(&self.form.bound, &input.plate.to_json());
+        let bound = self.form.bound.iter();
+        let field_specs: Vec<_> = bound
+            .map(|widget| resolve::field_spec(widget, input.plate))
+            .collect();
         let (field_specs, raster) = match &self.last {
             Some((specs, raster)) if **specs == field_specs => (specs.clone(), raster.clone()),
             _ => {

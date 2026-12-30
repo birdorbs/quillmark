@@ -365,7 +365,7 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
     })
 }
 
-/// An enum's options with its blank leading them: `resolve::coerce_choice`
+/// An enum's options with its blank leading them: `resolve::widget_value`
 /// keeps a value only when it matches a declared option, so without the blank a
 /// blank cell binds to nothing.
 fn blank_first(values: &[String]) -> Vec<String> {
@@ -559,7 +559,7 @@ schema:
         let text = || WidgetType::Text { multiline: false };
         let lines = || WidgetType::Text { multiline: true };
         // The blank leads so a blank cell has an option to land on:
-        // `resolve::coerce_choice` keeps a value only when it matches a
+        // `resolve::widget_value` keeps a value only when it matches a
         // declared option.
         let choice = |values: &[&str]| WidgetType::Choice {
             options: [""].iter().chain(values).map(|v| v.to_string()).collect(),
