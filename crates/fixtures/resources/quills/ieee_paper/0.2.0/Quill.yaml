@@ -46,7 +46,7 @@ schema:
             department: { type: richtext, description: Department or role. }
             organization: { type: richtext, description: University or company. }
             location: { type: richtext, description: City and country. }
-            email: { type: text, description: Prints as a mailto link. }
+            email: { type: text, description: Prints as an email link. }
         example:
           - { name: Dolores Sitamet, department: Department of Physics, organization: University of Birdorbs }
       index_terms:
