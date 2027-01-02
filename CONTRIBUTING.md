@@ -24,7 +24,7 @@ The Python and WASM bindings take minutes to build and PR CI builds both; their 
 
 `maturin develop` builds the extension in the debug profile. Stay in the activated venv: `uv sync`, `uv run`, and `pip install -e` each sync the project through maturin's PEP 517 backend, a release build that replaces the debug `.so`.
 
-`python/quillmark/_quillmark.pyi` is hand-written, is the package's API reference, and must track `src/`. No CI job gates it, so after changing the surface run the stub against the built module yourself, from `crates/bindings/python`:
+`python/quillmark/_quillmark.pyi` is hand-written, is the package's API reference, and must track `src/`. CI runs the stub against the built module; after changing the surface, run it from `crates/bindings/python`:
 
 ```bash
 uv pip install mypy
