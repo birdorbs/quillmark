@@ -46,6 +46,6 @@ Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can chan
 
 ## In production
 
-[TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ real-world documents exported for 65K+ enterprise users.
 
 Quillmark is open source under Apache-2.0, maintained by [birdorbs](https://birdorbs.com/). The [Quickstart](quickstart.mdx) has the editor on screen in two commands.
