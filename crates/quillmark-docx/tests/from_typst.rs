@@ -169,3 +169,24 @@ fn the_probes_that_move_the_ink_are_dropped_with_a_hinted_notice() {
         assert!(body.contains("One two three four."), "{body}");
     }
 }
+
+#[test]
+fn a_break_in_letter_spaced_text_keeps_the_probes() {
+    let world = Plain::new(
+        "#set text(font: \"Figtree\")\n\
+         #grid(columns: 2, column-gutter: 9pt, text(tracking: 0.5pt)[Customer \\ Authority], [Name])\n\
+         #align(center, text(tracking: 1pt)[Issued \\ Here])\n",
+    );
+    let live = typst::compile::<PagedDocument>(&world).output.unwrap();
+    let export = export(&live, &world, &Options::default());
+    assert!(
+        export
+            .notices
+            .iter()
+            .all(|n| n.code != "docx::probes_disabled"),
+        "{:?}",
+        export.notices
+    );
+    let body = part(&unzip(&export.docx).unwrap(), "word/document.xml");
+    assert_eq!(body.matches("<w:br/>").count(), 2, "{body}");
+}

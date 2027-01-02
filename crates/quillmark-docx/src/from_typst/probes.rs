@@ -2,7 +2,8 @@
 //! styles that record, as labelled metadata, what Typst lays out without
 //! tagging it. Each rule returns its element unchanged, or for a `\n` the
 //! line break Typst lays it out as, so the probed document's ink is the live
-//! one's, which [`export`](super::export) checks.
+//! one's, but for the letter spacing before a break, which
+//! [`export`](super::export) checks.
 
 use std::sync::LazyLock;
 

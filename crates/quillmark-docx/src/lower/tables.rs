@@ -20,7 +20,7 @@ use crate::layout::LineEnd;
 pub(super) struct Shading {
     block: NodeId,
     fill: Rgb,
-    rect: Rect,
+    pub(super) rect: Rect,
     sides: SideStrokes,
 }
 
