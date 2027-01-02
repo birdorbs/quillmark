@@ -229,9 +229,14 @@ jobs:
         run: |
           uv venv --python 3.12
           source .venv/bin/activate
-          uv pip install pytest maturin
+          uv pip install pytest maturin mypy==2.5.0
           maturin develop
 
       - name: Test Python
         working-directory: crates/bindings/python
         run: .venv/bin/pytest -q
+
+      - name: Type stub matches the module
+        if: ${{ !cancelled() }}
+        working-directory: crates/bindings/python
+        run: .venv/bin/python -m mypy.stubtest --ignore-disjoint-bases --allowlist stubtest-allowlist.txt quillmark
