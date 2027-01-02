@@ -2094,6 +2094,7 @@ impl QuillConfig {
         // config-space, not a document path; it rides the one serializer with
         // its prefix as an opaque head field.
         let owner_path = crate::path::DocPath::new().field(owner_label);
+        let owner = owner_path.to_string();
         for violation in validate_schema_literal(schema, value, &owner_path) {
             let diag = match &violation {
                 ValidationError::TypeMismatch {
@@ -2114,7 +2115,12 @@ impl QuillConfig {
                     // renders the original literal (so arrays/objects show their
                     // contents); a nested mismatch is always a scalar, whose
                     // verbatim token is already the full value.
-                    let preview = if path.as_str() == owner_label {
+                    let within = path.strip_prefix(owner.as_str()).unwrap_or_default();
+                    let at = match within {
+                        "" => String::new(),
+                        rest => format!(" at `{}`", rest.trim_start_matches('.')),
+                    };
+                    let preview = if within.is_empty() {
                         Self::literal_preview(value.as_json())
                     } else {
                         Self::truncate_preview(source_token)
@@ -2128,6 +2134,11 @@ impl QuillConfig {
                         format!(
                             "Write the {slot} as the discriminant alone ({slot}: {member}); \
                              a variant's own field carries its {slot} on that field."
+                        )
+                    } else if declared == "matrix" {
+                        format!(
+                            "Write the {slot} as a mapping of the members it ticks, such as \
+                             `{{ <member>: true }}`."
                         )
                     } else if actual == "number" || actual == "integer" {
                         let schema_type = if actual == "integer" {
@@ -2160,7 +2171,7 @@ impl QuillConfig {
                     Diagnostic::new(
                         Severity::Error,
                         format!(
-                            "{owner_label} declares type '{declared}' but {slot} is {display_actual} ({preview})."
+                            "{owner_label} declares type '{declared}'{at} but {slot} is {display_actual} ({preview})."
                         ),
                     )
                     .with_code(slot.code("quill::default_type_mismatch"))
@@ -2889,6 +2900,8 @@ impl QuillConfig {
                 ]);
             }
         };
+
+        warnings.extend(super::cut_text::warnings(yaml_content));
 
         Self::lift_schema(&mut quill_yaml_val, &mut errors);
         let section = |kind: &str| format!("schema.{kind}");

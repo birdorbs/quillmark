@@ -184,3 +184,33 @@ fn a_body_example_is_checked_at_load() {
         config_with_sections(&document_section(&format!("  body:\n{body}"))).expect_err(body);
     assert_eq!(codes(&errors), ["quill::richtext_example_import"]);
 }
+
+/// A literal nested in an example is named by its own place in it.
+#[test]
+fn a_nested_example_names_the_value_at_fault() {
+    let errors = quill_with_field(
+        "    menus:
+      type: array
+      items:
+        type: object
+        properties:
+          dishes:
+            type: array
+            items:
+              type: object
+              properties:
+                diet: { type: matrix, members: { vegan: Vegan, halal: Halal } }
+      example:
+        - dishes:
+            - { diet: { vegan: true } }
+            - { diet: vegan }
+",
+    )
+    .expect_err("a word is no matrix");
+    assert_eq!(codes(&errors), ["quill::example_type_mismatch"]);
+    assert!(
+        errors[0].message.contains("`[0].dishes[1].diet`"),
+        "{}",
+        errors[0].message
+    );
+}
