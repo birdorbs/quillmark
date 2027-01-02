@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
+use ttf_parser::name_id;
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Content, Datetime, Duration, StyleChain};
 use typst::model::{ListElem, ListMarker};
@@ -9,7 +10,9 @@ use typst::syntax::{
     DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot,
     package::{PackageSpec, PackageVersion},
 };
-use typst::text::{Coverage, Font, FontBook, FontFlags, FontInfo, FontVariant};
+use typst::text::{
+    Coverage, Font, FontBook, FontFlags, FontInfo, FontStretch, FontVariant, FontWeight,
+};
 use typst::utils::LazyHash;
 use typst::{Library, World, WorldExt};
 
@@ -226,6 +229,20 @@ fn list_markers(book: &FontBook) -> Option<ListMarker> {
     };
     let drawn: Vec<Content> = all.iter().filter(|m| covered(m)).cloned().collect();
     (!drawn.is_empty() && drawn.len() < all.len()).then_some(ListMarker::Content(drawn))
+}
+
+/// The family and full names `font`'s file gives it.
+fn own_names(font: &Font) -> impl Iterator<Item = String> {
+    let face = ttf_parser::Face::parse(font.data(), font.index()).ok();
+    let names = face.map(|face| face.names()).into_iter().flatten();
+    names.filter_map(|name| {
+        matches!(
+            name.name_id,
+            name_id::FAMILY | name_id::TYPOGRAPHIC_FAMILY | name_id::FULL_NAME
+        )
+        .then(|| name.to_string())
+        .flatten()
+    })
 }
 
 /// Whether a session face sets running text: neither a math face nor a face's
@@ -486,6 +503,37 @@ impl QuillWorld {
                 segments: w.segments,
             })
             .collect())
+    }
+
+    pub(crate) fn font_book(&self) -> &FontBook {
+        &self.book
+    }
+
+    /// How a plate names the running-text faces whose own name is `name`,
+    /// where Typst files them under another: it takes the words for a width or
+    /// a weight off a family's name. Only what the faces share is spelled.
+    pub(crate) fn font_named(&self, name: &str) -> Option<String> {
+        let faces: Vec<&FontInfo> = self
+            .fonts
+            .iter()
+            .map(|font| (font, font.info()))
+            .filter(|(font, info)| {
+                self.families.held.contains(&info.family.to_lowercase())
+                    && own_names(font).any(|own| own.to_lowercase() == name)
+            })
+            .map(|(_, info)| info)
+            .collect();
+        let first = faces.first()?;
+        let shared = |same: &dyn Fn(&FontInfo) -> bool| faces.iter().all(|info| same(info));
+        let (weight, stretch) = (first.variant.weight, first.variant.stretch);
+        let mut args = format!("font: \"{}\"", first.family);
+        if stretch != FontStretch::NORMAL && shared(&|info| info.variant.stretch == stretch) {
+            args.push_str(&format!(", stretch: {}%", stretch.to_ratio().get() * 100.0));
+        }
+        if weight != FontWeight::REGULAR && shared(&|info| info.variant.weight == weight) {
+            args.push_str(&format!(", weight: {}", weight.to_number()));
+        }
+        Some(format!("text({args})"))
     }
 
     /// The document path of the field whose ink `span` was generated for.

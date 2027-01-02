@@ -209,7 +209,7 @@ A footnote, float or `#place` is never claimed from outside. Put the `qm.region`
 
 ## Warn that a value does not fit
 
-A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes. The warning is content and fires only where it is placed, so a function joins it to the text it returns: `return qm.warn(..) + value`.
+A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes. The warning is content and fires only where it is placed, so a function joins it to the text it returns: `return qm.warn(..) + value`. A warning that belongs to no one field takes `none` for its field.
 
 ```typst
 #context {
@@ -225,7 +225,7 @@ Write the message for the person writing the document. A document held to one pa
 
 ```typst
 #context if here().page() > 1 {
-  qm.warn("accomplishments", "This runs past one page.")
+  qm.warn(none, "This runs past one page.")
 }
 ```
 
@@ -245,9 +245,9 @@ A header or footer prints fields with `qm.ink`, as the body does:
 
 ## Fonts
 
-A quill carries its own fonts: every `.ttf`, `.otf`, `.ttc` and `.otc` anywhere in it loads, and `assets/fonts/` is the convention. Name one by family: `#set text(font: "Figtree")`.
+A quill carries its own fonts: every `.ttf`, `.otf`, `.ttc` and `.otc` anywhere in it loads, and `assets/fonts/` is the convention. Name one by family: `#set text(font: "Figtree")`. Typst takes the words for a width or a weight off a family's name, so IBM Plex Sans Condensed is `text(font: "IBM Plex Sans", stretch: 75%)`.
 
-Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto, and a family name nothing supplies falls back to it with a warning. Carry only fonts you may redistribute.
+Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto, and a family name nothing supplies falls back to it with a warning. A letter your fonts lack can draw in the built-in math font, which has plain Greek letters and no accented ones, with no warning: ship a font for each script your writers use. Carry only fonts you may redistribute.
 
 An app can add a font library to its engine. Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own choices. Ship every face the plate names.
 
@@ -304,7 +304,7 @@ A plate imports the quill's other `.typ` files by path. A module reads fields by
 #qm.signature-field("approver", width: 220pt, height: 60pt)
 ```
 
-The first argument is the widget's name in the PDF, unique in the document. Pass a `text` field's value through `qm.str`. Both functions take `width`, `height` and `tooltip`, and a text box also takes `multiline`, `font` (`"helvetica"`, `"times"` or `"courier"`), `size` and `align`. A value the box cuts off, or shrinks below 6 pt to fit, warns, and so does one with characters outside Windows-1252 (CJK, emoji, many symbols), which some viewers draw as `?`.
+The first argument is the widget's name in the PDF, unique in the document. Pass a `text` field's value through `qm.str`. Both functions take `width`, `height` and `tooltip`, and a text box also takes `multiline`, `font` (`"helvetica"`, `"times"` or `"courier"`), `size` and `align`. A value the box cuts off, or shrinks below 6 pt to fit, warns, and so does one with characters outside the Latin, Greek and Cyrillic alphabets, such as CJK or emoji, which print as `?`.
 
 `field:` ties the box to a schema field, so a click on it in a live preview opens that field. It takes the addresses `qm.region` takes.
 

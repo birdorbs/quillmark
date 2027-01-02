@@ -53,13 +53,22 @@ pub(super) enum Extent {
     Columns {
         gutter: (f64, f64),
     },
+    /// How far right a `place` moves its content.
+    Place {
+        dx: (f64, f64),
+    },
 }
 
 /// The edges of the content of block, pad or columns node `id`, and the gap
 /// between columns, from what holds it and what its probe saw. A block as
 /// wide as its width says sits where its alignment puts it.
-fn measure_extent(doc: &mut LayoutDoc, id: NodeId, extent: Extent) {
-    let (left, right) = container(doc, id);
+fn measure_extent(
+    doc: &mut LayoutDoc,
+    id: NodeId,
+    extent: Extent,
+    extents: &HashMap<NodeId, Extent>,
+) {
+    let (left, right) = container(doc, id, extents);
     let width = right - left;
     let of = |(ratio, abs): (f64, f64)| ratio * width + abs;
     let edges = match extent {
@@ -88,6 +97,7 @@ fn measure_extent(doc: &mut LayoutDoc, id: NodeId, extent: Extent) {
             }
             return;
         }
+        Extent::Place { .. } => return,
     };
     let apart = (edges.0 - left).abs() >= 0.01 || (edges.1 - right).abs() >= 0.01;
     match &mut doc.nodes[id].kind {
@@ -291,7 +301,7 @@ pub(super) fn measure_tables(
 ) {
     for id in 0..doc.nodes.len() {
         if let Some(&extent) = extents.get(&id) {
-            measure_extent(doc, id, extent);
+            measure_extent(doc, id, extent, extents);
             continue;
         }
         if !matches!(doc.nodes[id].kind, NodeKind::Table { .. }) {
@@ -342,7 +352,7 @@ pub(super) fn measure_tables(
                 }
             }
         }
-        let (left, right) = container(doc, id);
+        let (left, right) = container(doc, id, extents);
         let last = count.saturating_sub(1);
         let last_start = starts.get(&last).copied().unwrap_or(left);
         let em = |l: Length| l.abs.to_pt() + l.em.get() * size;
@@ -487,10 +497,12 @@ pub(super) fn measure_tables(
 
 /// The left and right edges content at `id` lays out in: those of the
 /// nearest block or pad around it that sets its own, else the inside of the
-/// cell it sits in, else its page's text area; within that, the column it
-/// starts in where a `columns` between them sets it in columns.
-pub(super) fn container(doc: &LayoutDoc, id: NodeId) -> (f64, f64) {
+/// cell it sits in, else its page's text area, moved as each `place` between
+/// them moves it; within that, the column it starts in where a `columns`
+/// between them sets it in columns.
+fn container(doc: &LayoutDoc, id: NodeId, extents: &HashMap<NodeId, Extent>) -> (f64, f64) {
     let mut columns = None;
+    let mut moved = (0.0, 0.0);
     let mut at = doc.nodes[id].parent;
     let edges = loop {
         let Some(p) = at else { break None };
@@ -515,6 +527,11 @@ pub(super) fn container(doc: &LayoutDoc, id: NodeId) -> (f64, f64) {
                     break Some((a + inset.left, b - inset.right));
                 }
             }
+            NodeKind::Place { .. } => {
+                if let Some(Extent::Place { dx }) = extents.get(&p) {
+                    moved = (moved.0 + dx.0, moved.1 + dx.1);
+                }
+            }
             _ => {}
         }
         at = doc.nodes[p].parent;
@@ -524,6 +541,8 @@ pub(super) fn container(doc: &LayoutDoc, id: NodeId) -> (f64, f64) {
         let p = &doc.pages[page];
         (p.setup.margins.left, p.size[0] - p.setup.margins.right)
     });
+    let dx = moved.0 * (right - left) + moved.1;
+    let (left, right) = (left + dx, right + dx);
     let Some((count, gutter)) = columns else {
         return (left, right);
     };

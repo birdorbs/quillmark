@@ -6,7 +6,7 @@ use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::region::plate_addr_to_doc_path;
 
 use crate::appearance::{fitted, overflows};
-use crate::writer::unencodable_chars;
+use crate::face::undrawable_chars;
 use crate::{FieldSpec, FieldType};
 
 /// The smallest size, in points, a printed form's text stays readable at. An
@@ -63,16 +63,15 @@ pub fn value_warnings(
             warnings.push(diagnostic);
         };
 
-        let count = unencodable_chars(value);
+        let count = undrawable_chars(spec.font, value);
         if count > 0 {
             warn(
                 codes.unencodable,
                 format!(
-                    "{count} character(s) in {whose} are outside the form's font and draw as `?` \
-                     in the PDF's own appearance"
+                    "{count} character(s) in {whose} are outside the form's fonts and print as `?`"
                 ),
-                "The filled field keeps the full text, and a viewer that redraws the field \
-                 (Acrobat, Chrome, pdf.js) shows it.",
+                "Write it in Latin, Greek or Cyrillic letters. The filled field keeps the full \
+                 text, but only a viewer that redraws it in a font of its own shows it.",
             );
         }
         if overflows(spec) {
