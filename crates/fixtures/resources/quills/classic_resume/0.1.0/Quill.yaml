@@ -31,7 +31,7 @@ schema:
 
       font_size:
         type: number
-        title: Text size
+        title: Text size (pt)
         min: 8
         max: 14
         default: 11.5
@@ -41,6 +41,7 @@ schema:
 
       margin:
         type: number
+        title: Margin (in)
         min: 0.25
         max: 1.5
         default: 0.5

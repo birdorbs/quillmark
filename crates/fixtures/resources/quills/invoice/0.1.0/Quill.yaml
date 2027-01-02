@@ -12,7 +12,7 @@ typst:
 schema:
   document:
     title: Invoice
-    description: One invoice. The plate computes each line's amount, the subtotal, tax, total and due date, so write only what was sold.
+    description: One invoice. Each line's amount, the subtotal, tax, total and due date are worked out for you, so write only what was sold.
     body:
       description: A note to the client, printed beside the totals.
       example: |
@@ -36,7 +36,7 @@ schema:
         type: enum
         values: [due_on_receipt, net_15, net_30, net_60]
         default: net_30
-        description: How many days the client has to pay. The plate prints the due date.
+        description: How many days the client has to pay. Sets the due date.
 
       currency:
         type: enum
@@ -118,7 +118,7 @@ schema:
           name:
             type: text
             example: Birdorbs Design Studio
-            description: Also draws the monogram from its initials.
+            description: Your business name. Its initials make the round logo.
           address:
             type: text
             shape: lines
