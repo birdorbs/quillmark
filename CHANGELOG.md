@@ -18,7 +18,7 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 
 - fix(pdf): a filled box prints every Latin, Greek and Cyrillic letter, where "Łukasz Nguyễn" printed as "?ukasz Nguy?n". A value with a letter outside Windows-1252 embeds the glyphs it uses, and one with a CJK character or an emoji still prints `?` and warns
 - fix(pdf): a PDF viewer shows each box as Quillmark drew it until someone edits it, where many redrew every box on opening, at a size of their own. The file no longer sets `/NeedAppearances`, unless a value holds a character that prints as `?`: a tool that writes `/V` into a rendered form has to draw the box's appearance too, or set the flag
-- fix(pdf): a one-line value that nearly fills its box names its size in the file, so Preview on a Mac shows all of it, where it dropped the last words. A longer value typed there in a viewer is cut off, where in other boxes it shrinks
+- fix(pdf): a value that nearly fills its box names its size in the file, so Preview on a Mac shows all of it, where it dropped the last words. A longer value typed there in a viewer is cut off, where in other boxes it shrinks
 - fix(pdf): a `qm.form-field` with `align: "center"` or `"right"` is drawn so, where only a viewer that redrew it justified it
 
 **JavaScript, Python and Rust**
