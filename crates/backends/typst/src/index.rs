@@ -9,20 +9,27 @@ use quillmark_content::model::{
 };
 
 use quillmark_core::error::{Diagnostic, Severity};
-use quillmark_core::path::DocPath;
-use quillmark_core::quill::QuillConfig;
+use quillmark_core::path::{DocPath, DocSeg};
+use quillmark_core::plate::{ContentAt, Plate};
 
 use crate::bibliography::{Bibliography, DropReason};
 
-/// What the plate JSON of one render holds for a reference to name.
+/// What the plate of one render holds for a reference to name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocIndex {
-    /// The content field holding the first thing in document order each label
-    /// sits on.
+    /// Where the first thing in document order each label sits on is.
     labels: HashMap<String, DocPath>,
-    /// Each entry's key, to its field's place in `bibliographies`.
-    keys: HashMap<String, usize>,
-    bibliographies: Vec<(DocPath, String)>,
+    /// Where the first in its own card is, for each card that repeats a label
+    /// of an earlier one. The document card is no index.
+    repeated: HashMap<(Option<usize>, String), DocPath>,
+    /// The label of each labelled card, at its title.
+    cards: HashMap<DocPath, String>,
+    /// The title of each labelled card that prints one.
+    titles: HashMap<DocPath, Content>,
+    /// The key of each bibliography entry that reads.
+    keys: HashSet<String>,
+    /// Those entries' source, where one reads.
+    bibliography: Option<String>,
 }
 
 /// What a reference's key names. A label wins over a bibliography key.
@@ -35,57 +42,50 @@ pub enum Named {
 
 impl DocIndex {
     pub fn names(&self, key: &str) -> Named {
-        match (self.labels.contains_key(key), self.keys.contains_key(key)) {
+        match (self.labels.contains_key(key), self.keys.contains(key)) {
             (true, _) => Named::Label,
             (false, true) => Named::Entry,
             (false, false) => Named::Nothing,
         }
     }
 
-    /// Index the plate JSON `data` of a quill of `config`, with a warning for
-    /// each label and entry a second one repeats, each entry and field that
-    /// does not read, each reference that names nothing or two things, each
-    /// labelled figure with no caption, and each text that spells a label,
-    /// a reference or a caption and is none.
-    pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
+    /// Index `plate`, with a warning for each label and entry a second one
+    /// repeats, each entry and field that does not read, each reference that
+    /// names nothing or two things, each labelled figure with no caption, and
+    /// each text that spells a label, a reference or a caption and is none.
+    pub fn read(plate: &Plate<'_>) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
-        config.each_plate_bibliography(data, &mut |at, source| {
+        if let Some(source) = &plate.bibliography {
             let read = Bibliography::read(source);
-            diags.extend(read.dropped.iter().map(|d| dropped_entry(at, d)));
-            diags.extend(read.fields.iter().map(|f| dropped_field(at, f)));
-            if read.keys.is_empty() {
-                return;
-            }
-            let place = index.bibliographies.len();
-            for key in read.keys {
-                if let Some(&first) = index.keys.get(&key) {
-                    diags.push(shared_key(at, &key, &index.bibliographies[first].0));
-                } else {
-                    index.keys.insert(key, place);
-                }
-            }
-            index.bibliographies.push((at.clone(), read.source));
-        });
+            let at = DocPath::bibliography();
+            diags.extend(read.dropped.iter().map(|d| dropped_entry(&at, d)));
+            diags.extend(read.fields.iter().map(|f| dropped_field(&at, f)));
+            index.bibliography = (!read.keys.is_empty()).then_some(read.source);
+            index.keys = read.keys.into_iter().collect();
+        }
         let mut refs: Vec<(DocPath, String)> = Vec::new();
-        config.each_plate_content(data, &mut |at, content| {
-            each_label(content, &mut |label| match index.labels.get(label) {
-                Some(first) => diags.push(duplicate_label(at, label, first)),
-                None => {
-                    index.labels.insert(label.to_string(), at.clone());
+        for card in plate.every_card() {
+            if let Some(label) = &card.label {
+                index.hold_card(label, &card.path, &mut diags);
+            }
+            for ContentAt { path, content, .. } in card.contents() {
+                if index.cards.contains_key(path) {
+                    index.titles.insert(path.clone(), content.clone());
                 }
-            });
-            each_uncaptioned(content, &mut |label| diags.push(uncaptioned(at, label)));
-            let mut met = HashSet::new();
-            each_key(content, &mut |key| {
-                if met.insert(key.to_string()) {
-                    refs.push((at.clone(), key.to_string()));
-                }
-            });
-        });
+                each_label(content, &mut |label| index.hold(label, path, &mut diags));
+                each_uncaptioned(content, &mut |label| diags.push(uncaptioned(path, label)));
+                let mut met = HashSet::new();
+                each_key(content, &mut |key| {
+                    if met.insert(key.to_string()) {
+                        refs.push((path.clone(), key.to_string()));
+                    }
+                });
+            }
+        }
         for (at, key) in &refs {
             let labelled = index.labels.contains_key(key);
-            let (code, message, hint) = match (labelled, index.keys.contains_key(key)) {
+            let (code, message, hint) = match (labelled, index.keys.contains(key)) {
                 (false, false) => (
                     "ref::unresolved",
                     format!(
@@ -110,28 +110,90 @@ impl DocIndex {
                     .with_hint(hint.to_string()),
             );
         }
-        config.each_plate_content(data, &mut |at, content| {
+        for ContentAt { path, content, .. } in plate.contents() {
             each_unread(content, &index, &mut |unread| {
-                diags.push(unread_diagnostic(at, unread));
+                diags.push(unread_diagnostic(path, unread));
             });
-        });
+        }
         (index, diags)
     }
 
-    /// Each `bibliography` field holding an entry that reads, with the source
-    /// of those entries.
-    pub fn bibliographies(&self) -> &[(DocPath, String)] {
-        &self.bibliographies
+    /// The source of the bibliography's entries that read, `None` where none
+    /// does.
+    pub fn bibliography(&self) -> Option<&str> {
+        self.bibliography.as_deref()
     }
 
-    pub fn label(&self, label: &str) -> Option<&DocPath> {
-        self.labels.get(label)
+    /// What `label` means at `at`: its first holder in the same card, else its
+    /// first in the document. `None` where nothing holds it.
+    pub fn held(&self, label: &str, at: &DocPath) -> Option<Held<'_>> {
+        let card = card_of(at);
+        let own = self.repeated.get(&(card, label.to_string()));
+        let (at, name) = match own {
+            Some(own) => {
+                let card = card.map_or("document".to_string(), |index| index.to_string());
+                (own, format!("_qm.{card}.{label}"))
+            }
+            None => (self.labels.get(label)?, label.to_string()),
+        };
+        let card = self.cards.get(at).is_some_and(|held| held == label);
+        let title = self.titles.get(at).filter(|_| card);
+        Some(Held { at, name, title })
     }
 
-    /// The place in [`bibliographies`](Self::bibliographies) of the first field
-    /// holding an entry under `key`.
-    pub fn entry(&self, key: &str) -> Option<usize> {
-        self.keys.get(key).copied()
+    /// The Typst label of the card whose title is at `at`, where it has one.
+    pub fn title_name(&self, at: &DocPath) -> Option<String> {
+        let label = self.cards.get(at)?;
+        self.held(label, at).map(|held| held.name)
+    }
+
+    fn hold(&mut self, label: &str, at: &DocPath, diags: &mut Vec<Diagnostic>) {
+        let Some(first) = self.labels.get(label) else {
+            self.labels.insert(label.to_string(), at.clone());
+            return;
+        };
+        let card = card_of(at);
+        let apart = card_of(first) != card;
+        let own = (card, label.to_string());
+        let earlier = self.repeated.get(&own).unwrap_or(first);
+        diags.push(duplicate_label(
+            at,
+            label,
+            earlier,
+            card_of(earlier) != card,
+        ));
+        if apart {
+            self.repeated.entry(own).or_insert_with(|| at.clone());
+        }
+    }
+
+    fn hold_card(&mut self, label: &str, card: &DocPath, diags: &mut Vec<Diagnostic>) {
+        let title = card.title();
+        self.hold(label, &title, diags);
+        self.cards.insert(title, label.to_string());
+    }
+
+    /// Whether the bibliography holds an entry that reads under `key`.
+    pub fn is_entry(&self, key: &str) -> bool {
+        self.keys.contains(key)
+    }
+}
+
+/// What a label means where it is used.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held<'a> {
+    pub at: &'a DocPath,
+    /// The Typst label it is written under.
+    pub name: String,
+    /// The title that carries it, where it is a card's.
+    pub title: Option<&'a Content>,
+}
+
+/// The index of the card `at` is in, `None` for the document card.
+fn card_of(at: &DocPath) -> Option<usize> {
+    match at.segs().first() {
+        Some(DocSeg::Card { index, .. }) => Some(*index),
+        _ => None,
     }
 }
 
@@ -390,26 +452,17 @@ fn uncaptioned(at: &DocPath, label: &str) -> Diagnostic {
     .with_hint(format!("Write one: `: Caption {{#{label}}}`."))
 }
 
-fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
-    Diagnostic::new(
-        Severity::Warning,
-        format!("Label `{label}` is already used earlier, in `{first}`, which keeps it."),
-    )
-    .with_code("label::duplicate".to_string())
-    .with_path(at.to_string())
-    .with_arg("label", label.into())
-    .with_hint("Give this one a label of its own.".to_string())
-}
-
-fn shared_key(at: &DocPath, key: &str, first: &DocPath) -> Diagnostic {
-    Diagnostic::new(
-        Severity::Warning,
-        format!("Entry `{key}` repeats a key in `{first}`, whose entry is cited."),
-    )
-    .with_code("bibliography::duplicate_key".to_string())
-    .with_path(at.to_string())
-    .with_arg("key", key.into())
-    .with_hint("Remove one of the two, or give it another key.".to_string())
+fn duplicate_label(at: &DocPath, label: &str, first: &DocPath, apart: bool) -> Diagnostic {
+    let mut message = format!("Label `{label}` is already used earlier, in `{first}`");
+    message.push_str(match apart {
+        true => ". A reference in this card names this one, and one in any other the first.",
+        false => ", which keeps it.",
+    });
+    Diagnostic::new(Severity::Warning, message)
+        .with_code("label::duplicate".to_string())
+        .with_path(at.to_string())
+        .with_arg("label", label.into())
+        .with_hint("Give this one a label of its own.".to_string())
 }
 
 fn dropped_field(at: &DocPath, dropped: &crate::bibliography::DroppedField) -> Diagnostic {
@@ -467,24 +520,24 @@ mod tests {
     use quillmark_core::quill::{CalendarDate, Quill};
 
     fn quill() -> Quill {
-        let schema = "schema:\n  document:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
+        let schema = "schema:\n  document:\n    body: {}\n    fields:\n      title: { type: richtext }\n    bibliography:\n";
         crate::test_support::quill(schema, "", &[])
     }
 
     fn read(quill: &Quill, md: &str) -> Vec<Diagnostic> {
         let doc = Document::parse(md).expect("parse").document;
         let today = CalendarDate::new(2026, 1, 1).unwrap();
-        let data = quill.config().compile_data(&doc, today).expect("compile");
-        DocIndex::read(quill.config(), &data).1
+        DocIndex::read(&quill.plate(&doc, today).expect("compile")).1
     }
 
-    /// Each warning a document of `body` and `references` draws, as its code,
+    /// Each warning a document of `body` and the bibliography `references` draws, as its code,
     /// path and the key or label it names.
     fn warnings(references: &str, body: &str) -> Vec<(String, String, String)> {
         let quill = quill();
         let indented: String = references.lines().map(|l| format!("  {l}\n")).collect();
-        let md =
-            format!("~~~\n$quill: t@0.1\ntitle: On @fig:a\nreferences: |\n{indented}~~~\n\n{body}");
+        let md = format!(
+            "~~~\n$quill: t@0.1\ntitle: On @fig:a\n$bibliography: |\n{indented}~~~\n\n{body}"
+        );
         read(&quill, &md)
             .into_iter()
             .map(|d| {
@@ -522,9 +575,21 @@ mod tests {
         assert_eq!(
             warnings(references, &body),
             vec![
-                at("bibliography::duplicate_key", "document.references", "dup"),
-                at("bibliography::invalid_entry", "document.references", "bad"),
-                at("bibliography::invalid_field", "document.references", "dup"),
+                at(
+                    "bibliography::duplicate_key",
+                    "document.bibliography",
+                    "dup"
+                ),
+                at(
+                    "bibliography::invalid_entry",
+                    "document.bibliography",
+                    "bad"
+                ),
+                at(
+                    "bibliography::invalid_field",
+                    "document.bibliography",
+                    "dup"
+                ),
                 at("label::duplicate", "document.body", "fig:a"),
                 at("ref::unresolved", "document.body", "none"),
                 at("ref::ambiguous", "document.body", "dup"),

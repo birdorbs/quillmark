@@ -54,7 +54,6 @@ use quillmark_fixtures::acroform::widget;
 fn fixture_renders_structurally_valid_filled_pdf() {
     let (doc, af) = render(FILLED);
     let af = &af;
-    assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
     assert_eq!(af.get(b"SigFlags").unwrap().as_i64().unwrap(), 1);
     assert_eq!(af.get(b"Fields").unwrap().as_array().unwrap().len(), 10);
 
@@ -214,7 +213,7 @@ fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
             .collect()
     };
 
-    let mut session = open_session(&md("Łukasz Nguyễn", "Arrow → here"));
+    let mut session = open_session(&md("李小龙", "Smile 😀 here"));
     let warned = unencodable(&session);
     assert_eq!(
         warned
@@ -223,15 +222,15 @@ fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
             .collect::<Vec<_>>(),
         ["document.full_name", "document.comments"]
     );
-    assert!(warned[0].1.starts_with("2 character(s)"), "{}", warned[0].1);
+    assert!(warned[0].1.starts_with("3 character(s)"), "{}", warned[0].1);
 
-    let doc = Document::parse(&md("Café Señor", "Second comment line."))
+    let doc = Document::parse(&md("Łukasz Nguyễn", "Arrow → here"))
         .expect("parse markdown")
         .document;
     session.update(&doc).expect("update");
     assert!(
         unencodable(&session).is_empty(),
-        "WinAnsi draws every character"
+        "the embedded face draws every character"
     );
 }
 
@@ -262,11 +261,11 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
 }
 
 #[test]
-fn a_form_renders_whole_as_pdf_and_nothing_else() {
+fn a_form_renders_whole_as_pdf_and_by_page_as_png() {
     let engine = Engine::new();
     assert_eq!(
         engine.supported_formats(&quill()).unwrap(),
-        [OutputFormat::PDF]
+        [OutputFormat::PDF, OutputFormat::PNG]
     );
     let mut first_page = pdf();
     first_page.pages = Some(vec![0]);
@@ -277,4 +276,24 @@ fn a_form_renders_whole_as_pdf_and_nothing_else() {
         err.diagnostics()[0].code.as_deref(),
         Some("backend::page_selection_not_supported")
     );
+}
+
+fn png(ppi: f32) -> RenderOptions {
+    RenderOptions::default()
+        .with_output_format(OutputFormat::PNG)
+        .with_ppi(ppi)
+}
+
+#[test]
+fn a_png_ppi_past_the_raster_ceiling_is_refused_in_ppi() {
+    let err = open_session(FILLED)
+        .render(&png(100_000.0))
+        .expect_err("refused");
+    let diagnostic = &err.diagnostics()[0];
+    assert_eq!(
+        diagnostic.code.as_deref(),
+        Some("backend::invalid_raster_scale")
+    );
+    let hint = diagnostic.hint.as_deref().expect("a hint");
+    assert!(hint.contains("ppi"), "{hint}");
 }

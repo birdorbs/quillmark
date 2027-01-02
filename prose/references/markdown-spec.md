@@ -110,8 +110,11 @@ no title.
 
 A title is one line of formatted text: marks, inline equations and references
 read as they do in a heading, and nothing on the line opens another block, so
-`# 1. Scope` is titled "1. Scope". It takes no attribute block (§6.10): one
-typed there is left out with a `parse::card_line_label` warning. An image there
+`# 1. Scope` is titled "1. Scope". A label ending a card's line (§6.10),
+`# note :: Dawn {#sec:dawn}`, is the card's and no part of its title, and may
+stand with no title, `# note :: {#sec:dawn}`. A label on the document card's
+line, or `.unnumbered` on either, is left out with a `parse::card_line_label`
+warning. An image there
 is its alt text, and a displayed equation its source, with a
 `parse::dropped_construct` warning.
 
@@ -173,8 +176,8 @@ document opening with `---` front matter has no fields block and fails with
 ### 3.3 System Metadata (`$`)
 
 A block's YAML payload may contain **`$`-prefixed reserved keys** that carry
-system metadata. The set is **closed**: only `$quill`, `$id`, `$ext` and
-`$seed` are accepted, and any other `$`-prefixed key is a parse error. `$kind`
+system metadata. The set is **closed**: only `$quill`, `$id`, `$ext`, `$seed`
+and `$bibliography` are accepted, and any other `$`-prefixed key is a parse error. `$kind`
 and `$title` name what the `#` line writes, and their errors say so. These keys
 are read by the same YAML parser that handles the rest of the payload and are
 then taken out of the field set (§3.4).
@@ -183,7 +186,8 @@ In the typed model, the `$` entries are typed variants of the payload-item list
 (`PayloadItem::Quill`, `PayloadItem::Id`, and `PayloadItem::Meta` keyed by
 `MetaKey::Ext` / `MetaKey::Seed`), interleaved in source order with user fields
 and YAML comments, and read through `card.quill()`, `card.id()`, `card.ext()`
-and `card.seed()`. The kind and the title are the card's own, read through
+and `card.seed()`. The bibliography is the document's own, read through
+`document.bibliography()`. The kind and the title are the card's own, read through
 `card.kind()` and `card.title()`; the root's kind is `document`, by position.
 
 - **`$quill: <name>@<version>`**: binds the document to a quill (see §3.5
@@ -197,13 +201,13 @@ and `card.seed()`. The kind and the title are the card's own, read through
   no card holds, so equal markdown parses to equal ids. A card spelling an id
   outside the grammar, or one an earlier card holds, is minted one in its place,
   with a `parse::card_id_reminted` warning at the card. Like `$ext` it never
-  appears in the plate JSON.
+  appears in the plate.
 - **`$ext: <mapping>`**: an opaque, optional **mapping** reserved for
   out-of-band extension data (UI editor state, agent annotations, …).
   Required to be a YAML mapping (object); scalars and sequences are
   rejected. Contents are carried verbatim through Markdown and storage
-  DTO round-trips, and **never** appear in the plate JSON consumed by
-  backends. Bespoke consumers namespace their state inside the
+  DTO round-trips, and **never** appear in the plate a backend
+  reads. Bespoke consumers namespace their state inside the
   map, as an editor does under `$ext.editor`.
   An empty `$ext: {}` is preserved as a distinct, explicit declaration.
 - **`$seed: <mapping>`**: an optional **mapping keyed by card kind**, present on
@@ -215,14 +219,21 @@ and `card.seed()`. The kind and the title are the card's own, read through
   names a field. Required to be a YAML
   mapping; scalars and sequences are rejected. Like `$ext` it carries verbatim
   through Markdown and storage DTO round-trips and **never** appears in the
-  plate JSON consumed by backends; unlike `$ext` the seeding layer interprets
+  plate a backend reads; unlike `$ext` the seeding layer interprets
   it. Overlays are validated advisorily by
   `Quill::validate` and never gate render. An empty `$seed: {}` is preserved.
+- **`$bibliography: <BibTeX>`**: the works the document cites, on the **root
+  only**; a card carrying one is a parse error. A string, carried verbatim. A
+  sequence or mapping is a parse error. A null or blank one is no bibliography
+  and is not written back. A backend reads its entries at render, so malformed
+  BibTeX is no parse error. It reaches the plate as `$bibliography` where
+  the quill declares `bibliography:`.
 
 - `$` metadata entries may appear at any position within the payload, and
   may be interleaved with data fields. The emitter preserves source order
   (see §9); newly constructed metadata that does not have a source-order
   is emitted in the canonical key order `$quill`, `$id`, `$ext`, `$seed`.
+  `$bibliography` keeps no position: it is emitted last, below the fields.
 - A duplicate `$key` within a single block is a parse error (a YAML mapping
   cannot carry two entries under the same key).
 - An invalid `$quill` reference is a parse error.
@@ -348,7 +359,7 @@ sigil.
 - A title is a formatted line of content, and text is content blocks. Markdown
   is how both are written, not how they are stored.
 
-How Quillmark serialises this model onto the wire for backends (the plate JSON)
+How Quillmark hands this model to a backend (the plate)
 lies outside this markdown standard.
 
 ## 6. Markdown Content
@@ -841,6 +852,7 @@ place takes, and otherwise the whole block is text:
 | Place | Takes |
 |---|---|
 | Ending a heading, after a space | `#label`, `.unnumbered` |
+| Ending a card's line, after a space | `#label` (§4) |
 | Ending a caption, after a space | What §6.9 lists |
 | After a display equation, spaces between or none | `#label`, `.unnumbered` |
 | Directly after an image | `width=N%`, 1 to 100 |
@@ -1061,7 +1073,8 @@ Parse errors include:
   fields with no fence; an indented fence; a fence with another info string; or
   text or a card above the block.
 - The root's fields missing `$quill`.
-- A card's fields declaring `$quill` or `$seed`, or the root's declaring `$id`.
+- A card's fields declaring `$quill`, `$seed` or
+  `$bibliography`, or the root's declaring `$id`.
 - `$kind` in a block (`parse::kind_in_block`), and `$title`.
 - A card line whose word is no card kind (§3.1).
 - A duplicate `$key` within a single block (caught by the YAML parser as a

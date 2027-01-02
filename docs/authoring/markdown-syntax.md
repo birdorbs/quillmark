@@ -53,7 +53,7 @@ A title is one line of formatted text. The quill decides whether it prints, and 
 - **To show code**, put it between backtick fences. A `~~~` block away from a `#` line is code too, and warns where it looks like fields. Right under a `#` line, a backtick `yaml` block is read as fields, so put a sentence above a YAML sample there.
 - **Where a field's value holds a line of `~~~`**, open and close its block with `~~~~`.
 
-The quill declares the fields and the card kinds. A field you leave out prints its default or a blank. A field or kind the quill does not declare draws a warning, and an undeclared field does not print.
+The quill declares the fields and the card kinds. A field you leave out prints its default or a blank. A field or kind the quill does not declare draws a warning and does not print.
 
 ### `$` keys
 
@@ -62,6 +62,7 @@ The quill declares the fields and the card kinds. A field you leave out prints i
 | `$quill` | The quill, required in the first block. `status_report` takes any version, `status_report@2.1` any `2.1.x` and `status_report@2.1.0` that one ([Version a quill](../quills/versioning.md#how-writers-select-a-version)). An app may prefix a collection, as in `borb.status_report@2.1`. |
 | `$id` | A card's identity across edits. Leave it out of a new card, since Quillmark adds one, and keep the line a card already has. |
 | `$seed` | Starting values for new cards, by kind, in the first block only ([Card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). |
+| `$bibliography` | The works the document cites, as BibTeX: the contents of a `.bib` file, in the first block only ([below](#references-and-citations)). |
 | `$ext` | A mapping of data for your own tools. It never prints. |
 
 ### Field values
@@ -154,27 +155,46 @@ As @fig:sun shows, it is round.
 
 ## References and citations
 
-A label in braces ends a heading, a display equation or a caption, after a space:
+A label in braces ends a card's line, a heading, a display equation or a caption, after a space:
 
 ```markdown
+# section :: Results {#sec:results}
+
 ## Methods {#sec:methods}
 
 $$E = mc^2$$ {#eq:energy}
 
-By @eq:energy in @sec:methods, mass is energy [@einstein1905, p. 640].
+By @eq:energy in @sec:methods, mass is energy [@einstein1905, p. 640]. More in @sec:results.
 ```
 
-A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between them. `{.unnumbered}` in the same place takes the number off a heading or an equation.
+A reference may name anything in the document, in any card. One to a card prints what its title does: "Section 2" where the title is a numbered heading, "Theorem 1" where it captions a numbered figure, and otherwise the title itself. A card with no title, or of a kind that prints none, cannot be referred to: the reference prints as typed, with a warning.
+
+A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between them. `{.unnumbered}` in the same place takes the number off a heading or an equation. Give each label once. Where two cards use one, a reference inside either names its own, and one from anywhere else names the first, with a warning.
 
 | Write | For |
 |---|---|
 | `@fig:sun` | A label starting `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:` |
-| `[@key]` | Any other label, or an entry of the quill's [bibliography field](../quills/quill-yaml-reference.md#bibliography) |
+| `[@key]` | Any other label, or the key of an entry in the document's `$bibliography` |
 | `[@key, p. 7]` | A page or other words after it. Words before it go outside: `see [@key]` |
 | `[@a; @b, ch. 2]` | Several at once |
 | `@{key}`, `@{key} [p. 7]` | An author in the sentence: Smith (2020), Smith (2020, p. 7) |
 
 The quill decides how each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. Handles such as `@nibs` and addresses such as `a@b.org` stay text.
+
+The works a document cites are the contents of a `.bib` file, under `$bibliography` in its first block:
+
+```yaml
+$quill: ieee_paper
+$bibliography: |
+  @article{einstein1905,
+    author = {Einstein, Albert},
+    title = {Ist die Trägheit eines Körpers von seinem Energieinhalt abhängig?},
+    journal = {Annalen der Physik},
+    year = 1905
+  }
+```
+
+A quill that prints no list of works keeps the text and warns.
 
 ## Tables
 

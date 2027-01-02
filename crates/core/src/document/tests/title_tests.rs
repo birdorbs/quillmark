@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::parse;
 use crate::document::{
     Card, Document, DocumentRevised, Edit, STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0,
-    STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0,
+    STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_157_0,
     TITLE_FIELD, Target,
 };
 use crate::path::{DocPath, DocSeg};
@@ -97,7 +97,7 @@ fn an_older_rows_title_field_is_the_cards_title() {
                 assert_eq!(held.is_plain(), title.is_string(), "{schema}");
             }
             let saved = serde_json::to_value(&doc).unwrap();
-            assert_eq!(saved["schema"], STORAGE_V0_155_0);
+            assert_eq!(saved["schema"], STORAGE_V0_157_0);
             let held = doc.document_card().title().unwrap().to_value();
             assert_eq!(saved["main"]["title"], held);
             assert_eq!(saved["main"]["kind"], "main");
@@ -486,7 +486,14 @@ fn a_title_keeps_the_no_break_space_it_opens_with() {
 /// answers, and the change undoes to the title that stood.
 #[test]
 fn a_write_that_blanks_a_title_clears_it() {
-    let doc = parse("# a \u{a0}\n\n~~~yaml\n$quill: q\n~~~\n");
+    let mut doc = parse("# a \u{a0}\n\n~~~yaml\n$quill: q\n~~~\n");
+    let mut anchored = doc.document_card().title().unwrap();
+    anchored
+        .anchors
+        .push(quillmark_content::model::Anchor::new("c1", 1, 1));
+    doc.document_card_mut()
+        .replace(Target::Title, &anchored, None)
+        .unwrap();
     let delete = Edit::Structural(StructuralEdit::DeleteRange { start: 0, end: 1 });
     for edit in [delete, Edit::Revise("\u{a0}")] {
         let mut cleared = doc.clone();
@@ -501,14 +508,15 @@ fn a_write_that_blanks_a_title_clears_it() {
             loaded.document_card().hash_of(Target::Title),
             Ok(receipt.hash)
         );
-        let undo = quillmark_content::change::invert(
-            &receipt.applied,
-            &doc.document_card().read(Target::Title).unwrap(),
-        );
-        let mut document_card = cleared.document_card_mut();
-        document_card
-            .apply(Target::Title, &undo.unwrap(), None)
+        let undone = cleared
+            .document_card_mut()
+            .apply(Target::Title, &receipt.inverse, None)
             .unwrap();
         assert_eq!(cleared, doc);
+        cleared
+            .document_card_mut()
+            .apply(Target::Title, &undone.inverse, None)
+            .unwrap();
+        assert_eq!(cleared.document_card().title(), None);
     }
 }

@@ -6,9 +6,10 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 use super::schema::{AUTHORING_KIND_KEY, SchemaCodec, build_transform_schema};
 use super::seed::own_reference;
 use super::{CardSchema, FieldSchema, Quill, QuillConfig};
-use crate::document::edit::resolve_field_write;
+use crate::document::edit::{checked_label, resolve_field_write};
 use crate::document::{
-    Card, Document, EditError, Parsed, TITLE_FIELD, import_body_at, payload::as_title,
+    BIBLIOGRAPHY_FIELD, Card, Document, EditError, LABEL_FIELD, Parsed, TITLE_FIELD,
+    import_body_at, payload::as_title,
 };
 use crate::error::{Diagnostic, Severity};
 use crate::path::DocPath;
@@ -28,8 +29,8 @@ impl QuillConfig {
 }
 
 impl Quill {
-    /// `doc` as an authoring document: `{title, fields, body, cards: [{kind,
-    /// title, fields, body}]}`, every field in the values form
+    /// `doc` as an authoring document: `{title, fields, body, bibliography, cards:
+    /// [{kind, title, label, fields, body}]}`, every field in the values form
     /// ([`TypedReader::get`](crate::reader::TypedReader::get)) and every title
     /// and body as Markdown, a title under `fields` where the kind declares a
     /// field of that name. Sparse, as the values form is: an absent field stays absent, and a
@@ -44,6 +45,9 @@ impl Quill {
     /// exports and importing the export stores the same values.
     pub fn to_authoring(&self, doc: &Document) -> JsonValue {
         let mut root = authoring_card(doc.document_card(), Some(&self.config.document));
+        if let Some(text) = doc.bibliography() {
+            root.insert(BIBLIOGRAPHY_FIELD.to_string(), text.into());
+        }
         if !doc.cards().is_empty() {
             let cards = doc
                 .cards()
@@ -52,6 +56,9 @@ impl Quill {
                     let kind = card.kind().unwrap_or_default();
                     let mut envelope = JsonMap::new();
                     envelope.insert(AUTHORING_KIND_KEY.to_string(), kind.into());
+                    if let Some(label) = card.label() {
+                        envelope.insert(LABEL_FIELD.to_string(), label.into());
+                    }
                     envelope.extend(authoring_card(card, self.config.card_kind(kind)));
                     JsonValue::Object(envelope)
                 })
@@ -86,10 +93,14 @@ impl Quill {
             return Err(errors);
         };
         for key in root.keys() {
-            if !matches!(key.as_str(), "title" | "fields" | "body" | "cards") {
+            if !matches!(
+                key.as_str(),
+                "title" | "fields" | "body" | BIBLIOGRAPHY_FIELD | "cards"
+            ) {
                 errors.push(shape_error(
                     &pointer("", key),
-                    "is not an authoring document key; expected `title`, `fields`, `body` or `cards`",
+                    "is not an authoring document key; expected `title`, `fields`, `body`, \
+                     `bibliography` or `cards`",
                 ));
             }
         }
@@ -105,6 +116,17 @@ impl Quill {
             &mut errors,
             &mut warnings,
         );
+
+        match root.get(BIBLIOGRAPHY_FIELD) {
+            None | Some(JsonValue::Null) => {}
+            Some(JsonValue::String(text)) => document
+                .set_bibliography(Some(text), None)
+                .expect("a write with no base is not refused"),
+            Some(_) => errors.push(shape_error(
+                &pointer("", BIBLIOGRAPHY_FIELD),
+                "must be a string of BibTeX",
+            )),
+        }
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],
@@ -122,11 +144,12 @@ impl Quill {
             for key in envelope.keys() {
                 if !matches!(
                     key.as_str(),
-                    AUTHORING_KIND_KEY | "title" | "fields" | "body"
+                    AUTHORING_KIND_KEY | "title" | LABEL_FIELD | "fields" | "body"
                 ) {
                     errors.push(shape_error(
                         &pointer(&at, key),
-                        "is not a card key; expected `kind`, `title`, `fields` or `body`",
+                        "is not a card key; expected `kind`, `title`, `label`, `fields` or \
+                         `body`",
                     ));
                 }
             }
@@ -144,6 +167,15 @@ impl Quill {
                     continue;
                 }
             };
+            match envelope.get(LABEL_FIELD) {
+                None | Some(JsonValue::Null) => {}
+                Some(JsonValue::String(label)) if label.is_empty() => {}
+                Some(JsonValue::String(label)) => match checked_label(label.clone()) {
+                    Ok(label) => card.payload_mut().set_label(Some(label)),
+                    Err(e) => errors.push(edit_error(&e, &DocPath::card(Some(kind), index))),
+                },
+                Some(_) => errors.push(shape_error(&pointer(&at, LABEL_FIELD), "must be a string")),
+            }
             let base = DocPath::card(Some(kind), index);
             let schema = self.config().card_kind(kind);
             fill_card(

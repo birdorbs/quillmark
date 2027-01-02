@@ -2501,7 +2501,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "jsonschema",
  "quillmark-acroform",
@@ -2516,10 +2516,11 @@ dependencies = [
 
 [[package]]
 name = "quillmark-acroform"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "hayro",
  "lopdf",
+ "png",
  "proptest",
  "quillmark",
  "quillmark-content",
@@ -2532,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-cli"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "clap",
  "quillmark",
@@ -2546,7 +2547,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-content"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "proptest",
  "pulldown-cmark",
@@ -2561,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-core"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "crc32fast",
  "ignore",
@@ -2583,7 +2584,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx"
-version = "1.2.2"
+version = "1.2.3"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.8.9",
@@ -2603,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx-cli"
-version = "1.2.2"
+version = "1.2.3"
 dependencies = [
  "clap",
  "fontdb 0.24.0",
@@ -2619,7 +2620,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-fixtures"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "lopdf",
  "pdf-writer",
@@ -2627,19 +2628,22 @@ dependencies = [
 
 [[package]]
 name = "quillmark-pdf"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "lopdf",
  "pdf-writer",
  "proptest",
  "quillmark-core",
  "quillmark-fixtures",
+ "subsetter",
  "thiserror",
+ "ttf-parser",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "quillmark-python"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "pyo3",
  "quillmark",
@@ -2650,7 +2654,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-site-converter"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "console_error_panic_hook",
  "flate2",
@@ -2668,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-typst"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "biblatex",
  "getrandom 0.4.4",
@@ -2697,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-wasm"
-version = "0.156.0"
+version = "0.157.0"
 dependencies = [
  "console_error_panic_hook",
  "getrandom 0.4.4",

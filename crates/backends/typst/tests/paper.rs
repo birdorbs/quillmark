@@ -14,8 +14,7 @@ const HEAD: &str = r#"
 #set page(width: 300pt, height: auto, margin: 10pt)
 "#;
 
-const SCHEMA: &str =
-    "schema:\n  document:\n    body:\n    fields:\n      references: { type: bibliography }\n";
+const SCHEMA: &str = "schema:\n  document:\n    body:\n    bibliography:\n";
 
 const REFS: &str = "@article{lee, author={Lee, Ann}, title={One}, journal={J}, year={2020}}\n\
      @article{kim, author={Kim, Bo}, title={Two}, journal={J}, year={2021}}\n";
@@ -28,7 +27,7 @@ fn quill(checks: &str) -> Quill {
 }
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
-    let data = serde_json::json!({ "$body": common::content(markdown), "references": refs });
+    let data = serde_json::json!({ "$body": common::content(markdown), "$bibliography": refs });
     let session =
         common::try_open(quill, &data).unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
@@ -103,7 +102,7 @@ fn an_unknown_reference_draws_as_typed_and_warns() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
 
-const DRAWN: &str = "#bibliography(bytes(qm.data.references), title: none)";
+const DRAWN: &str = "#bibliography(qm.data.at(\"$bibliography\"), title: none)";
 
 #[test]
 fn a_citation_reaches_the_bibliography_the_plate_draws() {
@@ -139,4 +138,100 @@ fn a_malformed_entry_drops_and_the_rest_are_cited() {
         &refs,
     );
     assert!(!warnings.is_empty(), "the dropped entry is reported");
+}
+
+const CARDS: &str = "schema:\n  document: {}\n  sect: &card\n    title:\n    body:\n  plain: *card\n  thm: *card\n  silent:\n    body:\n";
+
+/// Prints each kind's title its own way: a heading, with no number where the
+/// template knows its words, a line of text, a caption, or not at all.
+const PRINTS: &str = r#"
+#set heading(numbering: "1.")
+#outline()
+#metadata(none)<cards>
+#for c in qm.data.at("$cards") {
+  let (kind, title) = (c.at("$kind"), c.at("$title", default: none))
+  if kind == "sect" and title != "" {
+    if title == [Many _thanks_] { heading(numbering: none, title) } else { heading(title) }
+  } else if kind == "plain" { strong(title) }
+  if kind == "thm" {
+    figure(kind: "thm", supplement: [Theorem], numbering: "1", caption: title, c.at("$body"))
+  } else { c.at("$body") }
+}
+#let words(it) = {
+  if it.has("text") { it.text } else if it.has("children") { it.children.map(words).join() } else if it.has("body") { words(it.body) } else { " " }
+}
+"#;
+
+/// What rendering `cards` under `checks` warns of, each as its code and path.
+fn cards(cards: &str, checks: &str) -> Vec<(String, String)> {
+    let plate = format!("{HEAD}{PRINTS}{checks}");
+    let quill = common::quill_with_plate(&common::yaml(CARDS), &plate);
+    let doc = quill.parse(&format!("~~~yaml\n$quill: t@0.1\n~~~\n\n{cards}"));
+    let session = common::open_document(&quill, &doc.expect("parse").document);
+    let session = session.unwrap_or_else(|e| panic!("{cards:?} compiles: {e}"));
+    let options = RenderOptions::default().with_output_format(OutputFormat::SVG);
+    let warnings = session.render(&options).expect("render").warnings;
+    let at = |w: Diagnostic| (w.code.unwrap_or_default(), w.path.unwrap_or_default());
+    warnings.into_iter().map(at).collect()
+}
+
+#[test]
+fn a_reference_to_a_card_prints_as_its_title_does() {
+    let warnings = cards(
+        "# sect :: Law {#sec:law}\n\n[@sec:law; @sec:rich; @sec:thanks; @job:a; @thm:k]\n\n\
+         # sect :: The *law* of $x$ {#sec:rich}\n\n# sect :: Many *thanks* {#sec:thanks}\n\n\
+         # plain :: Designer {#job:a}\n\n# thm :: Kepler {#thm:k}\n\nAn ellipse.\n",
+        r#"#context assert.eq(
+  query(selector(link).after(<cards>)).map(words).map(t => t.replace("\u{a0}", " ")),
+  ("Section 1", "Section 2", "Many thanks", "Designer", "Theorem 1"),
+)"#,
+    );
+    assert_eq!(warnings, []);
+}
+
+#[test]
+fn a_reference_names_its_own_cards_label_ahead_of_the_first() {
+    let warnings = cards(
+        "# sect :: A\n\n$$x$$ {#eq:1}\n\n@eq:1\n\n# sect :: B\n\n@eq:1\n\n$$y$$ {#eq:1}\n\n\
+         # sect :: C\n\n@eq:1\n",
+        r#"#context assert.eq(
+  query(ref).map(r => counter(math.equation).at(query(r.target).first().location())),
+  ((1,), (2,), (1,)),
+)"#,
+    );
+    let duplicate = ("label::duplicate".into(), "cards.sect[1].body".into());
+    assert_eq!(warnings, [duplicate]);
+}
+
+#[test]
+fn a_reference_to_a_card_whose_title_is_not_printed_warns() {
+    let warnings = cards(
+        "# sect :: {#sec:blank}\n\n[@sec:blank]\n\n# silent :: Notes {#sec:silent}\n\n[@sec:silent]\n",
+        "#context assert.eq(query(selector(link).after(<cards>)), ())",
+    );
+    let unprinted = |path: &str| ("ref::unprinted".to_string(), path.to_string());
+    let expected = ["cards.sect[0].body", "cards.silent[1].body"].map(unprinted);
+    assert_eq!(warnings, expected);
+}
+
+/// The label of a card of an undeclared kind is none of the document's: it
+/// answers no reference, and leaves the name to a card the quill declares.
+#[test]
+fn a_label_on_a_card_of_an_undeclared_kind_names_nothing() {
+    let unresolved = ("ref::unresolved".into(), "cards.sect[1].body".into());
+    assert_eq!(
+        cards(
+            "# stray :: Other {#sec:other}\n\n# sect :: A\n\n[@sec:other]\n",
+            ""
+        ),
+        [unresolved]
+    );
+    let shared = cards(
+        "# stray :: First {#sec:law}\n\n# sect :: Law {#sec:law}\n\n# sect :: B\n\n[@sec:law]\n",
+        r#"#context assert.eq(
+  query(selector(link).after(<cards>)).map(words).map(t => t.replace("\u{a0}", " ")),
+  ("Section 1",),
+)"#,
+    );
+    assert_eq!(shared, []);
 }

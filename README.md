@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-**Turn data into documents.** Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
+**Turn data into documents.** Quillmark maps typed fields to document layouts. Users fill in the fields with Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back a beautifully typeset document as PDF, Word, or image files.
 
 <p>
 <a href="https://play.quillmark.dev/#invoice">
@@ -37,7 +37,7 @@ The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ enterprise users.
 
 ## Packages
 

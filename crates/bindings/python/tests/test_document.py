@@ -188,3 +188,34 @@ def test_ext_mutators_on_main_and_card():
     assert doc.remove_ext() is None
     with raises_edit_code("edit::index_out_of_range"):
         doc.remove_ext(card=5)
+
+
+def test_a_card_reads_takes_and_drops_a_label():
+    doc = Document.parse("~~~yaml\n$quill: q\n~~~\n\n# note :: Law {#sec:law}\n")
+    card = doc.cards[0]
+    assert card["label"] == "sec:law"
+    assert doc.document_card["label"] is None
+
+    doc.set_card_label(card["id"], None)
+    assert doc.cards[0]["label"] is None
+    doc.set_card_label(0, "sec:new")
+    assert "{#sec:new}" in doc.to_markdown()
+    with raises_edit_code("edit::invalid_label"):
+        doc.set_card_label(0, "a b")
+
+
+def test_a_document_holds_one_bibliography_guarded_by_its_hash():
+    doc = Document.parse(
+        '~~~yaml\n$quill: q\n$bibliography: "@book{a, title={A}}"\n~~~\n'
+    )
+    assert doc.bibliography == "@book{a, title={A}}"
+    read = doc.bibliography_hash()
+    doc.set_bibliography("@book{b, title={B}}", base_hash=read)
+    with raises_edit_code("edit::stale_base") as exc_info:
+        doc.set_bibliography(None, base_hash=read)
+    diagnostic = exc_info.value.diagnostics[0]
+    assert diagnostic.path == "document.bibliography"
+    assert diagnostic.args == {"current": doc.bibliography_hash()}
+    assert Document.from_stored(doc.to_stored()).bibliography == "@book{b, title={B}}"
+    doc.set_bibliography(None)
+    assert doc.bibliography is None

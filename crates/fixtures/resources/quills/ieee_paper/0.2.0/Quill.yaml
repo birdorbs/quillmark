@@ -17,6 +17,24 @@ schema:
     title:
       description: The paper's title.
       example: Kepler's Third Law, From the Planets to the Moons of Jupiter
+    bibliography:
+      description: The references as BibTeX entries, the contents of a .bib file.
+      example: |-
+        @book{kepler1619,
+          title={Harmonices Mundi},
+          author={Kepler, Johannes},
+          year=1619
+        }
+        @book{newton1687,
+          title={Philosophiae Naturalis Principia Mathematica},
+          author={Newton, Isaac},
+          year=1687
+        }
+        @book{galilei1610,
+          title={Sidereus Nuncius},
+          author={Galilei, Galileo},
+          year=1610
+        }
     fields:
       authors:
         type: array
@@ -28,7 +46,7 @@ schema:
             department: { type: richtext, description: Department or role. }
             organization: { type: richtext, description: University or company. }
             location: { type: richtext, description: City and country. }
-            email: { type: text, description: Prints as a mailto link. }
+            email: { type: text, description: Prints as an email link. }
         example:
           - { name: Dolores Sitamet, department: Department of Physics, organization: University of Birdorbs }
       index_terms:
@@ -36,25 +54,6 @@ schema:
         items: { type: richtext }
         example: [Orbits, Planets, Moons]
         description: Keywords, printed after the abstract.
-      bibliography:
-        type: bibliography
-        description: The references as BibTeX entries, the contents of a .bib file.
-        example: |-
-          @book{kepler1619,
-            title={Harmonices Mundi},
-            author={Kepler, Johannes},
-            year=1619
-          }
-          @book{newton1687,
-            title={Philosophiae Naturalis Principia Mathematica},
-            author={Newton, Isaac},
-            year=1687
-          }
-          @book{galilei1610,
-            title={Sidereus Nuncius},
-            author={Galilei, Galileo},
-            year=1610
-          }
       layout:
         type: object
         properties:
@@ -78,9 +77,9 @@ schema:
     body:
       description: >-
         The section's text. Start a subsection with ##, and one below it with ###. Caption an image,
-        table or code block with a paragraph starting ": " right after it. End a subsection's heading,
-        a display equation or a caption with a label, {#sec:id}, {#eq:id}, {#fig:id}, {#tbl:id} or {#lst:id},
-        and refer to it as @fig:id. Cite with [@key], [@key, p. 7] or, in the sentence, @{key}.
+        table or code block with a paragraph starting ": " right after it. End a section's or subsection's
+        heading, a display equation or a caption with a label, {#sec:id}, {#eq:id}, {#fig:id}, {#tbl:id} or
+        {#lst:id}, and refer to it from any section as @fig:id. Cite with [@key], [@key, p. 7] or, in the sentence, @{key}.
       example: |
         The farther a planet is from the Sun, the longer its year. Kepler found the exact rule in 1619 [@kepler1619], and @{newton1687} showed that it follows from gravity. With the period $T$ in years and the distance $a$ in astronomical units, it reads
 

@@ -1,5 +1,3 @@
-use crate::document::Document;
-
 use super::decompose;
 
 #[test]
@@ -370,45 +368,6 @@ fn test_canonical_root_with_kind_round_trips_byte_equal() {
     let canonical = "# document :: Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
     let doc = decompose(canonical).unwrap();
     assert_eq!(doc.to_markdown(), canonical);
-}
-
-#[test]
-fn test_to_plate_json_with_cards() {
-    let markdown = "# Test
-
-~~~yaml
-$quill: sample_memo
-~~~
-
-Global body.
-
-# indorsement ::
-
-~~~yaml
-for: ORG
-~~~
-
-Card body here.
-";
-    let doc = Document::parse(markdown).unwrap().document;
-    let json = doc.to_plate_json_gated(true, None);
-
-    let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
-    assert_eq!(keys[0], "$quill");
-    assert_eq!(json["$quill"], "sample_memo");
-    assert_eq!(json["title"]["text"], "Test");
-    assert_eq!(json["$body"]["text"], "Global body.");
-
-    let cards = json["$cards"].as_array().unwrap();
-    assert_eq!(cards.len(), 1);
-    assert_eq!(cards[0]["$kind"], "indorsement");
-    assert_eq!(cards[0]["for"], "ORG");
-    assert_eq!(cards[0]["$body"]["text"], "Card body here.");
-    assert!(doc.cards()[0].id().is_some());
-    assert!(
-        cards[0].get("$id").is_none(),
-        "a card id never reaches the plate"
-    );
 }
 
 /// The 1-indexed document line carrying `needle`.

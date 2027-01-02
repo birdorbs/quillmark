@@ -2,7 +2,7 @@
 //! quill ships two assets: `form.pdf`, the stripped background (the normalized
 //! form with its `/AcroForm`, widget annotations, and page `/Annots` removed),
 //! and `Form.yaml`, the value-free field spec. The backend binds document
-//! values against `compile_data` and writes a fresh AcroForm onto the
+//! values from the plate and writes a fresh AcroForm onto the
 //! background via the `quillmark-pdf` stamping spine; it never reads or
 //! reconciles a foreign AcroForm.
 
@@ -14,7 +14,10 @@ use bind::BoundWidget;
 use form::{FORM_YAML, FormSpec};
 use quillmark_core::quill::{FileTreeNode, QuillConfig};
 use quillmark_core::{
-    backend::{Backend, CompileInput, Compiled, Compiler, Pages},
+    backend::{
+        Backend, CompileInput, Compiled, Compiler, Declared, Pages, Refusal, check_raster_ppi,
+        page_selection_not_supported, raster_scale, selected_pages,
+    },
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{BlockConstruct, Quill},
     region::RenderedRegion,
@@ -41,7 +44,7 @@ const VALUE_CODES: ValueCodes = ValueCodes {
     overflow: "acroform::text_overflow",
 };
 
-const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::PDF];
+const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::PDF, OutputFormat::PNG];
 
 /// The acroform backend, which fills an existing PDF form.
 #[derive(Debug, Default)]
@@ -58,6 +61,10 @@ impl Backend for AcroformBackend {
 
     fn declines(&self) -> &[BlockConstruct] {
         quillmark_core::backend::declines(self.id())
+    }
+
+    fn refuses(&self, declared: Declared<'_>) -> Option<Refusal> {
+        quillmark_core::backend::refuses(self.id(), declared)
     }
 
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
@@ -202,13 +209,6 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
     bind::bind(config, "", path).is_ok()
 }
 
-fn resolve_field_specs(bound: &[BoundWidget], json_data: &serde_json::Value) -> Vec<FieldSpec> {
-    bound
-        .iter()
-        .map(|widget| resolve::field_spec(widget, json_data))
-        .collect()
-}
-
 /// Stamp `field_specs` onto the base as the canvas draws it, then parse the
 /// result for hayro. hayro reads a widget's `/AP` `/N` only as a stream, so each
 /// checkbox carries the one state its `/AS` names; the deliverable `render`
@@ -239,7 +239,10 @@ struct FormCompiler {
 
 impl Compiler for FormCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let field_specs = resolve_field_specs(&self.form.bound, input.data);
+        let bound = self.form.bound.iter();
+        let field_specs: Vec<_> = bound
+            .map(|widget| resolve::field_spec(widget, input.plate))
+            .collect();
         let (field_specs, raster) = match &self.last {
             Some((specs, raster)) if **specs == field_specs => (specs.clone(), raster.clone()),
             _ => {
@@ -273,20 +276,11 @@ impl Compiled for FilledForm {
         format: OutputFormat,
         opts: &RenderOptions,
     ) -> Result<RenderResult, RenderError> {
-        if opts.pages.is_some() {
-            return Err(quillmark_core::backend::page_selection_not_supported(
-                format,
-            ));
+        match format {
+            OutputFormat::PDF => self.render_pdf(opts),
+            OutputFormat::PNG => self.render_png(opts),
+            other => unreachable!("a session refuses {other}, which the backend does not declare"),
         }
-
-        let stamped = stamp(
-            self.form.base_pdf.clone(),
-            &self.field_specs,
-            &StampOptions::default(),
-        )?;
-        let mut result = RenderResult::new(vec![Artifact::new(stamped.pdf, format)], format);
-        result.warnings = stamped.warnings;
-        Ok(result)
     }
 
     fn warnings(&self) -> &[Diagnostic] {
@@ -349,6 +343,57 @@ impl Pages for FilledForm {
 }
 
 impl FilledForm {
+    fn render_pdf(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
+        if opts.pages.is_some() {
+            return Err(page_selection_not_supported(OutputFormat::PDF));
+        }
+        let stamped = stamp(
+            self.form.base_pdf.clone(),
+            &self.field_specs,
+            &StampOptions::default(),
+        )?;
+        let mut result = RenderResult::new(
+            vec![Artifact::new(stamped.pdf, OutputFormat::PDF)],
+            OutputFormat::PDF,
+        );
+        result.warnings = stamped.warnings;
+        Ok(result)
+    }
+
+    /// One PNG per selected page, of the raster the canvas paints: a checkbox
+    /// shows the state its value selects.
+    fn render_png(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
+        let selected = selected_pages(opts.pages.as_deref(), self.count())?;
+        let ppi = opts.ppi_or_default();
+        let scale = raster_scale(ppi)?;
+        // The longest page passing clears every page, and the ppi its refusal
+        // names fits them all.
+        if let Some((width_pt, height_pt)) = selected
+            .iter()
+            .filter_map(|&page| self.size_pt(page))
+            .max_by(|a, b| a.0.max(a.1).total_cmp(&b.0.max(b.1)))
+        {
+            check_raster_ppi(ppi, width_pt, height_pt)?;
+        }
+        let mut artifacts = Vec::with_capacity(selected.len());
+        for page in selected {
+            let pixmap = self.raster(page, scale)?.ok_or_else(|| {
+                RenderError::coded(
+                    "acroform::stamped_parse_failed",
+                    format!("the stamped PDF has no page {page} to rasterise"),
+                )
+            })?;
+            let png = pixmap.into_png().map_err(|e| {
+                RenderError::coded(
+                    "acroform::png_encoding",
+                    format!("PNG encoding failed: {e}"),
+                )
+            })?;
+            artifacts.push(Artifact::new(png, OutputFormat::PNG));
+        }
+        Ok(RenderResult::new(artifacts, OutputFormat::PNG))
+    }
+
     /// A widget's `/Rect` is user space, which starts at the canvas box's
     /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
     /// the origin, so page geometry measures from it.

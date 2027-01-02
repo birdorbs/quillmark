@@ -1,6 +1,6 @@
 //! Unified payload representation.
 //!
-//! A [`Payload`] carries a card's kind and title, and its fields block's whole
+//! A [`Payload`] carries a card's kind, title and label, and its fields block's whole
 //! YAML content in source order as [`PayloadItem`] variants: typed `$` system
 //! metadata, user fields, and comments. One source-ordered list is the
 //! canonical storage, so a comment adjacent to a `$` line round-trips through
@@ -118,7 +118,7 @@ fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillVal
 /// Which out-of-band system-metadata map a [`PayloadItem::Meta`] carries.
 ///
 /// `$ext` and `$seed` are the same shape: an opaque `Map<String, Value>` that
-/// never reaches the plate JSON but round-trips through Markdown and the
+/// never reaches the plate but round-trips through Markdown and the
 /// storage DTO. They differ in canonical sort rank, root-only-ness, and whether
 /// the seeding layer interprets them
 /// ([`crate::document::SeedOverlay::from_json`] reads `$seed`; `$ext` stays
@@ -172,7 +172,7 @@ pub enum PayloadItem {
     /// card's is a [card id](super::card_id::is_card_id) no other card holds.
     Id { value: String },
     /// `$ext` / `$seed` system metadata: an opaque mapping discriminated by
-    /// [`MetaKey`], never emitted into the plate JSON.
+    /// [`MetaKey`], never emitted into the plate.
     Meta {
         key: MetaKey,
         value: JsonMap<String, JsonValue>,
@@ -248,7 +248,7 @@ impl PartialEq for TitleOwed {
 }
 
 /// Ordered, comment-preserving payload of a card: a **read view** onto its
-/// storage, holding its kind, its title, and its fields block's `$` entries,
+/// storage, holding its kind, title and label, and its fields block's `$` entries,
 /// user fields, and comments interleaved in source order.
 ///
 /// A field named [`TITLE_FIELD`] is the title, unless its value is one a title
@@ -267,6 +267,7 @@ impl PartialEq for TitleOwed {
 pub struct Payload {
     kind: Option<String>,
     title: Option<QuillValue>,
+    label: Option<String>,
     /// Whether a row older than titles never set this one, so that its quill's
     /// `default:` is owed it ([`owe_title`](Self::owe_title)).
     title_owed: TitleOwed,
@@ -303,6 +304,7 @@ impl Payload {
         Self {
             kind: None,
             title: None,
+            label: None,
             title_owed: TitleOwed(false),
             items,
             nested_comments,
@@ -453,6 +455,11 @@ impl Payload {
         self.kind.as_deref()
     }
 
+    /// The label a reference names the card by.
+    pub fn label(&self) -> Option<&str> {
+        self.label.as_deref()
+    }
+
     /// The `$id`, if declared: a composable card's id.
     pub fn id(&self) -> Option<&str> {
         self.items.iter().find_map(|i| match i {
@@ -468,12 +475,12 @@ impl Payload {
         })
     }
 
-    /// Opaque: never interpreted, never emitted into the plate JSON.
+    /// Opaque: never interpreted, never emitted into the plate.
     pub fn ext(&self) -> Option<&JsonMap<String, JsonValue>> {
         self.meta(MetaKey::Ext)
     }
 
-    /// The raw `$seed` map, keyed by card-kind. Never reaches the plate JSON;
+    /// The raw `$seed` map, keyed by card-kind. Never reaches the plate;
     /// index it by kind and pass the entry to
     /// [`crate::document::SeedOverlay::from_json`] for a parsed overlay.
     pub fn seed(&self) -> Option<&JsonMap<String, JsonValue>> {
@@ -488,6 +495,10 @@ impl Payload {
 
     pub(crate) fn set_kind(&mut self, kind: impl Into<String>) {
         self.kind = Some(kind.into());
+    }
+
+    pub(crate) fn set_label(&mut self, label: Option<String>) {
+        self.label = label;
     }
 
     /// Set or replace the `$id` entry, after `$quill`.

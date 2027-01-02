@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.3 - 2026-12-30
+
+- **A column sized to its content holds its figures on one line.** In a font whose figures are proportional, a value such as `$186,400` broke before its last digit in Word (#3177).
+- **A drawing in a block above a table that opens the page stays on that page**, where a letterhead over a long table landed on page 2 (#3176).
+- **A list marker set left of the text edge hangs there**, where a list with a negative indent lost its hang and the marker stuck to the text (#3175).
+- **A table row whose filled cells each hold one unbreakable block is not split across pages** (#3174).
+
 ## v1.2.2 - 2026-12-27
 
 - **Symbols such as ■ ▲ ● ✓ keep the document's font in LibreOffice** set to Japanese or Chinese, where they fell back to another font or printed as boxes. A run names its font for East Asian text too (#3144).

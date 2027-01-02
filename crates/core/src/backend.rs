@@ -3,15 +3,16 @@
 use crate::attachment::Attachments;
 use crate::error::{Diagnostic, RenderError, RenderResult};
 use crate::link::PageLink;
-use crate::quill::{BlockConstruct, CalendarDate, Quill};
+use crate::plate::Plate;
+use crate::quill::{BlockConstruct, CalendarDate, FieldSchema, FieldType, Quill, Shape};
 use crate::region::{ContentHit, RenderedRegion};
 use crate::types::{OutputFormat, RenderOptions};
 use crate::widget::{TextFit, Widget};
 
-/// An output backend: what turns a quill's plate data into a document.
+/// An output backend: what turns a document typed by its quill into a rendered one.
 ///
 /// A backend answers with values. [`compiler`](Self::compiler) reads the quill
-/// once, [`Compiler::compile`] turns one set of plate data into a [`Compiled`],
+/// once, [`Compiler::compile`] turns one [`Plate`] into a [`Compiled`],
 /// and [`LiveSession`](crate::session::LiveSession) owns everything between compiles: which compile is
 /// served, the attachments, and what an edit changed. So a backend holds no
 /// session state and cannot get it wrong.
@@ -36,6 +37,17 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
     /// session and a render, not by a validation.
     fn declines(&self) -> &[BlockConstruct];
 
+    /// Why the backend cannot render `declared`, or `None` where it can. A
+    /// refusal fails the quill, so what a backend accepts here it renders.
+    ///
+    /// Match [`Declared`] and the [`FieldType`] inside it with no wildcard: a
+    /// new one then stops the build until the backend answers for it.
+    ///
+    /// Loading a quill asks the built-in backends' [`refuses`] table, since it
+    /// runs with no backend at hand. Another backend is asked when a session
+    /// opens.
+    fn refuses(&self, declared: Declared<'_>) -> Option<Refusal>;
+
     /// Read what every compile of `source` shares, compiling nothing.
     ///
     /// The backend pulls whatever static inputs it needs straight from
@@ -55,29 +67,53 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
     }
 }
 
+/// Something a quill's `schema:` declares, which a backend renders or refuses
+/// ([`Backend::refuses`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Declared<'q> {
+    /// A field at any depth. A container is asked about before what it
+    /// contains, and a refused one answers for all of it. The members a matrix
+    /// holds or a document adds are part of the matrix.
+    Field(&'q FieldSchema),
+    /// A `title:` on the document card or on a card kind.
+    Title,
+    /// A `body:` on the document card or on a card kind.
+    Body,
+    /// The document's `bibliography:`.
+    Bibliography,
+    /// Any card kind at all.
+    CardKinds,
+}
+
+/// A backend's answer for a declaration it cannot render.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    /// What the backend does instead, the predicate that completes "but the
+    /// `<id>` backend …", with no full stop.
+    pub why: &'static str,
+    /// What the quill's author can write instead, as sentences.
+    pub hint: &'static str,
+}
+
 /// What one compile reads: the document's half of the input, whole every time.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct CompileInput<'a> {
-    /// The plate data, as [`QuillConfig::compile_data`](crate::quill::QuillConfig::compile_data)
-    /// builds it.
-    pub data: &'a serde_json::Value,
-    /// The bytes the data's image references name. A backend that draws no
+    /// The document, typed by its quill: every value the compile may read, each
+    /// with its type and its addresses.
+    pub plate: &'a Plate<'a>,
+    /// The bytes the plate's image references name. A backend that draws no
     /// images ignores them.
     pub attachments: &'a Attachments,
-    /// The render date, which `data` was built with. A backend whose plates can
+    /// The render date, which `plate` was built with. A backend whose plates can
     /// ask for the date answers with it.
     pub today: CalendarDate,
 }
 
 impl<'a> CompileInput<'a> {
-    pub fn new(
-        data: &'a serde_json::Value,
-        attachments: &'a Attachments,
-        today: CalendarDate,
-    ) -> Self {
+    pub fn new(plate: &'a Plate<'a>, attachments: &'a Attachments, today: CalendarDate) -> Self {
         Self {
-            data,
+            plate,
             attachments,
             today,
         }
@@ -295,6 +331,108 @@ pub fn declines(id: &str) -> &'static [BlockConstruct] {
     }
 }
 
+/// Why the built-in backend `id` cannot render `declared`: the one table its
+/// [`Backend::refuses`] and the loading of a quill both read. An id the table
+/// does not name refuses nothing here; its backend answers when a session
+/// opens.
+pub fn refuses(id: &str, declared: Declared<'_>) -> Option<Refusal> {
+    match id {
+        "typst" => typst_refuses(declared),
+        "acroform" => acroform_refuses(declared),
+        _ => None,
+    }
+}
+
+fn typst_refuses(declared: Declared<'_>) -> Option<Refusal> {
+    match declared {
+        Declared::Title | Declared::Body | Declared::Bibliography | Declared::CardKinds => None,
+        Declared::Field(field) => match &field.r#type {
+            FieldType::Number
+            | FieldType::Integer
+            | FieldType::Boolean
+            | FieldType::Array
+            | FieldType::Object
+            | FieldType::Date
+            | FieldType::DateTime
+            | FieldType::RichText { .. }
+            | FieldType::Text { .. }
+            | FieldType::Enum { .. }
+            | FieldType::Matrix { .. }
+            | FieldType::Image => None,
+        },
+    }
+}
+
+fn acroform_refuses(declared: Declared<'_>) -> Option<Refusal> {
+    const TYPED: &str = "Declare it `text` (`shape: lines` for a box of several lines), `date`, \
+                         or an array of one-line `text`.";
+    const TYPST: &str = "Render the quill with the typst backend.";
+    let (why, hint) = match declared {
+        Declared::CardKinds => (
+            "fills one fixed form from the document card's fields",
+            "Declare the fields under `document`, one per box, or render the quill with the \
+             typst backend.",
+        ),
+        Declared::Body => (
+            "fills a fixed form, which has no box for prose",
+            "Drop `body:`, or bind the prose to a `text` field with `shape: lines`.",
+        ),
+        Declared::Title => (
+            "fills a fixed form from the document card's fields",
+            "Declare the title as a one-line `text` field bound to a box. A `title:` of text is \
+             read as the label.",
+        ),
+        Declared::Bibliography => (
+            "fills a fixed form, which has no place for a list of works",
+            TYPST,
+        ),
+        Declared::Field(field) => match &field.r#type {
+            FieldType::RichText { .. } | FieldType::DateTime => (
+                "fills a box with typed text, which holds no such value",
+                TYPED,
+            ),
+            FieldType::Array => match field.items.as_deref().map(|items| &items.r#type) {
+                Some(FieldType::Text { shape: Shape::Line } | FieldType::Object) => return None,
+                Some(
+                    FieldType::Text {
+                        shape: Shape::Lines | Shape::Blocks,
+                    }
+                    | FieldType::RichText { .. }
+                    | FieldType::Number
+                    | FieldType::Integer
+                    | FieldType::Boolean
+                    | FieldType::Date
+                    | FieldType::DateTime
+                    | FieldType::Enum { .. }
+                    | FieldType::Matrix { .. }
+                    | FieldType::Image
+                    | FieldType::Array,
+                )
+                | None => (
+                    "fills a box with typed text, which holds no array whose items are not \
+                     one-line `text`",
+                    TYPED,
+                ),
+            },
+            FieldType::Image => ("fills a fixed form and draws no pictures", TYPST),
+            FieldType::Matrix { open: true, .. } => (
+                "fills a fixed form and has no widget for an item `open: true` lets a document \
+                 add",
+                "Drop `open: true`, or render the quill with the typst backend.",
+            ),
+            FieldType::Matrix { open: false, .. }
+            | FieldType::Text { .. }
+            | FieldType::Number
+            | FieldType::Integer
+            | FieldType::Boolean
+            | FieldType::Object
+            | FieldType::Date
+            | FieldType::Enum { .. } => return None,
+        },
+    };
+    Some(Refusal { why, hint })
+}
+
 /// The keys the backend `id` reads from its own `Quill.yaml` section, the
 /// top-level one named `id`. Loading refuses any other key there as
 /// `quill::unknown_backend_key`, so a key becomes valid only once its backend
@@ -383,6 +521,29 @@ pub fn declined_construct(
         "construct" => construct.as_str(),
         "count" => count,
     })
+}
+
+/// One [`declined_construct`] per content value of `plate` and construct of
+/// `declined` it holds, in the order of [`Plate::contents`].
+pub(crate) fn declined_constructs(
+    backend: &str,
+    declined: &[BlockConstruct],
+    plate: &Plate<'_>,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    if declined.is_empty() {
+        return diags;
+    }
+    for at in plate.contents() {
+        let counts = BlockConstruct::tally(at.content);
+        for &construct in declined {
+            let count = counts[construct as usize];
+            if count > 0 {
+                diags.push(declined_construct(backend, construct, count, at.path));
+            }
+        }
+    }
+    diags
 }
 
 /// English enough for Quillmark's own sentence; a consumer wording this

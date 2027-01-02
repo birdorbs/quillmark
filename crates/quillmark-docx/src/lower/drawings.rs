@@ -5,9 +5,9 @@ use crate::layout::{
     NodeKind, PathOp, Rect,
 };
 use crate::model::{
-    Anchor, AnchorFrom, Block, Blocks, Border, Drawing, DrawingContent, Indent, Inline, Line,
-    Media, MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry,
-    Stroke, TextBox, Texture, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Border, BreakKind, Cell, Drawing, DrawingContent, Indent,
+    Inline, Line, Media, MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps,
+    ShapeGeometry, Stroke, TextBox, Texture, Twips, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -697,6 +697,19 @@ impl<'a> Lower<'a> {
                 (centre - half, 2.0 * half, true)
             }
         };
+        // Word cuts off what a table reaches outside its box, and a table is
+        // as wide as its columns, whose ink can leave either side empty.
+        let (x, width, wrap) = match self.tables_across(n) {
+            Some((x0, x1)) if align == HAlign::Center => {
+                let half = (width / 2.0).max(centre - x0).max(x1 - centre);
+                (centre - half, 2.0 * half, true)
+            }
+            Some((x0, x1)) => {
+                let left = x.min(x0);
+                (left, (x + width).max(x1) - left, true)
+            }
+            None => (x, width, wrap),
+        };
         let inner = Ctx {
             left: x,
             width,
@@ -710,6 +723,11 @@ impl<'a> Lower<'a> {
             _ => self.node(n, &inner),
         };
         self.boxed -= 1;
+        let table_top = entries.iter().find_map(|e| match e {
+            Entry::Par(..) | Entry::Toc(..) => Some(None),
+            Entry::Table(_, rows) => Some(rows.top.filter(|t| t.0 == page).map(|t| t.1)),
+            _ => None,
+        });
         let (blocks, inner, _) = space::nested(entries, None, None, 0.0);
         let inner_boxes: Vec<Drawing> = inner.into_iter().map(|(_, d)| d).collect();
         let has_content = blocks.iter().any(|b| match b {
@@ -750,7 +768,9 @@ impl<'a> Lower<'a> {
                 // the flow leaves the text where it is.
                 let (above, below) = frame_edges(&blocks);
                 let line_top = a - 0.8 * pitch - above;
-                let top = if draws_in_flow && rect.y0 < line_top - 0.5 * pitch {
+                let top = if let Some(Some(top)) = table_top {
+                    top
+                } else if draws_in_flow && rect.y0 < line_top - 0.5 * pitch {
                     rect.y0
                 } else {
                     line_top
@@ -759,6 +779,14 @@ impl<'a> Lower<'a> {
             }
             _ => (rect.y0, rect.height()),
         };
+        let height = height.max(stacked(&blocks) as f64 / 20.0);
+        let width = blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Table(t) => Some(t.props.indent.unwrap_or(0) + t.props.width.unwrap_or(0)),
+                _ => None,
+            })
+            .fold(width, |w, t| w.max(t as f64 / 20.0));
         self.z += 1;
         let mut out = vec![Drawing {
             placement: Placement::Anchor(Anchor {
@@ -792,6 +820,84 @@ impl<'a> Lower<'a> {
         out.extend(lifted);
         out
     }
+
+    /// The left and right edges of the tables that stand in the box of place
+    /// `n` itself, with what a block paints behind one.
+    fn tables_across(&self, n: NodeId) -> Option<(f64, f64)> {
+        self.doc
+            .subtree(n)
+            .into_iter()
+            .filter_map(|m| {
+                let NodeKind::Table { columns, .. } = self.kind(m) else {
+                    return None;
+                };
+                let holder = self.doc.ancestor(self.doc.nodes[m].parent?, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Table { .. } | NodeKind::Place { .. } | NodeKind::Artifact { .. }
+                    )
+                });
+                if m != n && holder != Some(n) {
+                    return None;
+                }
+                let (x0, x1) = (*columns.first()?, *columns.last()?);
+                Some(match self.shading(m) {
+                    Some(s) => (x0.min(s.rect.x0), x1.max(s.rect.x1)),
+                    None => (x0, x1),
+                })
+            })
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+}
+
+/// The least height Word sets `blocks` in, a wrapped paragraph taken as one
+/// line.
+fn stacked(blocks: &[Block]) -> Twips {
+    let paragraph = |p: &Paragraph| {
+        let Some(s) = p.props.spacing else { return 0 };
+        let breaks = p
+            .content
+            .iter()
+            .filter_map(|i| match i {
+                Inline::Run(r) => Some(&r.content),
+                _ => None,
+            })
+            .flatten()
+            .filter(|c| matches!(c, RunContent::Break(BreakKind::Line)))
+            .count();
+        let line = match s.line {
+            Some(Line::Exact(v) | Line::AtLeast(v)) => v,
+            _ => 0,
+        };
+        s.before.unwrap_or(0) + s.after.unwrap_or(0) + line * (breaks as Twips + 1)
+    };
+    let cell = |c: &Cell| {
+        let m = c.props.margins.unwrap_or_default();
+        (
+            m.top + m.bottom,
+            stacked(&c.body.blocks) + paragraph(&c.body.last),
+        )
+    };
+    blocks
+        .iter()
+        .map(|b| match b {
+            Block::Paragraph(p) => paragraph(p),
+            Block::Table(t) => t
+                .rows
+                .iter()
+                .map(|r| {
+                    let (margins, text) = r
+                        .cells
+                        .iter()
+                        .filter(|c| c.props.merge.is_none())
+                        .map(cell)
+                        .fold((0, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+                    margins + text.max(r.props.min_height.unwrap_or(0))
+                })
+                .sum(),
+            Block::Toc(_) => 0,
+        })
+        .sum()
 }
 
 /// The room the frames of the first and last paragraphs of `blocks` take

@@ -3,6 +3,7 @@
 
 use quillmark_core::{
     attachment::Attachments,
+    document::Document,
     error::Diagnostic,
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
@@ -19,7 +20,7 @@ fn open(plate: &str, data: serde_json::Value, attachments: Attachments) -> LiveS
     LiveSession::open(
         &TypstBackend::default(),
         &quill,
-        &data,
+        &common::document(&quill, &data),
         common::test_date(),
         attachments,
     )
@@ -83,6 +84,80 @@ fn an_attached_image_draws_and_a_missing_one_warns_on_its_path() {
         session.warnings()
     );
     assert_eq!(images_in_pdf(&session), 2);
+}
+
+#[test]
+fn an_image_a_variant_brings_is_referenced_drawn_and_warned_of() {
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  document:\n    fields:\n      kind:\n        type: enum\n        \
+             values: [A, B]\n        variants:\n          A:\n            photo: { type: image }\n",
+        ),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+         #qm.image(qm.data, \"kind.photo\", width: 20pt)",
+    );
+    let md = "~~~\n$quill: t@0.1\nkind: { value: A, photo: { src: a.png, alt: x } }\n~~~\n";
+    let doc = Document::parse(md).expect("parse").document;
+    assert_eq!(quill.references(&doc), ["a.png"]);
+
+    let mut session = common::open_document(&quill, &doc).expect("open");
+    assert_eq!(
+        codes(session.warnings()),
+        [(
+            "image::missing".to_string(),
+            "document.kind.photo".to_string()
+        )]
+    );
+    session.attach("a.png", common::png(4, 4)).expect("attach");
+    assert_eq!(codes(session.warnings()), []);
+    assert_eq!(images_in_pdf(&session), 1);
+    let regions = session.regions();
+    assert!(
+        regions.iter().any(|r| r.field == "kind.photo"),
+        "{regions:?}"
+    );
+}
+
+/// A diagnostic's card index counts every card, though the plate holds only
+/// those of declared kinds.
+#[test]
+fn a_warning_names_its_card_past_one_of_an_undeclared_kind() {
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  document: {}\n  note:\n    fields:\n      pic: { type: image }\n      \
+             logo: { type: image }\n      text: { type: richtext }\n",
+        ),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+         #for card in qm.data.at(\"$cards\") [#qm.image(card, \"logo\") #card.text]",
+    );
+    let md = "~~~\n$quill: t@0.1\n~~~\n\n# stray ::\n\nUnclaimed.\n\n# note ::\n\n~~~\n\
+              pic: { src: gone.png, alt: x }\nlogo: { src: a.png }\ntext: See [@none]\n~~~\n";
+    let doc = Document::parse(md).expect("parse").document;
+    let mut attachments = Attachments::new();
+    attachments.insert("a.png", common::png(4, 4)).unwrap();
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &doc,
+        common::test_date(),
+        attachments,
+    )
+    .expect("open");
+    let mut warned: Vec<_> = session
+        .warnings()
+        .iter()
+        .filter_map(|d| Some((d.code.as_deref()?, d.path.as_deref()?)))
+        .filter(|(code, _)| code.starts_with("image::") || code.starts_with("ref::"))
+        .collect();
+    warned.sort();
+    assert_eq!(
+        warned,
+        [
+            ("image::missing", "cards.note[1].pic"),
+            ("image::no_alt", "cards.note[1].logo"),
+            ("ref::unresolved", "cards.note[1].text"),
+        ]
+    );
 }
 
 #[test]

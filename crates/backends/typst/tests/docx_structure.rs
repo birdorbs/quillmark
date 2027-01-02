@@ -1101,7 +1101,7 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
         &common::yaml("schema:\n  document:\n    fields:\n      title: { type: text }\n"),
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #set page(width: 300pt, height: 300pt, margin: 30pt)\n\
-         #if qm.data.title == \"boom\" { panic(\"boom\") }\n\
+         #if qm.data.title == [boom] { panic(\"boom\") }\n\
          #block[Title #qm.data.title]\n#block[Second block.]\n",
     );
     let mut session = common::open(&quill, &serde_json::json!({ "title": "ok" }));
@@ -1109,7 +1109,10 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
     let before = session.render(&docx).expect("render");
     assert!(
         session
-            .update_data(&serde_json::json!({ "title": "boom" }))
+            .update(&common::document(
+                &quill,
+                &serde_json::json!({ "title": "boom" })
+            ))
             .is_err()
     );
     let after = session.render(&docx).expect("render");
@@ -1231,6 +1234,17 @@ fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
         let bottom = w.par("Bottom.").space_before.expect("space before");
         assert_eq!(bottom, middle, "{doc}");
     }
+}
+
+#[test]
+fn a_box_keeps_the_hyphens_typed_in_it() {
+    let w = render(&format!(
+        "{PAGE}Write to #box(\"legal-notices@regional-office.example\").\n"
+    ));
+    assert_eq!(
+        w.texts(),
+        ["Write to legal-notices@regional-office.example."]
+    );
 }
 
 #[test]
@@ -2187,4 +2201,71 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
     );
     assert!(texts.iter().all(|t| !t.contains("..")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
+}
+
+#[test]
+fn a_placed_grids_box_holds_what_the_grid_does() {
+    for (place, top, left, last) in [
+        (
+            "dx: 350pt, block(width: 100pt,
+               grid(columns: 1fr, [Date \\ October 2, 2026], [Last day \\ October 16]))",
+            72.0,
+            422.0,
+            "October 16",
+        ),
+        (
+            "dy: 100pt, block(width: 300pt)[
+               #grid(columns: (1fr, 1fr), column-gutter: 20pt, row-gutter: 3pt,
+                 block(height: 21pt, width: 100%, stroke: (bottom: 0.5pt)),
+                 block(height: 21pt, width: 100%, stroke: (bottom: 0.5pt)), [Signed], [Date])
+               Terms apply in full.]",
+            172.0,
+            72.0,
+            "Terms apply in full.",
+        ),
+        (
+            "dy: 200pt, block(width: 300pt,
+               grid(columns: (1fr, 1fr), column-gutter: 20pt, rows: (40pt, auto), align: bottom,
+                 [Name one], [Name two], [Title one], [Title two]))",
+            272.0,
+            72.0,
+            "Title two",
+        ),
+    ] {
+        let quill = word::plain(&format!(
+            "#set page(width: 612pt, height: 792pt, margin: 72pt)\nBody.\n#place(top + left, {place})\n"
+        ));
+        let w = word::render_quill(&quill);
+        assert!(w.codes.is_empty(), "{place}: {:?}", w.codes);
+        let body = w.body();
+        let held = body
+            .iter()
+            .flat_map(|p| &p.drawings)
+            .find(|d| d.text.contains(last))
+            .unwrap_or_else(|| panic!("{place}: no box holds {last:?}"));
+        let pt = |emu: i64| emu as f64 / 12700.0;
+        let (x, y) = (
+            pt(held.x.as_ref().unwrap().1),
+            pt(held.y.as_ref().unwrap().1),
+        );
+        assert!((x - left).abs() < 1.0, "{place}: the box starts at {x}");
+        // The box opens above the grid by what Word's line is taller than Typst's.
+        assert!(
+            (top - 6.0..top + 1.0).contains(&y),
+            "{place}: the box tops out at {y}"
+        );
+        let foot = word::typst_baseline(&quill, last);
+        assert!(
+            y + pt(held.height) > foot,
+            "{place}: the box ends above {foot}"
+        );
+        let xml = w.xml("word/document.xml");
+        assert!(!xml.contains("<w:tblInd w:w=\"-"), "{place}");
+        let columns: f64 = xml
+            .split("<w:gridCol w:w=\"")
+            .skip(1)
+            .map(|c| c.split('"').next().unwrap().parse::<f64>().unwrap() / 20.0)
+            .sum();
+        assert!(pt(held.width) + 0.1 >= columns, "{place}: {columns}");
+    }
 }

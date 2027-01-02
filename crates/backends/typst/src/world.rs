@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
+use ttf_parser::name_id;
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Content, Datetime, Duration, StyleChain};
 use typst::model::{ListElem, ListMarker};
@@ -8,19 +10,20 @@ use typst::syntax::{
     DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot,
     package::{PackageSpec, PackageVersion},
 };
-use typst::text::{Coverage, Font, FontBook, FontFlags, FontInfo, FontVariant};
+use typst::text::{
+    Coverage, Font, FontBook, FontFlags, FontInfo, FontStretch, FontVariant, FontWeight,
+};
 use typst::utils::LazyHash;
 use typst::{Library, World, WorldExt};
 
 use crate::families::Families;
 use crate::images::Decoded;
 use crate::index::DocIndex;
-use crate::plate_warnings::card_kinds;
-use crate::{FontLibrary, Plate, helper};
+use crate::{FontLibrary, PlateSource, helper};
 use quillmark_core::{
     attachment::{Attachments, Resolution},
     error::{Diagnostic, Severity},
-    path::DocPath,
+    plate::{ImageAt, Plate},
     quill::{CalendarDate, Quill, QuillExclude},
     region::plate_addr_to_doc_path,
 };
@@ -228,6 +231,20 @@ fn list_markers(book: &FontBook) -> Option<ListMarker> {
     (!drawn.is_empty() && drawn.len() < all.len()).then_some(ListMarker::Content(drawn))
 }
 
+/// The family and full names `font`'s file gives it.
+fn own_names(font: &Font) -> impl Iterator<Item = String> {
+    let face = ttf_parser::Face::parse(font.data(), font.index()).ok();
+    let names = face.map(|face| face.names()).into_iter().flatten();
+    names.filter_map(|name| {
+        matches!(
+            name.name_id,
+            name_id::FAMILY | name_id::TYPOGRAPHIC_FAMILY | name_id::FULL_NAME
+        )
+        .then(|| name.to_string())
+        .flatten()
+    })
+}
+
 /// Whether a session face sets running text: neither a math face nor a face's
 /// second entry, under [`MATH_FAMILY`] or a name of [`last_resorts`]. Among
 /// the library's faces these are the families a `font_family` mark resolves
@@ -262,6 +279,8 @@ pub(crate) struct QuillWorld {
     /// The attachment keys the helper may draw, and the files serving them.
     images: Resolution,
     index: DocIndex,
+    /// [`helper::address_tables`] of the quill, which no edit moves.
+    address_tables: Arc<str>,
     decoded: Decoded,
     /// The bytes of the helper's `lib.typ` each field's ink is generated in, in
     /// byte order, by the field's document path.
@@ -271,7 +290,7 @@ pub(crate) struct QuillWorld {
 impl QuillWorld {
     pub(crate) fn new(
         source: &Quill,
-        plate: &Plate,
+        plate: &PlateSource,
         library: &FontLibrary,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let mut sources = HashMap::new();
@@ -314,6 +333,7 @@ impl QuillWorld {
         let main_id = file_id(None, plate.path.clone());
         Self::load_project_sources(source, main_id, &mut sources, &mut load_warnings);
         let exclude = source.exclude().clone();
+        let address_tables = helper::address_tables(source.config()).into();
         let source = Source::new(main_id, plate.text.clone());
 
         let mut base = <Library as typst::LibraryExt>::default();
@@ -334,6 +354,7 @@ impl QuillWorld {
             exclude,
             images: Resolution::default(),
             index: DocIndex::default(),
+            address_tables,
             decoded: Decoded::default(),
             field_ranges: Vec::new(),
         };
@@ -374,16 +395,15 @@ impl QuillWorld {
         self.index = index;
     }
 
-    /// What this world may draw of `attachments` for `refs`, each an image's
-    /// path and key in document order.
+    /// What this world may draw of `attachments` for `refs`, in document order.
     pub(crate) fn resolve_attachments(
         &mut self,
         attachments: &Attachments,
-        refs: &[(DocPath, String)],
+        refs: &[ImageAt<'_>],
     ) -> Resolution {
         self.decoded.retain(|key| attachments.get(key).is_some());
         attachments.resolve(
-            refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+            refs.iter().map(|image| (image.path.clone(), image.key)),
             |key, file, format| self.decoded.of(key, file, format).1,
         )
     }
@@ -449,21 +469,25 @@ impl QuillWorld {
         }
     }
 
-    /// Inject the quillmark-helper package generated from the transformed
-    /// document data plus the schema meta (see `helper::generate_lib_typ`).
+    /// Inject the quillmark-helper package generated from `plate`, a document of
+    /// this world's quill (see `helper::generate_lib_typ`).
     /// `set_source` on the helper `lib.typ` makes a repeat injection (a session
     /// edit) an incremental reparse rather than a fresh parse. The helper's
     /// `typst.toml` is constant and set once at construction. Returns each
     /// generated ink window: the span scan's classification table.
     pub(crate) fn inject_helper_package(
         &mut self,
-        data: &serde_json::Value,
-        meta: &crate::SchemaMeta,
+        plate: &Plate<'_>,
     ) -> Result<Vec<crate::overlay::FieldWindow>, crate::emit::EmitError> {
-        let (src, windows) =
-            helper::generate_lib_typ(data, meta, &self.families, &self.images, &self.index)?;
+        let (src, windows) = helper::generate_lib_typ(
+            plate,
+            &self.address_tables,
+            &self.families,
+            &self.images,
+            &self.index,
+        )?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
-        let kinds = card_kinds(data);
+        let kinds = plate.card_kinds();
         self.field_ranges = windows
             .iter()
             .filter_map(|w| {
@@ -479,6 +503,37 @@ impl QuillWorld {
                 segments: w.segments,
             })
             .collect())
+    }
+
+    pub(crate) fn font_book(&self) -> &FontBook {
+        &self.book
+    }
+
+    /// How a plate names the running-text faces whose own name is `name`,
+    /// where Typst files them under another: it takes the words for a width or
+    /// a weight off a family's name. Only what the faces share is spelled.
+    pub(crate) fn font_named(&self, name: &str) -> Option<String> {
+        let faces: Vec<&FontInfo> = self
+            .fonts
+            .iter()
+            .map(|font| (font, font.info()))
+            .filter(|(font, info)| {
+                self.families.held.contains(&info.family.to_lowercase())
+                    && own_names(font).any(|own| own.to_lowercase() == name)
+            })
+            .map(|(_, info)| info)
+            .collect();
+        let first = faces.first()?;
+        let shared = |same: &dyn Fn(&FontInfo) -> bool| faces.iter().all(|info| same(info));
+        let (weight, stretch) = (first.variant.weight, first.variant.stretch);
+        let mut args = format!("font: \"{}\"", first.family);
+        if stretch != FontStretch::NORMAL && shared(&|info| info.variant.stretch == stretch) {
+            args.push_str(&format!(", stretch: {}%", stretch.to_ratio().get() * 100.0));
+        }
+        if weight != FontWeight::REGULAR && shared(&|info| info.variant.weight == weight) {
+            args.push_str(&format!(", weight: {}", weight.to_number()));
+        }
+        Some(format!("text({args})"))
     }
 
     /// The document path of the field whose ink `span` was generated for.
@@ -855,7 +910,12 @@ mod tests {
             let key = format!("{n}.png");
             let mut attachments = Attachments::new();
             attachments.insert(&key, dot.clone()).expect("insert");
-            let images = world.resolve_attachments(&attachments, &[(DocPath::default(), key)]);
+            let named = ImageAt {
+                address: "",
+                path: &quillmark_core::path::DocPath::default(),
+                key: &key,
+            };
+            let images = world.resolve_attachments(&attachments, &[named]);
             world.set_attachments(&attachments, images);
         }
         assert_eq!(world.images.keys().count(), 1);
@@ -880,7 +940,7 @@ mod tests {
             ),
             ("packages/inner/lib.typ", "#let word = \"there\"\n"),
         ]);
-        let plate = crate::Plate {
+        let plate = crate::PlateSource {
             text: "#import \"@preview/outer:1.2.0\": greet\n#greet\n".to_string(),
             ..crate::read_plate(&quill).expect("plate")
         };
@@ -899,7 +959,7 @@ mod tests {
             ),
             ("packages/p/lib.typ", "#let x = 1\n"),
         ]);
-        let plate_reading = |text: &str| crate::Plate {
+        let plate_reading = |text: &str| crate::PlateSource {
             text: text.to_string(),
             ..crate::read_plate(&quill).expect("plate")
         };

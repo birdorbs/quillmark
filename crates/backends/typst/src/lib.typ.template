@@ -180,17 +180,17 @@
 }
 
 /// Warn that `message` holds of schema field `field`, as a
-/// `typst::plate_warning` on the field's path, and render on. For what only the plate
-/// measures, such as a value past the box it prints in. Emits invisible
+/// `typst::plate_warning` on the field's path, and render on. `field` is `none`
+/// where the warning is about the document. For what only the plate measures, such as a value past the box it prints in. Emits invisible
 /// `metadata`, so it warns only where the call's content reaches the page, once
 /// for each field and message.
 ///
 /// `<__qm_warn__>` and `kind: "__qm_warn__"` are reserved for this hand-off;
 /// the `query(metadata)` caveat on `form-field` applies here too.
 #let warn(field, message) = {
-  assert(std.type(field) == str,
-    message: "warn: field must be a string, got " + repr(std.type(field)))
-  assert(_qm-known-path(field),
+  assert(field == none or std.type(field) == str,
+    message: "warn: field must be a string or none, got " + repr(std.type(field)))
+  assert(field == none or _qm-known-path(field),
     message: "warn: " + repr(field) + " is not a schema field address; expected a field name, an array element like \"refs.2\", a container property like \"classification.poc\", or a card path composed from the card's $path prefix")
   assert(std.type(message) == str and message.trim() != "",
     message: "warn: message must be a string with words in it, got " + repr(message))
@@ -272,6 +272,20 @@
 /// `body` under the label `key`.
 #let _qm-label(key, body) = if key == none { body } else { [#body#label(key)] }
 
+/// The title `body` under the label `key`, equal to `body` where some of it can
+/// carry one, since a template may match a title against its own words. Typst
+/// finds no label on a run of content as a whole.
+#let _qm-title(key, body) = {
+  let whole(it) = repr(it.func()) in ("sequence", "styled")
+  if not whole(body) { return _qm-label(key, body) }
+  let parts = body.at("children", default: ())
+  let apart = ("sequence", "styled", "space", "smartquote", "linebreak")
+  let at = parts.position(it => repr(it.func()) not in apart)
+  if at == none { return body + _qm-label(key, metadata(none)) }
+  parts.at(at) = _qm-label(key, parts.at(at))
+  parts.join()
+}
+
 /// The figure `whole`, which breaks across pages where none holds it: Typst
 /// keeps a figure on one, and draws what does not fit over its last line.
 #let _qm-breaks-if-tall(whole) = {
@@ -342,10 +356,26 @@
 
 /// A reference to the label `key`, or `typed` where the plate prints nothing
 /// under it or what it prints has no number. `shared` says the key is a
-/// bibliography entry's too, and `after` stands after what it prints.
-#let _qm-xref(key, typed, shared: false, after: none) = context {
+/// bibliography entry's too, and `after` stands after what it prints. `use` is
+/// the field it is written in and its key there.
+///
+/// A card's label is on its `title`, so what it names is the heading or the
+/// figure the plate prints that in. Under neither, or a heading with no number,
+/// it prints the title.
+#let _qm-xref(key, use, typed, shared: false, after: none, title: none) = context {
   let held = query(label(key))
-  if held.len() == 0 { return typed }
+  if held.len() == 0 {
+    return [#metadata((kind: "__qm_unprinted__", ..use))<__qm_unprinted__>#typed]
+  }
+  if title != none {
+    let holds(it) = query(selector(label(key)).within(it.location())).len() > 0
+    let el = (query(heading) + query(figure)).find(holds)
+    if el == none or el.func() == heading and el.numbering == none {
+      return link((if el == none { held.first() } else { el }).location(), title) + after
+    }
+    let spelled = _qm-spelled(el)
+    return if spelled == none { link(el.location(), title) + after } else { spelled + after }
+  }
   let el = held.first()
   let numbered = el.has("numbering") and el.numbering != none
   if numbered and held.len() == 1 and not shared {
@@ -357,13 +387,13 @@
   }
 }
 
-/// Each `bibliography` field's entries that read, as BibTeX.
-#let _qm-bibliographies = {bibliographies}
+/// The bibliography's entries that read, as BibTeX, `none` where none does.
+#let _qm-bibliography = {bibliography}
 
-/// A citation of `key`, an entry of the bibliography at `from`, or `typed`
-/// where the plate draws a bibliography without it.
-#let _qm-cite(key, form, suffix, from, typed) = context {
-  let drawn = query(bibliography).any(b => _qm-bibliographies.at(from) in b.sources)
+/// A citation of `key`, an entry of the bibliography, or `typed` where the
+/// plate does not draw it.
+#let _qm-cite(key, form, suffix, typed) = context {
+  let drawn = query(bibliography).any(b => _qm-bibliography in b.sources)
   if drawn { cite(label(key), form: form, supplement: suffix) } else { typed }
 }
 
@@ -416,7 +446,10 @@
   assert(entry != none or _qm-known-path(path),
     message: "ink: " + repr(path) + " is not a schema field address; expected a field name, an array element like \"refs.2\", a container property like \"classification.poc\", or a card path composed from the card's $path prefix")
   if std.type(entry) == function { return entry(..args) }
-  assert(args.pos().len() == 0 and args.named().len() == 0,
+  let patterned = args.pos().len() > 0 or args.named().len() > 0
+  assert(entry != none or not patterned,
+    message: "ink: a display pattern applies to a date, and the document holds none at " + repr(path))
+  assert(not patterned,
     message: "ink: a display pattern applies to a date address, and " + repr(path) + " is not one")
   entry
 }

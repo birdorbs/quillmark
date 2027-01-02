@@ -11,8 +11,9 @@ use crate::path::{DocPath, DocSeg};
 use crate::quill::{Shape, TITLE_KEY};
 use crate::value::{PathSegment, QuillValue};
 
+use super::BIBLIOGRAPHY_KEY;
 use super::fences::{UnclosedRoot, card_line_for, scan_sections};
-use super::meta::{extract_meta_items, meta_key, yaml_type_name};
+use super::meta::{extract_meta_items, meta_key, read_bibliography, yaml_type_name};
 use super::payload::{Payload, PayloadItem, TITLE_FIELD, as_title, is_broken};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
@@ -137,8 +138,8 @@ fn title_source(title: &str) -> String {
 /// The title a [`title_source`] reads as.
 pub(super) struct ReadTitle {
     pub(super) title: Content,
-    /// Whether the line named a label, which a title has none of.
-    labelled: bool,
+    label: Option<String>,
+    unnumbered: bool,
     /// What one line cannot hold and keeps as text.
     kept_as_text: Vec<ImportWarning>,
 }
@@ -148,10 +149,12 @@ pub(super) struct ReadTitle {
 pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
     use quillmark_content::model::{BlockKind, HARD_BREAK, ISLAND_SLOT, IslandType};
     let kind = std::mem::replace(&mut heading.blocks[0].kind, BlockKind::Para);
-    let labelled = matches!(
-        kind,
-        BlockKind::Heading { label, unnumbered, .. } if label.is_some() || unnumbered
-    );
+    let (label, unnumbered) = match kind {
+        BlockKind::Heading {
+            label, unnumbered, ..
+        } => (label, unnumbered),
+        _ => (None, false),
+    };
     let prop = |props: &serde_json::Value, key: &str| {
         let text = props[key].as_str().unwrap_or_default();
         text.replace(['\n', HARD_BREAK, ISLAND_SLOT], " ")
@@ -206,13 +209,14 @@ pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
     .collect();
     ReadTitle {
         title: heading,
-        labelled,
+        label,
+        unnumbered,
         kept_as_text,
     }
 }
 
-/// Set `payload`'s title: `line`'s, a title as its `#` line writes it, or the
-/// one its block's `title` field holds, which is warned as such.
+/// Set `payload`'s title and label: `line`'s, a title as its `#` line writes
+/// it, or those its block's `title` field holds, which is warned as such.
 fn read_title(
     payload: &mut Payload,
     line: Option<&str>,
@@ -222,23 +226,34 @@ fn read_title(
 ) -> Result<Option<String>, ParseError> {
     let in_block = payload.get(TITLE_FIELD).cloned();
     let path = at.title().to_string();
+    let composable = matches!(at.segs().last(), Some(DocSeg::Card { .. }));
+    let mut label = None;
     let mut read = |text: &str| -> Result<_, ParseError> {
         let source = title_source(text);
         let heading = import_at(&source, &at.title(), import, warnings)?;
         let read = title_of_heading(heading);
-        if read.labelled {
+        let dropped = match read.label {
+            Some(held) if composable => {
+                label = Some(held);
+                None
+            }
+            Some(_) => Some("a label on the document's title line is dropped"),
+            None => None,
+        };
+        let dropped = dropped.or(read
+            .unnumbered
+            .then_some("`.unnumbered` on a title's `#` line is dropped"));
+        if let Some(message) = dropped {
             warnings.push(
-                Diagnostic::new(
-                    Severity::Warning,
-                    "a label on a title's `#` line is dropped".to_string(),
-                )
-                .with_code("parse::card_line_label".to_string())
-                .with_path(path.clone())
-                .with_hint(
-                    "Only a heading in the text takes a label. Remove the `{…}`, or escape it as \
-                     `\\{…}` to print it."
-                        .to_string(),
-                ),
+                Diagnostic::new(Severity::Warning, message.to_string())
+                    .with_code("parse::card_line_label".to_string())
+                    .with_path(path.clone())
+                    .with_hint(
+                        "A card's line takes a label, `# <kind> :: <title> {#label}`, and nothing \
+                         else in braces. The document's takes none. Remove it, or escape it as \
+                         `\\{…}` to print it."
+                            .to_string(),
+                    ),
             );
         }
         warnings.extend(super::dropped_constructs(
@@ -266,6 +281,7 @@ fn read_title(
         }
         None => on_line,
     };
+    payload.set_label(label);
     let source = match on_line {
         Some((title, source)) => {
             payload.remove(TITLE_FIELD);
@@ -283,7 +299,11 @@ fn read_title(
             .iter()
             .any(|item| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD));
         let title = payload.title().map_or("<title>".to_string(), |title| {
-            super::emit::on_title_line(title, quillmark_content::markdown::to_markdown)
+            super::emit::on_title_line(
+                title,
+                payload.label(),
+                quillmark_content::markdown::to_markdown,
+            )
         });
         let written = match at.segs().last() {
             Some(DocSeg::Card {
@@ -365,6 +385,8 @@ pub(super) struct MetadataBlock {
     pub(super) yaml_value: Option<serde_json::Value>, // Parsed YAML payload as JSON
     /// Typed `$` system-metadata payload items in source order.
     pub(super) meta_items: Vec<PayloadItem>,
+    /// What the block holds under [`BIBLIOGRAPHY_KEY`].
+    pub(super) bibliography: Option<serde_json::Value>,
     /// Pre-scan items (comments + field keys) in source order.
     pub(super) pre_items: Vec<PreItem>,
     /// Pre-scan nested comments (with structural paths).
@@ -438,8 +460,8 @@ pub(super) fn build_block(
         }
     }
     let content = content.to_string();
-    let (meta, mut yaml_value) = if content.is_empty() {
-        (Vec::new(), None)
+    let (meta, bibliography, mut yaml_value) = if content.is_empty() {
+        (Vec::new(), None, None)
     } else {
         let mut parsed = match crate::value::parse_yaml::<serde_json::Value>(&content) {
             Ok(parsed) => parsed,
@@ -461,8 +483,11 @@ pub(super) fn build_block(
             }
         };
         refuse_line_keys(&parsed, line)?;
+        let bibliography = parsed
+            .as_object_mut()
+            .and_then(|map| map.shift_remove(BIBLIOGRAPHY_KEY));
         let meta = extract_meta_items(&mut parsed)?;
-        (meta, Some(parsed))
+        (meta, bibliography, Some(parsed))
     };
 
     // Field-count check (spec §8), after `$`-key extraction so the bound is on
@@ -536,6 +561,7 @@ pub(super) fn build_block(
         start: block_start,
         yaml_value,
         meta_items: meta,
+        bibliography,
         pre_items: pre.items,
         pre_nested_comments: pre.nested_comments,
         unsupported_tags: pre.unsupported_tags,
@@ -611,6 +637,7 @@ pub(super) fn decompose_with_warnings(
 
     let scan = scan_sections(markdown)?;
     let mut warnings = scan.warnings;
+    let mut bibliography = None;
     if scan.sections.is_empty() {
         return Err(crate::error::ParseError::MissingQuill(
             missing_root_message(markdown, scan.unclosed_root.as_ref()),
@@ -628,6 +655,9 @@ pub(super) fn decompose_with_warnings(
         let mut payload = Payload::new();
         if let Some(mut block) = section.block {
             let mapping = payload_mapping(markdown, &mut block)?;
+            if let Some(value) = block.bibliography.take() {
+                bibliography = read_bibliography(value, section.kind.as_deref())?;
+            }
             check_meta(&block.meta_items, &mapping, section.kind.as_deref())?;
             warnings.extend(tag_warnings(&at, &block));
             payload = build_payload(
@@ -659,6 +689,7 @@ pub(super) fn decompose_with_warnings(
         Document {
             document_card,
             cards,
+            bibliography: bibliography.filter(|text| !text.trim().is_empty()),
         },
         warnings,
         sources,
@@ -763,16 +794,22 @@ fn build_payload(
     }
 
     let mut items: Vec<PayloadItem> = Vec::new();
+    // Whether the key above holds no item here, so that a comment beside it
+    // would read as the item above's.
+    let mut keyless = false;
 
     for item in pre_items {
         match item {
             PreItem::Comment { text, inline } => {
+                let inline = inline && !std::mem::take(&mut keyless);
                 items.push(PayloadItem::Comment { text, inline });
             }
             PreItem::Field { key } => {
+                keyless = false;
                 if key.starts_with('$') {
-                    if let Some(meta) = take_meta_item(&mut typed, &key) {
-                        items.push(meta);
+                    match take_meta_item(&mut typed, &key) {
+                        Some(meta) => items.push(meta),
+                        None => keyless = true,
                     }
                     continue;
                 }

@@ -42,7 +42,7 @@ pub fn blank(field: &FieldSchema) -> QuillValue {
         },
         FieldType::Integer | FieldType::Number => json!(0),
         FieldType::Boolean => json!(false),
-        // The empty content, not `""`: the seam carries canonical Content-JSON.
+        // The empty content, not `""`: the plate's JSON carries canonical Content-JSON.
         // It is single-`Para`, so it is one line and plain.
         FieldType::RichText { .. } => quillmark_content::model::Content::empty().to_value(),
         FieldType::Text { .. } => {

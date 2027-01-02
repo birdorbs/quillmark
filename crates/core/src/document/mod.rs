@@ -657,8 +657,8 @@ pub use anchors::AnchorSelector;
 pub use base::{HASH_TAG, StaleBase, content_hash, value_hash};
 pub use dto::{
     STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0, STORAGE_V0_134_0, STORAGE_V0_135_0,
-    STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0, StorageError, StoredDocument,
-    peek_storage_version,
+    STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0, STORAGE_V0_157_0, StorageError,
+    StoredDocument, peek_storage_version,
 };
 pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};
@@ -690,7 +690,9 @@ pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
 \u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF. Write `<card_kind>` exactly as the quill declares it, in lowercase.
 \u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`. Never put `---` around fields.
 \u{2022} Headings in a body or a richtext value run from `#`, the largest, to `######`. Only a `#` line with `<card_kind> ::` opens a card: any other is a heading, and what follows it stays in the card it stands in. In a title, and in a heading that is not a card, write `::` as `\\::`.
-\u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
+\u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`, `$bibliography`. User fields use lowercase snake_case.
+\u{2022} The works a document cites go under `$bibliography: |` in the first block, as BibTeX, and `[@key]` in the text cites one.
+\u{2022} To refer to a card or a heading, end its line with a label, `# <card_kind> :: <title> {#sec:methods}`, and write `[@sec:methods]` in the text of any card. A label is letters and digits with a single `:`, `-`, `_` or `.` between them, unique in the document.
 \u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
 \u{2022} Show code in prose with a backtick fence (```), not `~~~`. Right below a `#` line a backtick `yaml` block is that line's fields, so put a sentence above a YAML sample there.
 \u{2022} A blank or null value (`field:`, `field: null`, `field: ~`) is the same as omitting the field: it falls back to the field's default, else its blank. `field: \"\"` is kept as written, an explicit empty value.
@@ -790,7 +792,7 @@ impl Card {
 
     /// Opaque `$ext` map for out-of-band extension data (UI editor state,
     /// agent annotations, …). Carried through Markdown and storage DTO
-    /// round-trips; never emitted into the plate JSON backends consume.
+    /// round-trips; never emitted into the plate backends read.
     pub fn ext(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
         self.payload.ext()
     }
@@ -799,6 +801,12 @@ impl Card {
     /// that declares no title still carries one, for whoever reads the document.
     pub fn title(&self) -> Option<Content> {
         self.payload.title()
+    }
+
+    /// The [label](quillmark_content::attrs::is_label) a reference in any card
+    /// names this one by, `None` where it has none and on the document card.
+    pub fn label(&self) -> Option<&str> {
+        self.payload.label()
     }
 
     /// The title rendered back to its markdown projection, on one line.
@@ -975,16 +983,32 @@ impl Serialize for SeedOverlay {
     }
 }
 
+/// The name an authoring document writes a card's label under.
+pub const LABEL_FIELD: &str = "label";
+
+/// The key the plate JSON holds a card's label under.
+pub const LABEL_KEY: &str = "$label";
+
+/// The key a document's bibliography is written under, in its markdown and in
+/// the plate.
+pub const BIBLIOGRAPHY_KEY: &str = "$bibliography";
+
+/// The name a document's bibliography is addressed by.
+pub const BIBLIOGRAPHY_FIELD: &str = "bibliography";
+
 /// A fully-parsed Quillmark document. Serde routes through [`StoredDocument`].
 ///
 /// Parse-time warnings are *not* document state: they ride out-of-band on
 /// [`Parsed`] from [`Document::parse`], the single owner. Equality and the
-/// storage DTO therefore cover only structural content (the document card and `cards`).
+/// storage DTO therefore cover only structural content (the document card, `cards` and
+/// the bibliography).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(into = "StoredDocument", try_from = "StoredDocument")]
 pub struct Document {
     document_card: Card,
     cards: Vec<Card>,
+    /// Never blank: a blank one is none.
+    bibliography: Option<String>,
 }
 
 impl Document {
@@ -1002,6 +1026,7 @@ impl Document {
         Self {
             document_card: Card::from_parts(payload, Content::empty()),
             cards: Vec::new(),
+            bibliography: None,
         }
     }
 
@@ -1016,7 +1041,11 @@ impl Document {
     /// `TryFrom<StoredDocument>` for external data, which checks all three and
     /// returns `StorageError::Malformed`), and a placed card is reachable only
     /// as a [`CardMut`], which carries no whole-card assignment.
-    pub(crate) fn from_parts(document_card: Card, mut cards: Vec<Card>) -> Self {
+    pub(crate) fn from_parts(
+        document_card: Card,
+        mut cards: Vec<Card>,
+        bibliography: Option<String>,
+    ) -> Self {
         debug_assert!(
             document_card.quill().is_some(),
             "document card must carry `$quill`"
@@ -1037,6 +1066,7 @@ impl Document {
         Self {
             document_card,
             cards,
+            bibliography: bibliography.filter(|text| !text.trim().is_empty()),
         }
     }
 
@@ -1091,6 +1121,34 @@ impl Document {
 
     pub fn document_card_mut(&mut self) -> CardMut<'_> {
         CardMut::new(&mut self.document_card)
+    }
+
+    /// The works the document cites, as BibTeX source: `$bibliography` in its
+    /// markdown. `None` where it has none, a blank one included.
+    pub fn bibliography(&self) -> Option<&str> {
+        self.bibliography.as_deref()
+    }
+
+    /// Replace the [`bibliography`](Self::bibliography), or remove it with
+    /// `None` or blank text. The text is stored as given.
+    ///
+    /// A `base` is the hash the writer read,
+    /// [`bibliography_hash`](Self::bibliography_hash): a bibliography that
+    /// hashes otherwise refuses the write with [`EditError::StaleBase`].
+    pub fn set_bibliography(
+        &mut self,
+        text: Option<&str>,
+        base: Option<&str>,
+    ) -> Result<(), EditError> {
+        base::check_base(
+            base,
+            || Ok(self.bibliography_hash()),
+            Some(BIBLIOGRAPHY_FIELD),
+        )?;
+        self.bibliography = text
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_string);
+        Ok(())
     }
 
     /// The root block's `$quill` reference, which parse validates present.
@@ -1155,84 +1213,5 @@ impl Document {
 
     pub(crate) fn cards_vec_mut(&mut self) -> &mut Vec<Card> {
         &mut self.cards
-    }
-
-    /// Serialize to the JSON wire shape consumed by backend plates. This is
-    /// the **only** place in `quillmark-core` that produces this shape:
-    ///
-    /// ```json
-    /// {
-    ///   "$quill": "<ref>",
-    ///   "$body": { "text": "…", "blocks": [...], "containers": [...], "marks": [...], "islands": [...] },
-    ///   "$cards": [{ "$kind": "<tag>", "$body": <content>, "<field>": <value>, ... }],
-    ///   "<field>": <value>, ...
-    /// }
-    /// ```
-    ///
-    /// `$body` (global and per-card) is canonical Content-JSON: the content as
-    /// a nested object, not a markdown string. Richtext payload fields likewise
-    /// cross as content objects (committed at coercion time).
-    ///
-    /// `$`-prefixed keys carry document-level metadata (quill ref, body
-    /// text, card list, card kind). User payload fields stay flat at the
-    /// root: they cannot collide with `$` keys because user field names are
-    /// never `$`-prefixed (they match `[A-Za-z_][A-Za-z0-9_]*`).
-    ///
-    /// Body presence is the caller's decision: the root carries `$body` iff
-    /// `document_body`, and card *i* iff `card_bodies` is `None` (all present) or
-    /// `card_bodies[i]` holds. The schema-gated render plate
-    /// (`QuillConfig::compile_data`) passes the body-enabled bit it already
-    /// resolved per card, so a card whose kind enables no body carries no
-    /// `$body`, and the decision is never re-derived from the serialized plate.
-    /// `Document` stays schema-free: it receives the decision, not a schema.
-    pub(crate) fn to_plate_json_gated(
-        &self,
-        document_body: bool,
-        card_bodies: Option<&[bool]>,
-    ) -> serde_json::Value {
-        let mut map = serde_json::Map::new();
-
-        map.insert(
-            "$quill".to_string(),
-            serde_json::Value::String(self.quill_reference().to_string()),
-        );
-
-        // The seam carries the body as canonical Content-JSON: a nested content
-        // object, byte-identical to `to_canonical_json`, never a lossy markdown
-        // string. The markdown projection is `body_markdown`.
-        if document_body {
-            map.insert("$body".to_string(), self.document_card.body().to_value());
-        }
-
-        let cards_array: Vec<serde_json::Value> = self
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, card)| {
-                let mut card_map = serde_json::Map::new();
-                if let Some(kind) = card.kind() {
-                    card_map.insert(
-                        "$kind".to_string(),
-                        serde_json::Value::String(kind.to_string()),
-                    );
-                }
-                // `$body` iff the caller's schema defines a body for this card.
-                if card_bodies.map_or(true, |f| f.get(i).copied().unwrap_or(true)) {
-                    card_map.insert("$body".to_string(), card.body().to_value());
-                }
-                for (key, value) in card.payload.iter() {
-                    card_map.insert(key.clone(), value.as_json().clone());
-                }
-                serde_json::Value::Object(card_map)
-            })
-            .collect();
-
-        map.insert("$cards".to_string(), serde_json::Value::Array(cards_array));
-
-        for (key, value) in self.document_card.payload.iter() {
-            map.insert(key.clone(), value.as_json().clone());
-        }
-
-        serde_json::Value::Object(map)
     }
 }

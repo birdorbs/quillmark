@@ -40,7 +40,7 @@ Quillmark checks each value against the quill's fields, then lays out the pages.
 | Layout | Produces | Holds |
 |---|---|---|
 | [A plate, in Typst](../quills/typst-backend.md) | PDF, Word, SVG and PNG | Fields, formatted text and cards |
-| [An existing PDF form](../quills/acroform-backend.md) | That form, filled in, as PDF | Fields only |
+| [An existing PDF form](../quills/acroform-backend.md) | That form, filled in, as PDF and PNG | Fields only |
 
 ## Terms
 

@@ -155,8 +155,10 @@ fn a_title_line_reads_as_one_line_of_text() {
 }
 
 #[test]
-fn a_label_on_a_title_line_drops_and_warns() {
-    let parsed = parsed(&format!("# Hi {{#top}}\n\n{ROOT}\n# note :: N {{#n}}\n"));
+fn what_a_title_line_does_not_take_drops_and_warns() {
+    let parsed = parsed(&format!(
+        "# Hi {{#top}}\n\n{ROOT}\n# note :: N {{#n .unnumbered}}\n"
+    ));
     assert_eq!(
         warned(&parsed),
         [
@@ -167,6 +169,8 @@ fn a_label_on_a_title_line_drops_and_warns() {
     let doc = parsed.document;
     assert_eq!(doc.document_card().title().unwrap().text, "Hi");
     assert_eq!(doc.cards()[0].title().unwrap().text, "N");
+    assert_eq!(doc.cards()[0].label(), Some("n"));
+    assert_eq!(doc.document_card().label(), None);
 }
 
 /// A `title` in a block is read, and warned, and a `#` line's wins over it.

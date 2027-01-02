@@ -6,15 +6,15 @@ use indexmap::IndexMap;
 
 use super::formats::{DATE_PATTERN, DATETIME_PATTERN};
 use super::{
-    CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY, VARIANT_DISCRIMINANT_KEY,
+    BibliographySchema, CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY,
+    VARIANT_DISCRIMINANT_KEY,
 };
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, LABEL_FIELD, TITLE_FIELD};
 use crate::value::QuillValue;
 
 /// The `contentMediaType` marking a richtext field in the transform schema. The
-/// value crossing the seam for such a field is canonical Content-JSON (an
-/// object), not a string: backends classify on this media type to lower the
-/// content rather than a scalar.
+/// value the plate's JSON holds for such a field is canonical Content-JSON (an
+/// object), not a string.
 pub const CONTENT_MEDIA_TYPE: &str = "application/quillmark-content+json";
 
 /// Transform-schema keyword carrying a `text` or `richtext` field's `shape:`
@@ -31,8 +31,8 @@ pub const QUILLMARK_MAX_ITEMS_KEY: &str = "quillmark:maxItems";
 pub const QUILLMARK_MAX_LENGTH_KEY: &str = "quillmark:maxLength";
 
 /// Transform-schema keyword marking a `text` field: the literal-codec
-/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`], so backends
-/// lower it identically; this annotation only tells editors to mount a
+/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`]; this
+/// annotation tells editors to mount a
 /// formatting-free surface and to author/project through the literal codec.
 pub const QUILLMARK_PLAIN_KEY: &str = "quillmark:plain";
 
@@ -43,12 +43,6 @@ pub const QUILLMARK_BLANK_TITLE_KEY: &str = "quillmark:blank_title";
 
 /// Transform-schema keyword carrying a `matrix`'s roster, its `[id, title]`
 /// pairs in declaration order: the vocabulary a plate prints, held or not.
-///
-/// It also fixes the key order a held value lowers in. The backend's dictionary
-/// keys sort, so a reorder-only update rebuilds byte-identical source; this
-/// order is a property of the schema rather than of the data, so honoring it
-/// costs that nothing. The keys it does not name, an open matrix's added items,
-/// trail it sorted.
 pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 
 /// Transform-schema keyword marking an `image` field: an object of an
@@ -57,9 +51,8 @@ pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 /// cells.
 pub const QUILLMARK_IMAGE_KEY: &str = "quillmark:image";
 
-/// Transform-schema keyword marking a `bibliography` field: a string of BibTeX
-/// source, which a backend hands its plate as a file and an editor offers a
-/// reference picker for.
+/// Transform-schema keyword marking the document's bibliography: a string of
+/// BibTeX source, which a backend hands its plate as a file.
 pub const QUILLMARK_BIBLIOGRAPHY_KEY: &str = "quillmark:bibliography";
 
 /// The `{type: string, enum: ["", …]}` an enum projects to: a plain enum's own
@@ -96,8 +89,9 @@ fn discriminant_schema(field: &FieldSchema) -> serde_json::Value {
 /// documents [`build_transform_schema`] describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaCodec {
-    /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: the plate
-    /// seam backends lower, with `$title` and `$body` among a card's properties and each
+    /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: what
+    /// [`compile_data`](QuillConfig::compile_data) answers, with `$title` and `$body` among a card's properties,
+    /// `$bibliography` among the document's and each
     /// kind under `$defs` as `<kind>_card`.
     Content,
     /// Each leaf as its codec's text, `richtext` Markdown marked
@@ -133,8 +127,8 @@ pub const AUTHORING_KIND_KEY: &str = "kind";
 /// `Quill::validate`'s `validation::body_disabled` warning.
 ///
 /// Under [`SchemaCodec::Text`] it describes the authoring document instead:
-/// `{title, fields, body, cards: [{kind, title, fields, body}]}`, `title` under
-/// `fields` where the kind declares a field of that name, each card kind a `$defs`
+/// `{title, fields, body, bibliography, cards: [{kind, title, label, fields, body}]}`, `title`
+/// under `fields` where the kind declares a field of that name, each card kind a `$defs`
 /// entry the `cards` items select by `kind`.
 pub fn build_transform_schema(config: &QuillConfig, codec: SchemaCodec) -> QuillValue {
     QuillValue::from_json(match codec {
@@ -176,11 +170,31 @@ fn content_envelope(config: &QuillConfig) -> serde_json::Value {
             )
         })
         .collect();
+    let mut document = properties(&config.document);
+    if config.bibliography.is_some() {
+        document.insert(BIBLIOGRAPHY_KEY.to_string(), bibliography_schema(None));
+    }
     serde_json::json!({
         "type": "object",
-        "properties": properties(&config.document),
+        "properties": document,
         "$defs": defs,
     })
+}
+
+/// The document's bibliography, under `declared`'s description and example.
+fn bibliography_schema(declared: Option<&BibliographySchema>) -> serde_json::Value {
+    let mut schema = serde_json::Map::new();
+    label(
+        &mut schema,
+        None,
+        declared.and_then(|b| b.description.as_deref()),
+    );
+    schema.insert("type".to_string(), serde_json::json!(["string", "null"]));
+    schema.insert(QUILLMARK_BIBLIOGRAPHY_KEY.to_string(), true.into());
+    if let Some(example) = declared.and_then(|b| b.example.as_deref()) {
+        schema.insert("examples".to_string(), serde_json::json!([example]));
+    }
+    schema.into()
 }
 
 fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
@@ -206,6 +220,13 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     } else {
         serde_json::json!({ "type": ["array", "null"], "items": { "oneOf": kinds } })
     };
+    properties.insert(
+        BIBLIOGRAPHY_FIELD.to_string(),
+        match &config.bibliography {
+            Some(declared) => bibliography_schema(Some(declared)),
+            None => serde_json::json!({ "type": ["string", "null"], "maxLength": 0 }),
+        },
+    );
     properties.insert("cards".to_string(), cards);
     root.insert("properties".to_string(), properties.into());
     root.insert("additionalProperties".to_string(), false.into());
@@ -235,6 +256,10 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
         AUTHORING_KIND_KEY.to_string(),
         serde_json::json!({ "const": card.name }),
     );
+    properties.insert(
+        LABEL_FIELD.to_string(),
+        serde_json::json!({ "description": LABEL, "type": ["string", "null"] }),
+    );
     properties.extend(authoring_card_properties(card));
     schema.insert("properties".to_string(), properties.into());
     schema.insert(
@@ -244,6 +269,8 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     schema.insert("additionalProperties".to_string(), false.into());
     serde_json::Value::Object(schema)
 }
+
+const LABEL: &str = "A name such as `sec:methods`, unique in the document, that `[@sec:methods]` in any text refers to this card by.";
 
 /// The description of a title no kind describes.
 const UNPRINTED_TITLE: &str = "A name for its writers, which the document does not print.";
@@ -438,7 +465,7 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         if codec == SchemaCodec::Text {
             return variant_union(field, variants);
         }
-        // A variant-bearing enum crosses the plate seam as the container it
+        // A variant-bearing enum stands in the plate's JSON as the container it
         // rests as, every world's fields flattened beside the discriminant: at
         // schema time there is no live world, so the union is the only
         // projection available.
@@ -469,12 +496,6 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         FieldType::RichText { shape } | FieldType::Text { shape } => {
             let plain = matches!(field.r#type, FieldType::Text { .. });
             match codec {
-                // The content crosses the seam as a JSON object (canonical
-                // Content-JSON), not a string; `type: object` + the content
-                // media type is how a backend classifies it to lower the
-                // content. Text rides the same type, so a backend lowers it
-                // identically; `quillmark:plain` tells editors to mount a
-                // formatting-free surface.
                 SchemaCodec::Content => {
                     schema.insert("type".to_string(), "object".into());
                     schema.insert("contentMediaType".to_string(), CONTENT_MEDIA_TYPE.into());
@@ -580,10 +601,6 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
             );
             schema.insert("required".to_string(), serde_json::json!(["src"]));
             close(&mut schema, codec);
-        }
-        FieldType::Bibliography => {
-            schema.insert("type".to_string(), "string".into());
-            schema.insert(QUILLMARK_BIBLIOGRAPHY_KEY.to_string(), true.into());
         }
         // Distinct markers for the two date types drive the Typst backend's
         // per-type lowering (3-component vs 6-component `datetime(..)`).

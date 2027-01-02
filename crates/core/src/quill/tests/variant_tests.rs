@@ -390,3 +390,36 @@ fn a_container_shaped_schema_literal_is_a_load_error() {
         diag.hint
     );
 }
+
+/// A quill supplies no images, and one under `variants:` is no exception.
+#[test]
+fn a_literal_naming_an_image_under_a_variant_is_refused() {
+    let refused = |seed: &str, example: &str| {
+        let yaml = format!(
+            r#"
+quill: {{ name: pictured, version: 0.1.0, backend: typst, description: x }}
+schema:
+  entry:
+{seed}    fields:
+      kind:
+        type: enum
+        values: [A, B]
+{example}        variants:
+          A:
+            photo: {{ type: image }}
+"#
+        );
+        let errors = QuillConfig::from_yaml_with_warnings(&yaml).expect_err("refused at load");
+        let codes = errors.into_iter().filter_map(|d| d.code);
+        codes.collect::<Vec<_>>()
+    };
+    const NAMED: &str = "{ value: A, photo: a.png }";
+    assert_eq!(
+        refused(&format!("    seed: {{ kind: {NAMED} }}\n"), ""),
+        ["quill::image_literal"]
+    );
+    assert_eq!(
+        refused("", &format!("        example: {NAMED}\n")),
+        ["quill::image_literal"]
+    );
+}

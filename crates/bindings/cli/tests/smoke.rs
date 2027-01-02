@@ -373,14 +373,14 @@ fn check_regions_reports_reach_and_fails_only_on_a_failed_render() {
     assert!(stderr.contains("PLATE FAILURE"), "{stderr}");
 }
 
-/// A plate that reads every card as its one declared kind fails on a misspelled
-/// `$kind`, and the warning naming the card prints ahead of the plate's error.
+/// A plate that needs a card fails where the only one's `$kind` is misspelled,
+/// and the warning naming the card prints ahead of the plate's error.
 #[test]
 fn a_failed_render_still_names_unclaimed_input() {
     let dir = typst_quill(
         "schema:\n  task:\n    fields:\n      title: { type: text }\n",
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
-         #for card in qm.data.at(\"$cards\") [#qm.ink(card, \"title\")]\n",
+         #qm.ink(qm.data.at(\"$cards\").first(), \"title\")\n",
     );
     let doc = dir.path().join("typo.md");
     std::fs::write(&doc, "~~~yaml\n$quill: q\n~~~\n\n# tsk :: Ship\n")

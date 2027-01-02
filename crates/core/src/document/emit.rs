@@ -21,7 +21,7 @@ use serde_saphyr::SerializerOptions;
 use super::fences::card_line_for;
 use super::payload::{Payload, PayloadItem, TITLE_FIELD};
 use super::prescan::NestedComment;
-use super::{Card, Document};
+use super::{BIBLIOGRAPHY_KEY, Card, Document};
 use crate::path::DocPath;
 use crate::value::PathSegment;
 
@@ -112,11 +112,18 @@ impl Document {
             self.document_card(),
             &DocPath::document(),
             anchors,
+            self.bibliography(),
         );
 
         for (i, card) in self.cards().iter().enumerate() {
             ensure_blank_above(&mut out);
-            emit_card(&mut out, card, &DocPath::card(card.kind(), i), anchors);
+            emit_card(
+                &mut out,
+                card,
+                &DocPath::card(card.kind(), i),
+                anchors,
+                None,
+            );
         }
 
         // The body projection carries no trailing newline; the emitted document
@@ -133,15 +140,23 @@ impl Document {
 /// line. An untitled document card writes no `#` line.
 /// A card of no fields writes no block, but where its text opens with code its
 /// card would read as one.
-fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Anchors>) {
+///
+/// A `bibliography` is the block's last entry, so a long one leaves the fields
+/// together at the top.
+fn emit_card(
+    out: &mut String,
+    card: &Card,
+    at: &DocPath,
+    anchors: Option<&Anchors>,
+    bibliography: Option<&str>,
+) {
     let spell = |content: &Content, path: DocPath| match anchors {
         None => quillmark_content::markdown::to_markdown(content),
         Some(anchors) => annotated(content, &path, anchors),
     };
-    let title = card
-        .title()
-        .map(|title| on_title_line(title, |title| spell(title, at.title())));
-    let title = title.as_deref();
+    let title = card.title().unwrap_or_else(Content::empty);
+    let title = on_title_line(title, card.label(), |title| spell(title, at.title()));
+    let title = Some(title.as_str()).filter(|title| !title.is_empty());
     let titled = title.is_some() || *at != DocPath::document();
     if let Some(kind) = card.kind().filter(|_| titled) {
         out.push_str(&card_line_for(kind, title));
@@ -150,6 +165,16 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
 
     let mut fields = String::new();
     emit_items(&mut fields, card.payload(), anchors.map(|a| (at, a)));
+    if let Some(text) = bibliography {
+        emit_field_at(
+            &mut fields,
+            BIBLIOGRAPHY_KEY,
+            &text.into(),
+            KeyPos::Line(0),
+            EmitCtx::EMPTY,
+            None,
+        );
+    }
     let body = spell(card.body(), at.body());
     if !fields.is_empty() || super::fences::opens_fields(&body) {
         ensure_blank_above(out);
@@ -162,10 +187,19 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
     }
 }
 
-/// `title` as its `#` line writes it, `spell` writing markdown. A heading's line
-/// holds what a title's does: its text, every closing `#` and `::` escaped.
-pub(super) fn on_title_line(mut title: Content, spell: impl Fn(&Content) -> String) -> String {
-    title.blocks[0].kind = quillmark_content::model::BlockKind::heading(1);
+/// `title` and `label` as their `#` line writes them, `spell` writing markdown.
+/// A heading's line holds what a title's does: its text, every closing `#` and
+/// `::` escaped.
+pub(super) fn on_title_line(
+    mut title: Content,
+    label: Option<&str>,
+    spell: impl Fn(&Content) -> String,
+) -> String {
+    title.blocks[0].kind = quillmark_content::model::BlockKind::Heading {
+        level: 1,
+        label: label.map(str::to_string),
+        unnumbered: false,
+    };
     let heading = spell(&title);
     let text = heading.trim_start_matches('#');
     text.strip_prefix(' ').unwrap_or(text).to_string()

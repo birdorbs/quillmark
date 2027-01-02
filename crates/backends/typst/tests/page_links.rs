@@ -2,6 +2,7 @@
 //! frames.
 
 use quillmark_core::link::{LinkTarget, PageLink};
+use quillmark_core::quill::Quill;
 use quillmark_core::session::LiveSession;
 
 mod common;
@@ -19,12 +20,16 @@ fn open(markdown: &str) -> LiveSession {
     open_plate(PLATE, markdown)
 }
 
+fn quill(plate: &str) -> Quill {
+    common::quill_with_plate(
+        &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
+        plate,
+    )
+}
+
 fn open_plate(plate: &str, markdown: &str) -> LiveSession {
     common::open(
-        &common::quill_with_plate(
-            &common::yaml("schema:\n  document:\n    body:\n    fields: {}\n"),
-            plate,
-        ),
+        &quill(plate),
         &serde_json::json!({ "$body": common::content(markdown) }),
     )
 }
@@ -87,16 +92,20 @@ fn a_reference_leads_to_its_target_after_an_edit_that_moves_it_alone() {
     let (from, page, near) = place(&session);
     assert_eq!((from, page), (0, 0));
 
-    let data = |n: usize| serde_json::json!({ "$body": common::content(&body(n)) });
-    session.update_data(&data(3)).expect("compiles");
+    let quill = quill(PLATE);
+    let doc = |n: usize| {
+        let data = serde_json::json!({ "$body": common::content(&body(n)) });
+        common::document(&quill, &data)
+    };
+    session.update(&doc(3)).expect("compiles");
     let (_, page, lower) = place(&session);
     assert_eq!(page, 0);
     assert!(lower < near, "y counts up from the foot: {lower} < {near}");
 
-    session.update_data(&data(12)).expect("compiles");
+    session.update(&doc(12)).expect("compiles");
     let (_, page, _) = place(&session);
     assert!(page > 0);
-    let change = session.update_data(&data(30)).expect("compiles");
+    let change = session.update(&doc(30)).expect("compiles");
     let (from, further, _) = place(&session);
     assert!(further > page);
     assert!(!change.dirty_pages.contains(&from), "{change:?}");

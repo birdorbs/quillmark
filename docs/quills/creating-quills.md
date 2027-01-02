@@ -29,6 +29,7 @@ schema:
     label: Letter
     description: A letter from one person to another.
     body:
+      description: Just your message, since the greeting and signature are added for you.
       example: |
         Head office has asked me to explain the thermostat. …
     fields:
@@ -45,7 +46,7 @@ schema:
         type: date
         default: today
         example: 2026-02-09
-        description: YYYY-MM-DD, or today to date the letter when it is rendered.
+        description: The date printed on the letter.
 ```
 
 - **`description`** is the help a writer reads beside the field.

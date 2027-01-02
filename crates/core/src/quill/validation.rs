@@ -403,6 +403,38 @@ fn yaml_scalar_type(value: &serde_json::Value) -> &'static str {
     }
 }
 
+/// `value` at `path` is not of `field`'s type.
+fn type_mismatch(
+    field: &FieldSchema,
+    value: &serde_json::Value,
+    path: &DocPath,
+    ctx: ValueContext,
+) -> ValidationError {
+    ValidationError::TypeMismatch {
+        path: path.to_string(),
+        expected: field.r#type.as_str().to_string(),
+        actual: yaml_scalar_type(value).to_string(),
+        source_token: verbatim_yaml_scalar(value),
+        // The `default:` token is a document-authoring aid ("omit the line and
+        // the default fills in"): meaningless when validating the schema's own
+        // literals.
+        default: field
+            .default
+            .as_ref()
+            .filter(|_| ctx.is_document())
+            .map(|d| verbatim_yaml_scalar(d.as_json())),
+    }
+}
+
+/// [`type_mismatch`] of a value a document holds.
+pub(crate) fn document_type_mismatch(
+    field: &FieldSchema,
+    value: &serde_json::Value,
+    path: &DocPath,
+) -> ValidationError {
+    type_mismatch(field, value, path, ValueContext::Document)
+}
+
 /// [`QuillConfig::validate_document`]'s errors, pushing onto `drops` one
 /// `parse::dropped_construct` per construct a `richtext` markdown string drops
 /// on the import the render floor runs, at the string's path.
@@ -569,7 +601,6 @@ fn validate_value(
             super::image::read(value.as_json()),
             super::image::ImageRead::Malformed
         ),
-        FieldType::Bibliography => value.as_str().is_some(),
         FieldType::Integer => value.as_json().is_i64(),
         FieldType::Number => value.as_json().is_number(),
         FieldType::Boolean => value.as_bool().is_some(),
@@ -760,20 +791,7 @@ fn validate_value(
     let unnamed_refusal = floor_refused && errors.is_empty();
 
     if (!type_valid || unnamed_refusal) && !format_error_already_reported {
-        errors.push(ValidationError::TypeMismatch {
-            path: path.to_string(),
-            expected: field.r#type.as_str().to_string(),
-            actual: yaml_scalar_type(value.as_json()).to_string(),
-            source_token: verbatim_yaml_scalar(value.as_json()),
-            // The `default:` token is a document-authoring aid ("omit the line
-            // and the default fills in"): meaningless when validating the
-            // schema's own literals.
-            default: field
-                .default
-                .as_ref()
-                .filter(|_| ctx.is_document())
-                .map(|d| verbatim_yaml_scalar(d.as_json())),
-        });
+        errors.push(type_mismatch(field, value.as_json(), path, ctx));
     }
 
     if type_valid {
@@ -841,17 +859,7 @@ fn validate_variant(
         });
         match scalar {
             Some(member) => check_member(&member, path, &mut errors),
-            None => errors.push(ValidationError::TypeMismatch {
-                path: path.to_string(),
-                expected: "enum".to_string(),
-                actual: yaml_scalar_type(json).to_string(),
-                source_token: verbatim_yaml_scalar(json),
-                default: field
-                    .default
-                    .as_ref()
-                    .filter(|_| ctx.is_document())
-                    .map(|d| verbatim_yaml_scalar(d.as_json())),
-            }),
+            None => errors.push(type_mismatch(field, json, path, ctx)),
         }
         return errors;
     };
@@ -1056,7 +1064,7 @@ schema:
         p.set_quill("test_quill".parse().unwrap());
         p.set_kind("document");
         let document_card = Card::from_parts(p, quillmark_content::model::Content::empty());
-        Document::from_parts(document_card, cards)
+        Document::from_parts(document_card, cards, None)
     }
 
     fn has_error<F>(errors: &[ValidationError], predicate: F) -> bool

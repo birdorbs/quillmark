@@ -186,7 +186,7 @@ schema:
     const doc = blankDoc()
     const ed = quill.writer(doc)
     const receipt = ed.revise({}, 'New **body**.')
-    expect(Object.keys(receipt).sort()).toEqual(['applied', 'droppedAnchors', 'hash', 'minted', 'movedAnchors', 'warnings'])
+    expect(Object.keys(receipt).sort()).toEqual(['applied', 'droppedAnchors', 'hash', 'inverse', 'minted', 'movedAnchors', 'warnings'])
     expect(receipt.hash).toBe(doc.hashAt({}))
     expect(doc.toMarkdown({})).toBe('New **body**.')
     const { warnings } = ed.revise('subject', 'Q3 <kbd>**results**</kbd>')
@@ -204,9 +204,12 @@ schema:
     expect(mapPos(applied, 3, 'after').pos).toBe(3)
 
     ed.revise('memo', 'a 😀 \\*b\\*')
+    const literal = doc.read('memo')
     const memo = ed.revise('memo', 'a 😀 \\*b\\* c')
     expect(memo.applied.steps).toEqual([{ splice: { at: 10, delete: '', insert: ' c', removed: {} } }])
     expect(ed.revise('memo', 'a 😀 \\*b\\* c').applied.steps).toEqual([])
+    doc.apply('memo', memo.inverse, { base: memo.hash })
+    expect(doc.read('memo')).toEqual(literal)
 
     doc.apply({}, { steps: [{ anchor: { id: 'g', start: 14, end: 19 } }] })
     const [selector] = doc.anchorContexts()

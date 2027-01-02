@@ -183,8 +183,8 @@ proptest! {
 
     /// Every position a scalar is written at: a top-level field, a nested key,
     /// a sequence item, a sequence item's dash-line key and its next key, the
-    /// containers under those two, and `$ext`. `k`, a generated key, fills each
-    /// nested key position.
+    /// containers under those two, `$ext` and `$bibliography`. `k`, a generated
+    /// key, fills each nested key position.
     #[test]
     fn a_multi_line_string_round_trips_at_every_depth(
         text in arb_lines(),
@@ -206,6 +206,7 @@ proptest! {
         }
         let ext = json!({ "meta": { k.clone(): text } });
         doc.document_card_mut().payload_mut().set_ext(ext.as_object().unwrap().clone());
+        doc.set_bibliography(Some(&text), None).expect("no base to refuse");
 
         let emitted = doc.to_markdown();
         let back = Document::parse(&emitted)

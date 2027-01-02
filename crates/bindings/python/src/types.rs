@@ -543,7 +543,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_155_0
+        quillmark_core::document::STORAGE_V0_157_0
     }
 
     /// The Quillmark Markdown rules.
@@ -620,6 +620,29 @@ impl PyDocument {
     #[getter]
     fn quill_ref(&self) -> String {
         self.inner.quill_reference().to_string()
+    }
+
+    /// The works the document cites, as BibTeX source: `$bibliography` in its
+    /// markdown. `None` where it has none.
+    #[getter]
+    fn bibliography(&self) -> Option<&str> {
+        self.inner.bibliography()
+    }
+
+    /// The hash of the bibliography, the `base_hash` `set_bibliography` checks.
+    fn bibliography_hash(&self) -> String {
+        self.inner.bibliography_hash()
+    }
+
+    /// Replace the document's bibliography with BibTeX source, stored as given.
+    /// `None` or blank text removes it. `base_hash` is the hash the writer read
+    /// (`bibliography_hash`): a bibliography that hashes otherwise raises
+    /// `edit::stale_base` and is left unchanged.
+    #[pyo3(signature = (text, *, base_hash=None))]
+    fn set_bibliography(&mut self, text: Option<&str>, base_hash: Option<&str>) -> PyResult<()> {
+        self.inner
+            .set_bibliography(text, base_hash)
+            .map_err(|e| convert_edit_error(e, &quillmark_core::path::DocPath::document()))
     }
 
     /// Return a fresh `Document` handle with the same parsed state.
@@ -832,6 +855,16 @@ impl PyDocument {
         }
     }
 
+    /// Set the label a reference names `card` by, `{#label}` on its line; `None`
+    /// removes it. What is no label raises `edit::invalid_label`.
+    fn set_card_label(&mut self, card: CardSel, label: Option<&str>) -> PyResult<()> {
+        let target = Target::resolve(&self.inner, Some(card))?;
+        let index = target.index.expect("a named card is no document card");
+        self.inner
+            .set_card_label(index, label)
+            .map_err(|e| convert_edit_error(e, &target.base))
+    }
+
     /// Move the composable card at `from_idx` to `to_idx`. An index out of range
     /// raises `edit::index_out_of_range`.
     fn move_card(&mut self, from_idx: isize, to_idx: isize) -> PyResult<()> {
@@ -991,7 +1024,8 @@ impl PyDocument {
 
     /// **Apply** `change` to the value at `field` on `card`, all its steps or
     /// none, and return the receipt: `applied` (the change in its normalized
-    /// form, which `invert` undoes), `hash` (the next write's `base`),
+    /// form), `inverse` (the change that takes the value back, applied with
+    /// `hash` for its `base`), `hash` (the next write's `base`),
     /// `dropped_anchors`, `moved_anchors`, `warnings` and `minted`, each placeholder id the change gave a record mapped to the id
     /// the write minted. `base` is the hash the writer read
     /// (`hash_at`); pass it. A value that hashes otherwise raises
@@ -1443,7 +1477,8 @@ impl PyWriter {
     ///
     /// Returns the receipt a content write answers, as `Document.revise` does:
     /// `applied`, the change from the value before (a `text` field's is one
-    /// splice over its literal text); `hash`; `dropped_anchors` and
+    /// splice over its literal text); `inverse`, the change back to it;
+    /// `hash`; `dropped_anchors` and
     /// `moved_anchors`; `warnings`, the import's `parse::dropped_construct` as
     /// `Diagnostic` objects anchored at the value.
     ///
@@ -1998,7 +2033,7 @@ fn read_value_to_py<'py>(
 
 /// `CardWire`'s serde shape with the two divergences Python's surface owns: the
 /// top-level key is snake_case `payload_items`, and an absent `quill` / `title` /
-/// `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
+/// `label` / `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
 /// the WASM `Card` shape verbatim.
 fn card_to_pydict<'py>(
     py: Python<'py>,
@@ -2010,11 +2045,14 @@ fn card_to_pydict<'py>(
         return Err(PyValueError::new_err("card wire is not a JSON object"));
     };
 
-    // `CardWire` declares the four right after `kind` and `id`, so filling them
+    // `CardWire` declares the five right after `kind` and `id`, so filling them
     // left to right lands each at its own index and keeps one key order for
     // every card.
     let first = 1 + usize::from(map.contains_key("id"));
-    for (offset, key) in ["quill", "title", "ext", "seed"].into_iter().enumerate() {
+    for (offset, key) in ["quill", "title", "label", "ext", "seed"]
+        .into_iter()
+        .enumerate()
+    {
         if !map.contains_key(key) {
             map.shift_insert(first + offset, key.to_string(), serde_json::Value::Null);
         }

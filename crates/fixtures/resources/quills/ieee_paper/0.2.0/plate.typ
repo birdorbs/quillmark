@@ -13,7 +13,7 @@
   }),
   index-terms: d.index_terms,
   paper-size: if d.layout.paper_size == "a4" { "a4" } else { "us-letter" },
-  bibliography: if d.bibliography != none { bibliography(d.bibliography) },
+  bibliography: if d.at("$bibliography") != none { bibliography(d.at("$bibliography")) },
   figure-supplement: if d.layout.figure_supplement == "Figure" [Figure] else [Fig.],
 )
 #set table(inset: (x: 8pt, y: 4pt), stroke: (x, y) => if y <= 1 { (top: 0.5pt) },
@@ -22,9 +22,15 @@
 // A quote's body arrives as paragraphs, which the template would indent.
 #show quote.where(block: true): set par(first-line-indent: 0pt)
 
+// The template leaves the number off these, so a reference to one prints its title.
+#let unnumbered = ([Acknowledgment], [Acknowledgement], [Acknowledgments], [Acknowledgements])
+
 #for card in d.at("$cards", default: ()) {
   // PDF/UA-1 rejects an empty heading, so a section with a blank title prints its text alone.
-  if card.at("$title") != "" { heading(qm.ink(card, "$title")) }
+  if card.at("$title", default: "") != "" {
+    let title = qm.ink(card, "$title")
+    if title in unnumbered { heading(numbering: none, title) } else { heading(title) }
+  }
   parbreak()
   card.at("$body", default: none)
 }

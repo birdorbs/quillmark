@@ -1,5 +1,77 @@
 # Changelog
 
+## Unreleased
+
+Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
+
+**Quills**
+
+- feat(core)!: a field a quill's backend cannot render fails the load as `quill::field_unsupported`, with `backend`, `field` and `type` in its `args`. It replaces `quill::untypable_field`, `quill::image_unsupported` and `quill::open_matrix_unsupported`. A load lists every such field, where it listed the first of each sort
+- feat(typst)!: a plate no longer sees an undeclared key or a card of an undeclared kind, at any depth; both stay in the document and still warn as `validation::unknown_field` and `validation::unknown_card`. `qm.data.at("$cards")` is always present
+- feat(typst)!: a label on a card of an undeclared kind names nothing: a reference to it warns `ref::unresolved`, where it warned `ref::unprinted`, and a declared card with the same label takes the reference with no `label::duplicate`
+- fix(typst)!: a `shape: lines` value ends with its last line, where a line break and a paragraph break followed it, so what a plate prints next in the same paragraph joins that line. A value of one paragraph prints inside `par(..)` with no warning
+- feat(core): `quill::text_cut_by_comment` warns where a ` #` ends an unquoted `title`, `description` or `example` in `Quill.yaml`
+- feat(typst): `qm.warn(none, message)` warns about the document, at no field
+- fix(typst)!: `typst::missing_glyph` is one warning for each field, at the field's address, and one for the plate's own text, where it was one for the document. It leaves out a character another loaded font has
+- fix(typst): the hint of an unknown font family gives the name Typst files the quill's own font under, such as `text(font: "Figtree", weight: 600)` for Figtree SemiBold
+- fix(core): a mistyped value nested in an `example:` or a `default:` is named by its place, such as `[0].dishes[1].diet`
+- fix(typst): the hint of a link in a header or footer says that a bare URL is a link, and `qm.ink` with a date pattern says when the document holds no date at the address
+- fix(core)!: an `image` field under an enum's `variants:` draws, has a region and is named by `quill.references`, where it was skipped silently. A host supplies its attachment, and one it leaves out warns `image::missing`
+- fix(core)!: a card kind's `seed:` that names an image under `variants:` fails the load as `quill::image_literal`, as any other image in a `seed:` does. An `example:` that names one fails under that code, where it failed as `quill::example_type_mismatch`
+
+**Word export**
+
+- fix(docx): a hyphen in a `box` stays the hyphen typed, where it became U+2011 and a copied email address failed. Word may end a line there
+- fix(docx): text in a placed grid shows in the Word file, where its text box could cut it off (#3072)
+- fix(docx): a line break in letter-spaced text no longer raises `docx::probes_disabled`, which cost the whole Word file its structure (#3071). Nor does a rounding error in the check behind it
+
+**PDF forms**
+
+- fix(pdf): a filled box prints every Latin, Greek and Cyrillic letter, where "Łukasz Nguyễn" printed as "?ukasz Nguy?n". A value with a letter outside Windows-1252 embeds the glyphs it uses, and one with a CJK character or an emoji still prints `?` and warns
+- fix(pdf): a PDF viewer shows each box as Quillmark drew it until someone edits it, where many redrew every box on opening, at a size of their own. The file no longer sets `/NeedAppearances`, unless a value holds a character that prints as `?`: a tool that writes `/V` into a rendered form has to draw the box's appearance too, or set the flag
+- fix(pdf): a `qm.form-field` with `align: "center"` or `"right"` is drawn so, where only a viewer that redrew it justified it
+
+**JavaScript, Python and Rust**
+
+- feat(core)!: a Rust `Backend` answers `refuses` for each field, slot and card kind it cannot render, and a quill that declares one fails when a session opens
+- feat(core)!: a Rust `Compiler` reads `CompileInput::plate`, a typed `Plate`, where it read plate JSON from `data`, and `LiveSession::open` takes the `Document`
+- feat(core)!: `quill.compileData` answers exactly what a plate reads: undeclared keys and cards of undeclared kinds are left out, where it answered them
+- refactor(typst)!: `backend::invalid_date` is gone: a date reaches the Typst backend parsed, and one that will not parse fails validation as before
+
+## v0.157.0 - 2026-12-30
+
+Upgrade path: [0.156 → 0.157](docs/migrations/0.156-to-0.157.md). A document has one bibliography, which its quill declares as `bibliography:` on `document` and its file holds under `$bibliography`; the `bibliography` field type is gone. Every quill with such a field needs the change, released versions included, and a stored document that filled one keeps its BibTeX in the old field until you move it. A card takes a label, which a reference in any card names it by. Stored documents move to `quillmark/document@0.157.0`, so upgrade every reader of a store before any writer.
+
+**Documents**
+
+- feat(core)!: a document has one bibliography, a slot beside its title and body: `$bibliography` in the first block, `doc.bibliography` and `doc.setBibliography` in code, and `document.bibliography` as an address (#3178)
+- feat(core)!: `# section :: Method {#sec:method}` labels the card, and `@sec:method` in any card prints what its title prints as, such as "Section II". A reference names its own card's label ahead of the first in the document, so a document that repeats a label can print another number than it did (#3181)
+- feat(core): a reference to a card or a block the plate does not print draws as typed and warns `ref::unprinted` (#3181)
+- feat(core)!: a save writes `quillmark/document@0.157.0`, which a 0.156 build refuses, and `Document::hash` moves with the tag; every row 0.156 reads still loads (#3178)
+- fix(content): `<access@example.org>` links to `mailto:access@example.org`, where it linked to a relative path (#3168)
+
+**Quills**
+
+- feat(core)!: `bibliography:` on `document` declares the bibliography, and the plate reads it as `$bibliography`. A field of `type: bibliography` fails the load as `quill::field_parse_error`, whose hint is the slot (#3178)
+- feat(core)!: a card kind with no `body:` loads with no warning, and `quill::bodiless_card_kind` is gone (#3165)
+- fix(typst): `qm.ink` of a blank enum is `none`, where it was `[]` (#3170)
+- fix(typst): an unnumbered heading follows `set heading(offset: ..)` (#3169)
+- fix(typst): alt text a plate passes to `qm.image` answers `image::no_alt` (#3171)
+- fix(acroform): a check warns of an unknown `Form.yaml` key as `acroform::unknown_key` (#3172)
+
+**JavaScript, Python and Rust**
+
+- feat!: every content write's receipt carries `inverse`, the change that undoes it, and `invert` is gone (#3180)
+- feat: `card.label` and `doc.setCardLabel`, and `doc.bibliographyHash()`, with their equals in Python and Rust (#3178, #3181)
+
+**Word export**
+
+- fix(typst): Word export comes from quillmark-docx 1.2.3, which keeps a figure in a content-sized column on one line, a letterhead above a long table on its page, a negative list indent's marker hanging, and a row of unbreakable blocks whole (#3174, #3175, #3176, #3177)
+
+**Docs**
+
+- docs: conform a stored document before storing it again, and place what `qm.warn` returns (#3166, #3173)
+
 ## v0.156.0 - 2026-12-27
 
 Upgrade path: [0.155 → 0.156](docs/migrations/0.155-to-0.156.md). The main card is the document card: a quill declares `schema.document` where it declared `schema.main`, addresses start at `document`, and a document's title is written `# document :: Title`. A plain `#` in a text is an ordinary level 1 heading. A blank title prints nothing. Every quill needs the rename, released versions included. Stored documents stay `quillmark/document@0.155.0`, but a row stored before 0.155 that never set its title loses its quill's default for good if it is stored again without `quill.conform`, so conform each row as you load it.

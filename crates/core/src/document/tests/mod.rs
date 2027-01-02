@@ -1,11 +1,13 @@
 mod anchor_tests;
 mod assemble_tests;
 mod base_tests;
+mod bibliography_tests;
 mod card_line_tests;
 mod edit_tests;
 mod emit_tests;
 mod ext_tests;
 mod fence_conformance_tests;
+mod label_tests;
 mod legacy_table_tests;
 mod lossiness_tests;
 mod multibyte_tests;

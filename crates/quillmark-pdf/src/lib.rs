@@ -11,7 +11,7 @@
 
 mod appearance;
 mod error;
-mod metrics;
+mod face;
 mod reader;
 mod stamp;
 mod tag;
@@ -203,7 +203,8 @@ pub enum FieldType {
 
 /// The base-14 face a widget's value text is set in. Only the three families a
 /// viewer is required to have, so a `/DA` never names a font the document does
-/// not carry; embedding a face is the background's job.
+/// not carry. A value Windows-1252 cannot spell is drawn in an embedded face
+/// with the same advances.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FormFont {
     #[default]

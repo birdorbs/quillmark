@@ -60,6 +60,7 @@ Reading a stored content value.
 
 A document checked against its quill's schema.
 
+- `validation::bibliography_disabled`
 - `validation::body_disabled`
 - `validation::cardinality`
 - `validation::coercion_failed`
@@ -86,6 +87,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
+- `quill::bibliography_unsupported`
 - `quill::blank_key`: a `Quill.yaml` key written with no value.
 - `quill::blank_out_of_range`
 - `quill::body_unsupported`
@@ -117,12 +119,13 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_type_mismatch`
 - `quill::field_after_object`
 - `quill::field_parse_error`
+- `quill::field_unsupported`
 - `quill::image_literal`
-- `quill::image_unsupported`
 - `quill::implicit_group`
 - `quill::invalid_author`
 - `quill::invalid_backend`
 - `quill::invalid_backend_section`
+- `quill::invalid_bibliography`
 - `quill::invalid_body`
 - `quill::invalid_card_kinds`
 - `quill::invalid_card_name`
@@ -153,7 +156,6 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::nested_group_not_supported`
 - `quill::object_empty_properties`
 - `quill::object_missing_properties`
-- `quill::open_matrix_unsupported`
 - `quill::optional_default`
 - `quill::optional_namespace`
 - `quill::requires_unmet`
@@ -175,6 +177,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::seed_type_mismatch`
 - `quill::seed_unknown_field`
 - `quill::table_column_not_leaf`
+- `quill::text_cut_by_comment`: a ` #` ends an unquoted `title`, `description` or `example`.
 - `quill::title_on_items`
 - `quill::title_template`
 - `quill::title_unsupported`
@@ -183,7 +186,6 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::unknown_group`
 - `quill::unknown_key`
 - `quill::unknown_section`
-- `quill::untypable_field`
 - `quill::variant_empty`
 - `quill::variant_field_collision`
 - `quill::variant_placement`
@@ -210,6 +212,7 @@ A mutator or typed write the document refuses.
 - `edit::invalid_card_id`
 - `edit::invalid_field_name`
 - `edit::invalid_kind_name`
+- `edit::invalid_label`
 - `edit::invalid_payload`
 - `edit::reserved_kind`
 - `edit::root_only_entry`
@@ -240,7 +243,7 @@ Importing a document as JSON: a value that is not its shape. It carries no `path
 
 ## `label::`, `ref::`, `caption::` and `bibliography::`
 
-Warnings of a Typst render about labels, references, captions and bibliography fields. `Quill::validate` does not report them. An unresolved reference draws as it was typed.
+Warnings of a Typst render about labels, references, captions and the bibliography. `Quill::validate` does not report them. A reference that names nothing, or something the plate does not print, draws as it was typed.
 
 - `bibliography::duplicate_key`
 - `bibliography::invalid_entry`
@@ -250,6 +253,7 @@ Warnings of a Typst render about labels, references, captions and bibliography f
 - `label::duplicate`
 - `label::unread`
 - `ref::ambiguous`
+- `ref::unprinted`
 - `ref::unread`
 - `ref::unresolved`
 
@@ -281,7 +285,7 @@ Opening a Typst quill and compiling its plate.
 - `typst::text_overflow`: a `form-field` value its box cuts off, or shrinks too small to read.
 - `typst::type_error`
 - `typst::unclosed_region`
-- `typst::unencodable_text`: characters of a `form-field` value outside the field's font, drawn as `?`.
+- `typst::unencodable_text`: characters of a `form-field` value outside the form's fonts, printed as `?`.
 - `typst::unknown_font_family`
 - `typst::unknown_variable`
 - `typst::unsupported_tex`
@@ -349,10 +353,11 @@ Opening an `acroform` quill and binding `Form.yaml`.
 - `acroform::invalid_option`
 - `acroform::missing_form_pdf`
 - `acroform::missing_form_spec`
+- `acroform::png_encoding`
 - `acroform::stamped_parse_failed`
 - `acroform::text_overflow`: a value its box on the form cuts off, or shrinks too small to read.
 - `acroform::unbindable_field`
-- `acroform::unencodable_text`: characters outside the form's font, drawn as `?`.
+- `acroform::unencodable_text`: characters outside the form's fonts, printed as `?`.
 - `acroform::unknown_key`: a `Form.yaml` key Quillmark does not know, a warning `Engine::check` draws.
 
 ## `pdf::`
@@ -383,7 +388,6 @@ The render contract every backend shares.
 - `backend::declined_construct`
 - `backend::format_not_supported`
 - `backend::invalid_artifact_path`
-- `backend::invalid_date`
 - `backend::invalid_raster_scale`
 - `backend::page_index_out_of_bounds`
 - `backend::page_selection_not_supported`
@@ -453,6 +457,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `validation::held_stored` | — | code-determined |
 | `validation::format_violation` | `format` | structured |
 | `validation::unknown_card` | `allowed`, `card` | structured |
+| `validation::bibliography_disabled` | — | code-determined |
 | `validation::body_disabled` | `card` | structured |
 | `validation::unknown_field` | `field`, `suggestion`?, `container`?, `variant`? | structured |
 | `validation::coercion_failed` | `value`, `target` | structured, coarser |
@@ -481,6 +486,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `edit::invalid_card_id` | `id` | structured |
 | `edit::duplicate_card_id` | `id` | structured |
 | `edit::unknown_card_id` | `id` | structured |
+| `edit::invalid_label` | `label` | structured |
 | `edit::import` | — | fallback |
 | `edit::content_apply` | `reason`, `step`? | structured, coarser |
 | `edit::input_too_large` | `size`, `max` | structured |
@@ -517,6 +523,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `parse::invalid_structure` | — | fallback |
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
+| `quill::field_unsupported` | `backend`, `field`, `type` | structured, coarser |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
 | `image::damaged` | `key` | structured |
 | `image::invalid_key` | `key`, `scheme`? | structured |

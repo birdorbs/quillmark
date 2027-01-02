@@ -5,17 +5,19 @@ use indexmap::IndexMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::backend::{Backend, Declared, Refusal};
+use crate::document::BIBLIOGRAPHY_FIELD;
 use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
 use crate::value::QuillValue;
 
 use super::types::{
-    BODY_CARD_SCHEMA_KEYS, Shape, TITLE_CARD_SCHEMA_KEYS, TITLE_KEY, UI_CARD_SCHEMA_KEYS,
-    VARIANT_DISCRIMINANT_KEY,
+    BIBLIOGRAPHY_SCHEMA_KEYS, BODY_CARD_SCHEMA_KEYS, Shape, TITLE_CARD_SCHEMA_KEYS, TITLE_KEY,
+    UI_CARD_SCHEMA_KEYS, VARIANT_DISCRIMINANT_KEY,
 };
 use super::{
-    BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType, GroupRegistry,
-    TitleCardSchema, UiCardSchema,
+    BibliographySchema, BodyCardSchema, CardSchema, ChildStep, FieldLayout, FieldSchema, FieldType,
+    GroupRegistry, TitleCardSchema, UiCardSchema,
 };
 
 /// Where a field sits in the type tree. Every type nests at every depth; this
@@ -148,6 +150,9 @@ pub struct QuillConfig {
     pub description: String,
     /// The entry-point card schema: the `schema:` block's `document`.
     pub document: CardSchema,
+    /// The document's bibliography, `document.bibliography`. A slot of the
+    /// document that no card kind has, so no [`CardSchema`] holds it.
+    pub bibliography: Option<BibliographySchema>,
     /// Named, composable card-kind schemas: every entry of the `schema:`
     /// block but `document`.
     pub card_kinds: Vec<CardSchema>,
@@ -188,6 +193,7 @@ impl QuillConfig {
             name,
             description: String::new(),
             document,
+            bibliography: None,
             card_kinds: Vec::new(),
             backend,
             version,
@@ -202,7 +208,7 @@ impl QuillConfig {
 
 /// One card-schema block: an entry of the `schema:` block.
 /// It fixes the key set and each block's outer shape; `title`, `fields`, `ui`,
-/// `body`, and `seed` stay raw so their own parsers can report per-block
+/// `body`, `seed` and `bibliography` stay raw so their own parsers can report per-block
 /// diagnostics.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,9 +222,11 @@ struct CardSchemaDef {
     #[serde(default, deserialize_with = "present")]
     pub body: Option<serde_json::Value>,
     pub seed: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "present")]
+    pub bibliography: Option<serde_json::Value>,
 }
 
-/// A key written with no value, `body:` or `title:`, is `Some(Null)`: declared, not absent.
+/// A key written with no value, `body:`, `title:` or `bibliography:`, is `Some(Null)`: declared, not absent.
 fn present<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<serde_json::Value>, D::Error> {
@@ -434,14 +442,18 @@ impl QuillConfig {
     /// fields and nested properties in declaration order, so a consumer walking
     /// the maps in key order renders the authored layout.
     pub fn schema(&self) -> serde_json::Value {
-        std::iter::once(&self.document)
+        let mut cards = std::iter::once(&self.document)
             .chain(&self.card_kinds)
             .map(|card| {
                 let value = serde_json::to_value(card).expect("CardSchema is always serializable");
                 (card.name.clone(), value)
             })
-            .collect::<serde_json::Map<_, _>>()
-            .into()
+            .collect::<serde_json::Map<_, _>>();
+        if let Some(bibliography) = &self.bibliography {
+            cards["document"][BIBLIOGRAPHY_FIELD] =
+                serde_json::to_value(bibliography).expect("the slot is always serializable");
+        }
+        cards.into()
     }
 
     /// Coerce the document card's user fields.
@@ -922,15 +934,6 @@ impl QuillConfig {
                     }
                 }
             }
-            FieldType::Bibliography => match (json_value.is_string(), mode) {
-                (true, _) | (_, Leniency::Render) => Ok(value.clone()),
-                _ => Err(CoercionError::uncoercible(
-                    path,
-                    json_value,
-                    "bibliography",
-                    "not a string of BibTeX source",
-                )),
-            },
             FieldType::Image => match super::image::read(json_value) {
                 super::image::ImageRead::Blank => Ok(value.clone()),
                 super::image::ImageRead::Answered(r)
@@ -1756,6 +1759,44 @@ impl QuillConfig {
         )
     }
 
+    /// Parse the document's `bibliography:`, which its bare key declares.
+    /// `fields` are the document's, none of which may share its address.
+    fn parse_bibliography(
+        value: Option<&serde_json::Value>,
+        fields: &IndexMap<String, FieldSchema>,
+        label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) -> Option<BibliographySchema> {
+        let value = value?;
+        if fields.contains_key(BIBLIOGRAPHY_FIELD) {
+            errors.push(
+                Diagnostic::new(
+                    Severity::Error,
+                    format!(
+                        "'{label}' declares `bibliography:` and a field of that name, which \
+                         would share the address `document.bibliography`."
+                    ),
+                )
+                .with_code("quill::reserved_field_name".to_string())
+                .with_hint("Remove the field, or rename it.".to_string()),
+            );
+        }
+        if value.is_null() {
+            return Some(BibliographySchema::default());
+        }
+        let parsed = Self::parse_section(
+            Some(value),
+            &format!("{label}.bibliography"),
+            "quill::invalid_bibliography",
+            &format!(
+                "Valid keys under 'bibliography' are: {}. The plate chooses the citation style.",
+                BIBLIOGRAPHY_SCHEMA_KEYS.join(", ")
+            ),
+            errors,
+        );
+        Some(parsed.unwrap_or_default())
+    }
+
     /// Validate a card's group registry and every card-level field's `ui.group`
     /// reference against it. Nested `ui.group` is already rejected upstream by
     /// [`validate_field_schema_shape`](Self::validate_field_schema_shape), so
@@ -2053,6 +2094,7 @@ impl QuillConfig {
         // config-space, not a document path; it rides the one serializer with
         // its prefix as an opaque head field.
         let owner_path = crate::path::DocPath::new().field(owner_label);
+        let owner = owner_path.to_string();
         for violation in validate_schema_literal(schema, value, &owner_path) {
             let diag = match &violation {
                 ValidationError::TypeMismatch {
@@ -2073,7 +2115,12 @@ impl QuillConfig {
                     // renders the original literal (so arrays/objects show their
                     // contents); a nested mismatch is always a scalar, whose
                     // verbatim token is already the full value.
-                    let preview = if path.as_str() == owner_label {
+                    let within = path.strip_prefix(owner.as_str()).unwrap_or_default();
+                    let at = match within {
+                        "" => String::new(),
+                        rest => format!(" at `{}`", rest.trim_start_matches('.')),
+                    };
+                    let preview = if within.is_empty() {
                         Self::literal_preview(value.as_json())
                     } else {
                         Self::truncate_preview(source_token)
@@ -2087,6 +2134,11 @@ impl QuillConfig {
                         format!(
                             "Write the {slot} as the discriminant alone ({slot}: {member}); \
                              a variant's own field carries its {slot} on that field."
+                        )
+                    } else if declared == "matrix" {
+                        format!(
+                            "Write the {slot} as a mapping of the members it ticks, such as \
+                             `{{ <member>: true }}`."
                         )
                     } else if actual == "number" || actual == "integer" {
                         let schema_type = if actual == "integer" {
@@ -2119,7 +2171,7 @@ impl QuillConfig {
                     Diagnostic::new(
                         Severity::Error,
                         format!(
-                            "{owner_label} declares type '{declared}' but {slot} is {display_actual} ({preview})."
+                            "{owner_label} declares type '{declared}'{at} but {slot} is {display_actual} ({preview})."
                         ),
                     )
                     .with_code(slot.code("quill::default_type_mismatch"))
@@ -2338,9 +2390,9 @@ impl QuillConfig {
         match serde_json::from_value::<CardSchemaDef>(value.clone()) {
             Ok(def) => {
                 for (key, value) in value.as_object().into_iter().flatten() {
-                    // A bare `body:` declares the body, and a bare `title:` the
-                    // title.
-                    if value.is_null() && key != "body" && key != "title" {
+                    // Each of these is declared by its bare key.
+                    let bare = matches!(key.as_str(), "body" | "title" | BIBLIOGRAPHY_FIELD);
+                    if value.is_null() && !bare {
                         errors.push(blank_key(&format!("{label}.{key}")));
                     }
                 }
@@ -2849,6 +2901,8 @@ impl QuillConfig {
             }
         };
 
+        warnings.extend(super::cut_text::warnings(yaml_content));
+
         Self::lift_schema(&mut quill_yaml_val, &mut errors);
         let section = |kind: &str| format!("schema.{kind}");
         let document_label = section("document");
@@ -3141,6 +3195,13 @@ impl QuillConfig {
             &mut errors,
         );
 
+        let bibliography = Self::parse_bibliography(
+            document_def.bibliography.as_ref(),
+            &document_fields,
+            &document_label,
+            &mut errors,
+        );
+
         if document_def.seed.is_some() {
             errors.push(
                 Diagnostic::new(
@@ -3248,6 +3309,24 @@ impl QuillConfig {
                             &mut errors,
                         );
 
+                        if card_def.bibliography.is_some() {
+                            errors.push(
+                                Diagnostic::new(
+                                    Severity::Error,
+                                    format!(
+                                        "Invalid '{label}' block: a card kind declares no \
+                                         `bibliography`."
+                                    ),
+                                )
+                                .with_code("quill::invalid_card_schema".to_string())
+                                .with_hint(
+                                    "A document has one bibliography, which every card cites: \
+                                     declare it on `document`."
+                                        .to_string(),
+                                ),
+                            );
+                        }
+
                         let (card_label, card_title) =
                             Self::parse_card_title(&mut card_def, &label, &mut errors);
 
@@ -3289,136 +3368,13 @@ impl QuillConfig {
             Self::validate_one_title(label, card, &mut errors);
         }
 
-        // An acroform quill prints into a fixed set of boxes: every box from
-        // the document card, and every value as typed text, so no answer is one
-        // the form cannot show.
-        if backend == "acroform" {
-            if let Some(card) = card_kinds.first() {
-                errors.push(
-                    Diagnostic::new(
-                        Severity::Error,
-                        format!(
-                            "Card kind `{name}` is declared, but the acroform backend fills \
-                             one fixed form from the document card's fields.",
-                            name = card.name
-                        ),
-                    )
-                    .with_code("quill::card_kinds_unsupported".to_string())
-                    .with_hint(
-                        "Declare the fields under `document`, one per box, or render the quill \
-                         with the typst backend."
-                            .to_string(),
-                    ),
-                );
-            }
-            if document.body_enabled() {
-                errors.push(
-                    Diagnostic::new(
-                        Severity::Error,
-                        format!(
-                            "'{document_label}' declares `body:`, but the acroform backend fills a \
-                             fixed form, which has no box for prose."
-                        ),
-                    )
-                    .with_code("quill::body_unsupported".to_string())
-                    .with_hint(
-                        "Drop `body:`, or bind the prose to a `text` field with `shape: lines`."
-                            .to_string(),
-                    ),
-                );
-            }
-            if document.title.is_some() {
-                errors.push(
-                    Diagnostic::new(
-                        Severity::Error,
-                        format!(
-                            "'{document_label}' declares `title:`, but the acroform backend fills a \
-                             fixed form from the document card's fields."
-                        ),
-                    )
-                    .with_code("quill::title_unsupported".to_string())
-                    .with_hint(
-                        "Declare the title as a one-line `text` field bound to a box. A \
-                         `title:` of text is read as the label."
-                            .to_string(),
-                    ),
-                );
-            }
-            if let Some((owner, declared)) = document
-                .fields
-                .iter()
-                .find_map(|(name, field)| untypable_path(field, name))
-            {
-                errors.push(
-                    Diagnostic::new(
-                        Severity::Error,
-                        format!(
-                            "Field '{owner}' on '{document_label}' declares {declared}, but the \
-                             acroform backend fills a box with typed text, which holds no \
-                             such value."
-                        ),
-                    )
-                    .with_code("quill::untypable_field".to_string())
-                    .with_hint(
-                        "Declare it `text` (`shape: lines` for a box of several lines), \
-                         `date`, or an array of one-line `text`."
-                            .to_string(),
-                    ),
-                );
-            }
-        }
-
-        // An acroform quill fills a fixed form, which has no widget for a
-        // picture.
-        if backend == "acroform" {
-            for (label, card) in &labeled {
-                if let Some(owner) = card
-                    .fields
-                    .iter()
-                    .find_map(|(name, field)| image_path(field, name))
-                {
-                    errors.push(
-                        Diagnostic::new(
-                            Severity::Error,
-                            format!(
-                                "Field '{owner}' on '{label}' declares `type: image`, but the \
-                                 acroform backend fills a fixed form and draws no pictures."
-                            ),
-                        )
-                        .with_code("quill::image_unsupported".to_string())
-                        .with_hint("Render the quill with the typst backend.".to_string()),
-                    );
-                }
-            }
-        }
-
-        // An acroform quill binds a widget to each address its schema declares,
-        // and an added item's address is the document's.
-        if backend == "acroform" {
-            for (label, card) in &labeled {
-                let found = card
-                    .fields
-                    .iter()
-                    .find_map(|(name, field)| open_matrix_path(field, name));
-                if let Some(owner) = found {
-                    errors.push(
-                        Diagnostic::new(
-                            Severity::Error,
-                            format!(
-                                "Field '{owner}' on '{label}' declares `open: true`, but the \
-                                 acroform backend fills a fixed form and has no widget for an \
-                                 item a document adds."
-                            ),
-                        )
-                        .with_code("quill::open_matrix_unsupported".to_string())
-                        .with_hint(
-                            "Drop `open: true`, or render the quill with the typst backend."
-                                .to_string(),
-                        ),
-                    );
-                }
-            }
-        }
+        errors.extend(refusals(
+            &backend,
+            &|declared| crate::backend::refuses(&backend, declared),
+            &document,
+            bibliography.as_ref(),
+            &card_kinds,
+        ));
 
         for (label, card) in &labeled {
             Self::validate_card_field_count(label, card, &mut errors);
@@ -3472,6 +3428,7 @@ impl QuillConfig {
                 name,
                 description,
                 document,
+                bibliography,
                 card_kinds,
                 backend,
                 version,
@@ -3556,91 +3513,126 @@ fn spells(field: &serde_json::Value, here: &dyn Fn(&serde_json::Value) -> bool) 
             .any(|f| spells(f, here))
 }
 
-/// The field-name path (`rows[].quals`) of the first open matrix in `field`'s
-/// type tree, `owner` naming `field` itself.
-/// The field-name path of the first `image` cell `field` declares at any
-/// depth, `owner` naming `field` itself.
-fn image_path(field: &FieldSchema, owner: &str) -> Option<String> {
-    if field.r#type == super::FieldType::Image {
-        return Some(owner.to_string());
-    }
-    let cells = field.properties.iter().flatten().chain(
-        field
-            .variants
-            .iter()
-            .flat_map(|variants| variants.values())
-            .flatten(),
-    );
-    cells
-        .map(|(name, child)| (format!("{owner}.{name}"), child))
-        .chain(
-            [&field.items, &field.member, &field.added_item]
-                .into_iter()
-                .flatten()
-                .map(|child| (format!("{owner}[]"), child)),
+impl QuillConfig {
+    /// A load error for each thing this quill declares that `backend` cannot
+    /// render. Loading has already asked a backend
+    /// [`backend::refuses`](crate::backend::refuses) names.
+    pub(crate) fn refused_by(&self, backend: &dyn Backend) -> Vec<Diagnostic> {
+        refusals(
+            backend.id(),
+            &|declared| backend.refuses(declared),
+            &self.document,
+            self.bibliography.as_ref(),
+            &self.card_kinds,
         )
-        .find_map(|(path, child)| image_path(child, &path))
+    }
 }
 
-/// The field-name path of the first cell in `field`'s type tree that a box's
-/// typed text cannot hold, with what it declares: formatted prose, a date with
-/// a time, or a list of values that are not one line of text each. A list of
-/// records is typed a cell at a time, so its cells are what is checked.
-fn untypable_path(field: &FieldSchema, owner: &str) -> Option<(String, &'static str)> {
-    use super::FieldType as T;
-    let here = match &field.r#type {
-        T::RichText { .. } => Some("`richtext`"),
-        T::DateTime => Some("`datetime`"),
-        T::Array => match field.items.as_deref().map(|items| &items.r#type) {
-            Some(T::Text { shape: Shape::Line } | T::Object) => None,
-            _ => Some("an array whose items are not one-line `text`"),
-        },
-        _ => None,
+/// A load error for each thing the quill declares that `backend` cannot render,
+/// as `refuses` answers. A refused field is one error: what it contains is not
+/// asked about.
+fn refusals(
+    backend: &str,
+    refuses: &dyn Fn(Declared<'_>) -> Option<Refusal>,
+    document: &CardSchema,
+    bibliography: Option<&BibliographySchema>,
+    card_kinds: &[CardSchema],
+) -> Vec<Diagnostic> {
+    let error = |code: &str, declares: String, refusal: Refusal| {
+        Diagnostic::new(
+            Severity::Error,
+            format!("{declares}, but the {backend} backend {}.", refusal.why),
+        )
+        .with_code(code.to_string())
+        .with_hint(refusal.hint.to_string())
     };
-    if let Some(declared) = here {
-        return Some((owner.to_string(), declared));
+    let mut errors = Vec::new();
+
+    let kinds_refusal = card_kinds
+        .first()
+        .and_then(|first| Some((first, refuses(Declared::CardKinds)?)));
+    if let Some((first, refusal)) = kinds_refusal {
+        errors.push(error(
+            "quill::card_kinds_unsupported",
+            format!("Card kind `{}` is declared", first.name),
+            refusal,
+        ));
     }
-    field
-        .properties
-        .iter()
-        .flatten()
-        .chain(
-            field
-                .variants
-                .iter()
-                .flat_map(|variants| variants.values())
-                .flatten(),
-        )
-        .map(|(name, child)| (format!("{owner}.{name}"), child))
-        .chain(
-            [&field.items, &field.member, &field.added_item]
-                .into_iter()
-                .flatten()
-                .map(|child| (format!("{owner}[]"), child)),
-        )
-        .find_map(|(path, child)| untypable_path(child, &path))
+    let slotted = match kinds_refusal {
+        Some(_) => &[],
+        None => card_kinds,
+    };
+    for card in std::iter::once(document).chain(slotted) {
+        for (declares, declared, key, code) in [
+            (
+                card.body_enabled(),
+                Declared::Body,
+                "body",
+                "quill::body_unsupported",
+            ),
+            (
+                card.title.is_some(),
+                Declared::Title,
+                "title",
+                "quill::title_unsupported",
+            ),
+        ] {
+            if let Some(refusal) = declares.then(|| refuses(declared)).flatten() {
+                let declares = format!("'schema.{}' declares `{key}:`", card.name);
+                errors.push(error(code, declares, refusal));
+            }
+        }
+    }
+    if let Some(refusal) = bibliography.and_then(|_| refuses(Declared::Bibliography)) {
+        let declares = format!("'schema.{}' declares `bibliography:`", document.name);
+        errors.push(error("quill::bibliography_unsupported", declares, refusal));
+    }
+
+    // The fields of a refused kind are asked about too, since they are what an
+    // author moves onto the document card.
+    for card in std::iter::once(document).chain(card_kinds) {
+        let mut stack: Vec<(String, &FieldSchema)> = card
+            .fields
+            .iter()
+            .rev()
+            .map(|(name, field)| (name.clone(), field))
+            .collect();
+        while let Some((owner, field)) = stack.pop() {
+            let Some(refusal) = refuses(Declared::Field(field)) else {
+                stack.extend(
+                    field
+                        .children()
+                        .into_iter()
+                        .rev()
+                        .map(|(step, child)| (child_owner(&owner, step), child)),
+                );
+                continue;
+            };
+            let r#type = field.r#type.as_str();
+            let declares = format!(
+                "Field '{owner}' on 'schema.{}' declares `type: {type}`",
+                card.name
+            );
+            errors.push(
+                error("quill::field_unsupported", declares, refusal).with_args(diag_args! {
+                    "backend" => backend,
+                    "field" => owner,
+                    "type" => r#type,
+                }),
+            );
+        }
+    }
+    errors
 }
 
-fn open_matrix_path(field: &FieldSchema, owner: &str) -> Option<String> {
-    if field.r#type.is_open_matrix() {
-        return Some(owner.to_string());
+/// The field-name path (`rows[].quals`) of what `step` reaches from `owner`.
+fn child_owner(owner: &str, step: ChildStep<'_>) -> String {
+    match step {
+        ChildStep::Property(name) | ChildStep::Column(name) | ChildStep::Variant { name, .. } => {
+            format!("{owner}.{name}")
+        }
+        ChildStep::Items => format!("{owner}[]"),
     }
-    let cells = field.properties.iter().flatten().chain(
-        field
-            .variants
-            .iter()
-            .flat_map(|variants| variants.values())
-            .flatten(),
-    );
-    cells
-        .map(|(name, child)| (format!("{owner}.{name}"), child))
-        .chain(
-            field
-                .items
-                .iter()
-                .map(|items| (format!("{owner}[]"), items)),
-        )
-        .find_map(|(path, child)| open_matrix_path(child, &path))
 }
 
 /// The first `{field}` token in `text`, braces included: a `{`, a snake_case
@@ -3952,11 +3944,15 @@ fn literal_content(
     }
 }
 
-/// A load diagnostic for a `richtext` schema literal that failed to import.
 /// Whether the literal `value`, declared by `field`, names any image.
 fn names_image(field: &FieldSchema, value: &serde_json::Value) -> bool {
+    if matches!(field.r#type, FieldType::Image) {
+        return super::image_ref(value).is_some();
+    }
     let mut any = false;
-    super::image::each_field_image(field, value, &DocPath::new(), &mut |_, _| any = true);
+    field.each_child(value, &DocPath::new(), &mut |child, value, _| {
+        any |= names_image(child, value)
+    });
     any
 }
 
@@ -3974,6 +3970,7 @@ fn image_literal_error(slot: &str, label: &str) -> Diagnostic {
     )
 }
 
+/// A load diagnostic for a `richtext` schema literal that failed to import.
 fn richtext_literal_error(label: &str, reason: &str) -> Diagnostic {
     literal_error("richtext", label, reason)
 }

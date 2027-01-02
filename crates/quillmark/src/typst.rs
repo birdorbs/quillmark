@@ -17,11 +17,11 @@ pub fn workspace(
     attachments: &Attachments,
     standalone: bool,
 ) -> Result<quillmark_typst::workspace::Workspace, RenderError> {
-    let data = quill.compile_checked(doc, today)?;
+    let plate = quill.plate_checked(doc, today)?;
     let library = engine.font_library();
     if standalone {
-        quillmark_typst::workspace::standalone(quill, &data, library, attachments)
+        quillmark_typst::workspace::standalone(quill, &plate, library, attachments)
     } else {
-        quillmark_typst::workspace::workspace(quill, &data, library, attachments)
+        quillmark_typst::workspace::workspace(quill, &plate, library, attachments)
     }
 }

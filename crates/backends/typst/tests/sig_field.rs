@@ -36,7 +36,6 @@ Page 2.
 "#;
     let (doc, af, widgets) = acroform(plate, &serde_json::json!({}));
     assert_eq!(af.get(b"SigFlags").unwrap().as_i64().unwrap(), 1);
-    assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
     assert_eq!(widgets.len(), 2);
 
     let to_f64 = |o: &lopdf::Object| -> f64 {
@@ -127,13 +126,21 @@ fn form_field_maps_each_type_and_binds_values_from_data() {
 #qm.form-field("single", type: "text", value: "hello")
 #qm.form-field("multi", type: "text", value: "a\nb", multiline: true)
 #qm.form-field("sig", type: "signature")
-#qm.form-field("name", type: "text", value: qm.data.full_name)
+#qm.form-field("name", type: "text", value: qm.str(qm.data.full_name))
 #qm.form-field("count", type: "text", value: str(qm.data.count))
 "#;
-    let (_, af, w) = acroform(
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  document:\n    fields:\n      full_name: { type: text }\n      count: { type: integer }\n",
+        ),
         plate,
+    );
+    let session = common::open(
+        &quill,
         &serde_json::json!({ "full_name": "Dwight Space", "count": 7 }),
     );
+    let pdf = session.render(&Default::default()).expect("render");
+    let (_, af, w) = quillmark_fixtures::acroform::parse(&pdf.artifacts[0].bytes);
 
     let ft = |name: &str| w[name].get(b"FT").unwrap().as_name().unwrap().to_vec();
     let v = |name: &str| w[name].get(b"V").unwrap().as_str().unwrap().to_vec();

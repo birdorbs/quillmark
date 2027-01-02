@@ -11,7 +11,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 - **One set of fields does three jobs.** The fields a quill declares check a document, set up the editor and feed the page.
 - **A live editor.** The page redraws as people type. Share it as a web page with [Quillmark App](../app/index.md), or put it inside your own app with [`@quillmark/svelte`](/embed/editor/).
 - **The same page everywhere.** One engine renders in Rust, Python, JavaScript and the command line, in the browser or on a server. A quill carries its own fonts, and a render uses no network and no installed font.
-- **Your existing PDF forms.** A quill can fill in a [PDF form you already have](../quills/acroform-backend.md). Such a quill produces PDF only, and holds no formatted text.
+- **Your existing PDF forms.** A quill can fill in a [PDF form you already have](../quills/acroform-backend.md). Such a quill produces PDF and PNG, and holds no formatted text.
 
 ## Compared with
 
@@ -46,6 +46,6 @@ Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can chan
 
 ## In production
 
-[TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ real-world documents exported for 65K+ enterprise users. Airmark, the U.S. Air Force's version of TongueToQuill, is deployed at DoD IL5. Quillmark is not endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 Quillmark is open source under Apache-2.0, maintained by [birdorbs](https://birdorbs.com/). The [Quickstart](quickstart.mdx) has the editor on screen in two commands.

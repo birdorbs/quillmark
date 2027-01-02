@@ -1,4 +1,5 @@
 mod authoring_tests;
+mod bibliography_tests;
 mod example_tests;
 mod matrix_tests;
 mod optional_tests;
@@ -363,6 +364,13 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  title: { example: }\n", "blank_key"),
         (
             "  title:\n  fields:\n    title: { type: text }\n",
+            "reserved_field_name",
+        ),
+        ("  bibliography: { style: ieee }\n", "invalid_bibliography"),
+        ("  bibliography: ieee\n", "invalid_bibliography"),
+        ("  bibliography: { example: }\n", "blank_key"),
+        (
+            "  bibliography:\n  fields:\n    bibliography: { type: text }\n",
             "reserved_field_name",
         ),
         (
@@ -1059,24 +1067,32 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
             "quill::title_unsupported",
         ),
         (
+            "  document:\n    bibliography:\n    fields:\n      a: { type: text }\n",
+            "quill::bibliography_unsupported",
+        ),
+        (
             "  document:\n    fields:\n      a: { type: richtext }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
+        ),
+        (
+            "  document:\n    fields:\n      a: { type: image }\n",
+            "quill::field_unsupported",
         ),
         (
             "  document:\n    fields:\n      a: { type: datetime }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  document:\n    fields:\n      a: { type: array, items: { type: number } }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  document:\n    fields:\n      a: { type: array, items: { type: text, shape: lines } }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  document:\n    fields:\n      a:\n        type: array\n        items:\n          type: object\n          properties:\n            when: { type: datetime }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
     ] {
         assert!(
@@ -1577,6 +1593,15 @@ fn a_formatted_text_title_revises_in_its_words() {
     let (cut, receipt) = revise("Energy $E=mc^2$");
     assert_eq!(held(&cut), [pair("head", "Energy")]);
     assert_eq!(receipt.dropped_anchors.len(), 1);
+
+    // The inverse restores the formatting the plain words went over.
+    let mut doc = chapter_titled(cut.to_value());
+    let _ = doc
+        .card_mut(0)
+        .unwrap()
+        .apply("title".into(), &receipt.inverse, Some(&*receipt.hash))
+        .unwrap();
+    assert_eq!(doc.cards()[0].title().unwrap(), title);
 }
 
 /// A revise with no quill at hand that keeps a title's words keeps the hash.

@@ -60,7 +60,7 @@ export interface QuillCardBody {
     example?: string;
 }
 
-export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image" | "bibliography";
+export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image";
 
 /** Schema entry for a single field declared in a quill's `Quill.yaml`.
  *
@@ -149,6 +149,20 @@ export interface QuillCardSchema {
     seed?: Record<string, unknown>;
 }
 
+/** What a quill says of its document's bibliography. */
+export interface QuillBibliography {
+    /** What the document cites, for the writer. */
+    description?: string;
+    /** Made-up works as BibTeX, which `exampleDocument()` commits. */
+    example?: string;
+}
+
+/** Schema entry for the document card, and for what a document has once. */
+export interface QuillDocumentSchema extends QuillCardSchema {
+    /** Present when the quill's plate draws a bibliography. */
+    bibliography?: QuillBibliography;
+}
+
 /**
  * Document schema returned by `Quill.schema`, shaped as the `schema:` block
  * of `Quill.yaml` is: `document` and each card kind as peers keyed by kind name,
@@ -156,7 +170,7 @@ export interface QuillCardSchema {
  * only: the quill reference (`${metadata.name}@${metadata.version}`) and
  * card-kind discriminators are document-level metadata, not schema fields.
  */
-export type QuillSchema = { document: QuillCardSchema } & Record<string, QuillCardSchema>;
+export type QuillSchema = { document: QuillDocumentSchema } & Record<string, QuillCardSchema>;
 
 /**
  * One card of an `AuthoringDocument`: its kind, its title as Markdown, its
@@ -172,12 +186,14 @@ export interface AuthoringCard {
 
 /**
  * The JSON a model reads and writes, described by `Quill.authoringSchema`:
- * the document card's title, fields and body, and the composable cards in order.
+ * the document card's title, fields and body, the document's bibliography as
+ * BibTeX, and the composable cards in order.
  */
 export interface AuthoringDocument {
     title?: string | null;
     fields?: Record<string, unknown> | null;
     body?: string | null;
+    bibliography?: string | null;
     cards?: AuthoringCard[] | null;
 }
 
@@ -226,7 +242,8 @@ export type PayloadItem =
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, document card only), `ext` (`$ext`), and `seed` (the `$seed`
  * per-kind overlay map, document card only). `title` is the card's title, one line of
- * `Content`, absent where it has none. `payloadItems` carries user fields and
+ * `Content`, absent where it has none, and `label` what a reference in any card names
+ * it by, `{#label}` on its line (composable cards only). `payloadItems` carries user fields and
  * comments in order.
  */
 export interface Card {
@@ -234,6 +251,7 @@ export interface Card {
     id?: string;
     quill?: string;
     title?: Content;
+    label?: string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];
@@ -278,6 +296,7 @@ export interface CardInput {
     id?: string;
     quill?: string;
     title?: Content | string;
+    label?: string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems?: PayloadItem[];
@@ -918,9 +937,10 @@ impl Quill {
         serialize_or_throw(&diags, "conform")
     }
 
-    /// The JSON a backend receives for `doc` on `today`, before it lowers it:
-    /// every declared field blank-filled, a `text` or `richtext` value as a
-    /// content object and a date as its string. Throws what a render's compile
+    /// What a backend reads of `doc` on `today`, as JSON: every declared
+    /// field blank-filled, a `text` or `richtext` value as a content object and
+    /// a date as its string. An undeclared key and a card of an undeclared kind
+    /// are absent; `validate` warns of each. Throws what a render's compile
     /// throws on an invalid document. `today` reads as on `Engine.open`.
     #[wasm_bindgen(js_name = compileData, unchecked_return_type = "Record<string, unknown>")]
     pub fn compile_data(&self, doc: &Document, today: Option<String>) -> Result<JsValue, JsValue> {
@@ -1079,7 +1099,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_155_0.to_string()
+        quillmark_core::document::STORAGE_V0_157_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same
@@ -1300,6 +1320,19 @@ impl Document {
     #[wasm_bindgen(getter, js_name = quillRef)]
     pub fn quill_ref(&self) -> String {
         self.inner.quill_reference().to_string()
+    }
+
+    /// The works the document cites, as BibTeX source: `$bibliography` in its
+    /// markdown. `undefined` where it has none.
+    #[wasm_bindgen(getter, js_name = bibliography)]
+    pub fn bibliography(&self) -> Option<String> {
+        self.inner.bibliography().map(str::to_string)
+    }
+
+    /// The hash of the bibliography, the `baseHash` `setBibliography` checks.
+    #[wasm_bindgen(js_name = bibliographyHash)]
+    pub fn bibliography_hash(&self) -> String {
+        self.inner.bibliography_hash()
     }
 
     /// The document card. Allocates and serializes on each call.
@@ -1705,6 +1738,28 @@ impl Document {
         )
     }
 
+    /// Replace the document's bibliography with BibTeX source, stored as given.
+    /// `null` or blank text removes it. `opts` names the hash the writer read
+    /// (`bibliographyHash`): a bibliography that hashes otherwise throws
+    /// `edit::stale_base` and is left unchanged.
+    #[wasm_bindgen(js_name = setBibliography)]
+    pub fn set_bibliography(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "string | null")] text: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "BaseOptions")] opts: JsValue,
+    ) -> Result<(), JsValue> {
+        let base = base_hash(opts, "setBibliography")?;
+        let text = match text {
+            text if text.is_null() => None,
+            text => Some(text.as_string().ok_or_else(|| {
+                WasmError::from("setBibliography: the text must be a string or null").to_js_value()
+            })?),
+        };
+        self.inner
+            .set_bibliography(text.as_deref(), base.as_deref())
+            .map_err(|e| edit_error_to_js(&e, &quillmark_core::path::DocPath::document()))
+    }
+
     /// Replace the QUILL reference string. Throws if `ref_str` is invalid.
     #[wasm_bindgen(js_name = setQuillRef)]
     pub fn set_quill_ref(&mut self, ref_str: &str) -> Result<(), JsValue> {
@@ -1987,6 +2042,30 @@ impl Document {
             Some(core_card) => card_to_js(&core_card),
             None => Ok(JsValue::UNDEFINED),
         }
+    }
+
+    /// Set the label a reference names a card by, `{#label}` on its line, the
+    /// card named by index or by `$id`. `null` removes it. A label another card
+    /// or heading holds is taken: a render warns of it. What is no label throws
+    /// `edit::invalid_label`.
+    #[wasm_bindgen(js_name = setCardLabel)]
+    pub fn set_card_label(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] card: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "string | null")] label: JsValue,
+    ) -> Result<(), JsValue> {
+        let index = card_index(&card, &self.inner, "setCardLabel")?;
+        let label = match label {
+            label if label.is_null() => None,
+            label => Some(label.as_string().ok_or_else(|| {
+                WasmError::from("setCardLabel: the label must be a string or null").to_js_value()
+            })?),
+        };
+        let kind = self.inner.cards().get(index).and_then(|card| card.kind());
+        let base = quillmark_core::path::DocPath::card(kind, index);
+        self.inner
+            .set_card_label(index, label.as_deref())
+            .map_err(|e| edit_error_to_js(&e, &base))
     }
 
     /// Move a card, named by index or by `$id`, to position `to`. Its own
@@ -2494,7 +2573,7 @@ const DOCPATH_TS: &'static str = r#"
  * One segment of a parsed `Diagnostic.path` (see `parseDocPath`). The head
  * carries the document-model root: `document` (only before `body`), a `card`
  * (`kind: null` is the unknown-kind `cards[i]` form), or a `field`; the tail is
- * a card's `title`, `field` / `index`, or a terminal `body`.
+ * a card's `title`, `field` / `index`, or a terminal `body` or `bibliography`.
  */
 export type DocPathSeg =
     | { seg: "document" }
@@ -2502,7 +2581,8 @@ export type DocPathSeg =
     | { seg: "field"; name: string }
     | { seg: "index"; index: number }
     | { seg: "title" }
-    | { seg: "body" };
+    | { seg: "body" }
+    | { seg: "bibliography" };
 "#;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -3087,6 +3167,7 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
         "id",
         "quill",
         "title",
+        "label",
         "ext",
         "seed",
         "payloadItems",

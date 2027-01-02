@@ -11,7 +11,7 @@ mod common;
 fn read(plate: &str) -> LayoutDoc {
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}");
     let quill = common::quill_with_plate(&common::yaml(""), &plate);
-    layout(&quill, &serde_json::json!({}), common::test_date()).expect("reads")
+    layout(&quill, &quill.empty_document(), common::test_date()).expect("reads")
 }
 
 fn find(doc: &LayoutDoc, pred: impl Fn(&NodeKind) -> bool) -> Vec<NodeId> {
@@ -272,8 +272,8 @@ fn a_footnote_is_its_own_node_and_its_reference_a_mark_in_a_line() {
 
 #[test]
 fn every_fixture_reads_into_a_tree_that_holds_each_item_once() {
-    for (name, quill, data) in common::typst_fixture_documents() {
-        let ir = layout(&quill, &data, common::test_date()).expect("reads");
+    for (name, quill, doc) in common::typst_fixture_documents() {
+        let ir = layout(&quill, &doc, common::test_date()).expect("reads");
         let mut seen = std::collections::HashSet::new();
         for n in ir.subtree(0) {
             assert_eq!(ir.nodes[n].parent.is_none(), n == 0, "{name}");

@@ -15,7 +15,8 @@
 //! The tag changes when the bytes the writer emits change, a dropped key or a
 //! retired kind included. A bump that only adds vocabulary members needs only
 //! the tag: it aliases the newest tree, and the reader matches both tags into
-//! it. Otherwise:
+//! it. One that adds an optional key aliases the tree too, and the reader
+//! refuses the key under the older tag. Otherwise:
 //!
 //! 1. Freeze the newest tree: leave its definitions and serde derives as they
 //!    are, and replace any field whose type tracks the live crate
@@ -54,12 +55,18 @@ use crate::value::PathSegment;
 use crate::value::QuillValue;
 use crate::version::QuillReference;
 
-/// The storage version tag every save writes: each card its kind, its title
-/// and its fields apart, the title and the body content-model values.
+/// The storage version tag every save writes: each card its kind, its title,
+/// its label and its fields apart, the title and the body content-model values,
+/// and the document's bibliography beside them.
 ///
 /// The wire key is spelled `schema` though it names a storage version, not a
 /// field schema: it is the serde tag [`StoredDocument`] dispatches on, and
 /// retagging it would break the versioning it exists to serve.
+pub const STORAGE_V0_157_0: &str = "quillmark/document@0.157.0";
+
+/// The tag before [`STORAGE_V0_157_0`], read through the same tree. A row of
+/// it holds no `bibliography` and no card `label`, keys a `0.155` reader
+/// refuses, and so does the read of this tag.
 pub const STORAGE_V0_155_0: &str = "quillmark/document@0.155.0";
 
 /// The tag before [`STORAGE_V0_155_0`], read: a card's title is its field
@@ -122,6 +129,8 @@ pub fn peek_storage_version(json: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "schema")]
 pub enum StoredDocument {
+    #[serde(rename = "quillmark/document@0.157.0")]
+    V0_157_0(DocumentV0_155_0),
     #[serde(rename = "quillmark/document@0.155.0")]
     V0_155_0(DocumentV0_155_0),
     #[serde(rename = "quillmark/document@0.154.0")]
@@ -182,13 +191,17 @@ const STORED_DOCUMENT_KIND: &str = "main";
 /// card can be named so.
 const RENAMED_DOCUMENT_KIND: &str = "document_";
 
-/// Frozen `0.155.0` representation of a [`Document`].
+/// The `0.157.0` representation of a [`Document`], and the `0.155.0` one
+/// where it holds no `bibliography` and no `label`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentV0_155_0 {
     pub main: CardV0_155_0,
     #[serde(default)]
     pub cards: Vec<CardV0_155_0>,
+    /// BibTeX source, under [`STORAGE_V0_157_0`] alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bibliography: Option<String>,
 }
 
 /// Frozen `0.155.0` representation of a [`Card`].
@@ -202,6 +215,10 @@ pub struct CardV0_155_0 {
     /// The title: a content value of one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<StoredContent>,
+    /// The label a reference names the card by, under [`STORAGE_V0_157_0`]
+    /// alone, and never the document card's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub payload: PayloadV0_155_0,
     pub body: StoredContent,
     /// Whether the row is older than titles and never set this one. No row
@@ -229,12 +246,12 @@ pub enum PayloadItemV0_155_0 {
     Quill { value: String },
     /// `$id` system metadata: a composable card's id.
     Id { value: String },
-    /// `$ext` system metadata: an opaque mapping, never in the plate JSON.
+    /// `$ext` system metadata: an opaque mapping, never in the plate.
     Ext {
         value: serde_json::Map<String, serde_json::Value>,
     },
     /// `$seed` system metadata: a mapping keyed by card-kind carrying the
-    /// per-kind seed overlays, never in the plate JSON.
+    /// per-kind seed overlays, never in the plate.
     Seed {
         value: serde_json::Map<String, serde_json::Value>,
     },
@@ -399,12 +416,12 @@ pub enum PayloadItemV0_124_0 {
     /// [`STORAGE_V0_134_0`].
     Id { value: String },
     /// `$ext` system metadata: an opaque mapping carrying out-of-band
-    /// extension data. Never emitted into the plate JSON.
+    /// extension data. Never emitted into the plate.
     Ext {
         value: serde_json::Map<String, serde_json::Value>,
     },
     /// `$seed` system metadata: a mapping keyed by card-kind carrying the
-    /// per-kind seed overlays. Never emitted into the plate JSON.
+    /// per-kind seed overlays. Never emitted into the plate.
     Seed {
         value: serde_json::Map<String, serde_json::Value>,
     },
@@ -479,7 +496,7 @@ pub enum CommentPathSegmentV0_124_0 {
 
 impl From<Document> for StoredDocument {
     fn from(doc: Document) -> Self {
-        StoredDocument::V0_155_0(DocumentV0_155_0::from(&doc))
+        StoredDocument::V0_157_0(DocumentV0_155_0::from(&doc))
     }
 }
 
@@ -491,6 +508,7 @@ impl From<&Document> for DocumentV0_155_0 {
                 ..CardV0_155_0::from(doc.document_card())
             },
             cards: doc.cards().iter().map(CardV0_155_0::from).collect(),
+            bibliography: doc.bibliography().map(str::to_string),
         }
     }
 }
@@ -503,6 +521,7 @@ impl From<&Card> for CardV0_155_0 {
         CardV0_155_0 {
             kind: card.kind().map(str::to_string),
             title: card.title().as_ref().map(stored),
+            label: card.label().map(str::to_string),
             payload: PayloadV0_155_0::from(card.payload()),
             body: stored(card.body()),
             title_owed: false,
@@ -561,6 +580,7 @@ fn card_out_of_payload(
     Ok(CardV0_155_0 {
         kind,
         title: None,
+        label: None,
         payload: PayloadV0_155_0 {
             items,
             nested_comments: payload.nested_comments,
@@ -599,6 +619,7 @@ impl TryFrom<DocumentV0_134_0> for DocumentV0_155_0 {
         Ok(DocumentV0_155_0 {
             main: card(d.main)?,
             cards: d.cards.into_iter().map(card).collect::<Result<_, _>>()?,
+            bibliography: None,
         })
     }
 }
@@ -619,6 +640,7 @@ impl TryFrom<DocumentV0_129_0> for DocumentV0_155_0 {
         Ok(DocumentV0_155_0 {
             main: card(d.main)?,
             cards: d.cards.into_iter().map(card).collect::<Result<_, _>>()?,
+            bibliography: None,
         })
     }
 }
@@ -776,7 +798,23 @@ impl TryFrom<DocumentV0_155_0> for Document {
 /// value the read rewrote to its canonical form.
 pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError> {
     match stored {
-        StoredDocument::V0_155_0(payload) => document_from_stored(payload),
+        StoredDocument::V0_155_0(payload) if payload.bibliography.is_some() => {
+            Err(StorageError::Malformed(format!(
+                "a `{STORAGE_V0_155_0}` row holds no `bibliography`: a row with one is \
+                 `{STORAGE_V0_157_0}`"
+            )))
+        }
+        StoredDocument::V0_155_0(payload)
+            if payload.main.label.is_some() || payload.cards.iter().any(|c| c.label.is_some()) =>
+        {
+            Err(StorageError::Malformed(format!(
+                "a card of a `{STORAGE_V0_155_0}` row holds no `label`: a row with one is \
+                 `{STORAGE_V0_157_0}`"
+            )))
+        }
+        StoredDocument::V0_157_0(payload) | StoredDocument::V0_155_0(payload) => {
+            document_from_stored(payload)
+        }
         StoredDocument::V0_154_0(payload)
         | StoredDocument::V0_153_0(payload)
         | StoredDocument::V0_135_0(payload)
@@ -853,6 +891,11 @@ fn document_from_stored(mut payload: DocumentV0_155_0) -> Result<super::Parsed, 
             "document card must not carry a $id entry: it is addressed as `document`".into(),
         ));
     }
+    if main.label().is_some() {
+        return Err(StorageError::Malformed(
+            "document card must not carry a label".into(),
+        ));
+    }
     match main.kind() {
         Some(STORED_DOCUMENT_KIND) | None => main.payload_mut().set_kind(DOCUMENT_KIND),
         Some(other) => {
@@ -919,9 +962,9 @@ fn document_from_stored(mut payload: DocumentV0_155_0) -> Result<super::Parsed, 
         }
     }
     let doc = if kindless {
-        fold_kindless(main, cards)?
+        fold_kindless(main, cards, payload.bibliography)?
     } else {
-        Document::from_parts(main, cards)
+        Document::from_parts(main, cards, payload.bibliography)
     };
     within_card_ceiling(doc).map(|document| super::Parsed { document, warnings })
 }
@@ -942,7 +985,11 @@ fn within_card_ceiling(doc: Document) -> Result<Document, StorageError> {
 /// kind, so this is the one reading of such a stored card that keeps its text.
 /// Its `$ext` drops, since `$ext` never reaches a render and the body does.
 /// Every other card loads untouched.
-fn fold_kindless(mut main: Card, cards: Vec<Card>) -> Result<Document, StorageError> {
+fn fold_kindless(
+    mut main: Card,
+    cards: Vec<Card>,
+    bibliography: Option<String>,
+) -> Result<Document, StorageError> {
     let malformed = |e: &dyn std::fmt::Debug| {
         StorageError::Malformed(format!("folding a card with no kind: {e:?}"))
     };
@@ -966,7 +1013,7 @@ fn fold_kindless(mut main: Card, cards: Vec<Card>) -> Result<Document, StorageEr
         body.validate().map_err(|e| malformed(&e))?;
         target.set_body(body);
     }
-    Ok(Document::from_parts(main, kept))
+    Ok(Document::from_parts(main, kept, bibliography))
 }
 
 /// `yaml` as one untagged code block, imported as markdown so its text is
@@ -1080,6 +1127,12 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
     }
     if let Some(kind) = card.kind {
         payload.set_kind(kind);
+    }
+    if let Some(label) = card.label {
+        if !quillmark_content::attrs::is_label(&label) {
+            return Err(StorageError::Malformed(format!("invalid label {label:?}")));
+        }
+        payload.set_label(Some(label));
     }
     Ok((Card::from_parts(payload, card.body.content), rewritten))
 }
@@ -1309,6 +1362,7 @@ This body and the metadata above are an indorsement card.
         let row = serde_json::to_value(&doc).unwrap();
         assert_eq!(row["main"]["kind"], "main");
         for schema in [
+            STORAGE_V0_157_0,
             STORAGE_V0_155_0,
             STORAGE_V0_154_0,
             STORAGE_V0_153_0,
@@ -1316,7 +1370,12 @@ This body and the metadata above are an indorsement card.
             STORAGE_V0_134_0,
         ] {
             let stored = match schema {
-                STORAGE_V0_155_0 => row.clone(),
+                STORAGE_V0_157_0 => row.clone(),
+                STORAGE_V0_155_0 => {
+                    let mut row = row.clone();
+                    row["schema"] = schema.into();
+                    row
+                }
                 _ => older_row(&doc, schema),
             };
             let read: Document = serde_json::from_value(stored).unwrap();
@@ -1346,13 +1405,13 @@ This body and the metadata above are an indorsement card.
     #[test]
     fn a_stored_card_of_kind_document_is_kept() {
         let doc = sample();
-        for schema in [STORAGE_V0_155_0, STORAGE_V0_154_0] {
+        for schema in [STORAGE_V0_157_0, STORAGE_V0_154_0] {
             let mut row = match schema {
-                STORAGE_V0_155_0 => serde_json::to_value(&doc).unwrap(),
+                STORAGE_V0_157_0 => serde_json::to_value(&doc).unwrap(),
                 _ => older_row(&doc, schema),
             };
             match schema {
-                STORAGE_V0_155_0 => row["cards"][0]["kind"] = "document".into(),
+                STORAGE_V0_157_0 => row["cards"][0]["kind"] = "document".into(),
                 _ => {
                     let items = row["cards"][0]["payload"]["items"].as_array_mut().unwrap();
                     let kind = items.iter_mut().find(|item| item["type"] == "kind");
@@ -1535,7 +1594,7 @@ This body and the metadata above are an indorsement card.
         let rewritten = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&rewritten).as_deref(),
-            Some(STORAGE_V0_155_0)
+            Some(STORAGE_V0_157_0)
         );
     }
 
@@ -1709,6 +1768,7 @@ This body and the metadata above are an indorsement card.
         let kindless = Card::from_parts(kindless, body);
         let stored = Document {
             document_card: parsed.document_card().clone(),
+            bibliography: None,
             cards: vec![kindless, parsed.cards()[0].clone()],
         };
 
@@ -1911,7 +1971,7 @@ This body and the metadata above are an indorsement card.
             &ContentModel::from_value(&body("src")).unwrap()
         );
         let saved = serde_json::to_value(&doc).unwrap();
-        assert_eq!(saved["schema"], STORAGE_V0_155_0);
+        assert_eq!(saved["schema"], STORAGE_V0_157_0);
         assert_eq!(saved["main"]["body"]["islands"][0]["props"]["src"], "p.png");
     }
 
@@ -1922,7 +1982,7 @@ This body and the metadata above are an indorsement card.
     fn a_card_id_saves_under_the_newest_tag() {
         let doc = sample();
         let row: serde_json::Value = serde_json::to_value(&doc).unwrap();
-        assert_eq!(row["schema"], STORAGE_V0_155_0);
+        assert_eq!(row["schema"], STORAGE_V0_157_0);
         let id = doc.cards()[0].id().unwrap().to_string();
         assert!(
             row["cards"][0]["payload"]["items"]
@@ -2029,7 +2089,7 @@ This body and the metadata above are an indorsement card.
                 "{schema}"
             );
             let saved = serde_json::to_value(&first).unwrap();
-            assert_eq!(saved["schema"], STORAGE_V0_155_0);
+            assert_eq!(saved["schema"], STORAGE_V0_157_0);
             assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), first);
         }
     }

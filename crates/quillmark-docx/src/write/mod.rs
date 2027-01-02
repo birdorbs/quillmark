@@ -993,7 +993,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                     ("anchorCtr", "0"),
                 ],
             );
-            x.empty("a:noAutofit", &[]);
+            x.empty("a:spAutoFit", &[]);
             x.close("wps:bodyPr");
             x.close("wps:wsp");
             x.close("a:graphicData");

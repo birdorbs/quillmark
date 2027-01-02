@@ -89,28 +89,3 @@ $quill: q@1.0
 
     assert!(card.seed().is_none());
 }
-
-#[test]
-fn ext_and_seed_are_stripped_from_plate_json() {
-    let doc = parse(
-        "\
-# Hi
-
-~~~yaml
-$quill: q@1.0
-$ext:
-  presentation:
-    title: \"Should not reach the backend\"
-$seed:
-  indorsement:
-    from: \"Should not reach the backend\"
-~~~
-",
-    );
-    let plate = doc.to_plate_json_gated(true, None);
-    let obj = plate.as_object().expect("plate is an object");
-    for key in ["$ext", "ext", "$seed", "seed"] {
-        assert!(!obj.contains_key(key), "plate carries `{key}`: {plate}");
-    }
-    assert_eq!(obj["title"]["text"], "Hi");
-}

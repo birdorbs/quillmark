@@ -116,6 +116,49 @@ describe('@quillmark/wasm/core surface', () => {
     expect(quill.schema.document.body.example).toBe('Made-up prose.')
   })
 
+  it('a card reads, takes and drops a label', () => {
+    const doc = Document.parse('~~~yaml\n$quill: core_test\n~~~\n\n# note :: Law {#sec:law}\n')
+    const [card] = doc.cards
+    expect(card.label).toBe('sec:law')
+
+    doc.setCardLabel(card.id, null)
+    expect(doc.cards[0].label).toBeUndefined()
+    doc._uncheckedInsertCard({ ...card, id: undefined })
+    expect(doc.cards[1].label).toBe('sec:law')
+    expect(() => doc.setCardLabel(1, 'a b')).toThrow(
+      expect.objectContaining({
+        diagnostics: [
+          expect.objectContaining({ code: 'edit::invalid_label', path: 'cards.note[1]', args: { label: 'a b' } }),
+        ],
+      }),
+    )
+    expect(() => doc.setCardLabel(1, undefined)).toThrow(/string or null/)
+  })
+
+  it('a document holds one bibliography, guarded by its hash', () => {
+    const doc = Document.parse('~~~yaml\n$quill: core_test\n$bibliography: "@book{a, title={A}}"\n~~~\n')
+    expect(doc.bibliography).toBe('@book{a, title={A}}')
+
+    const read = doc.bibliographyHash()
+    doc.setBibliography('@book{b, title={B}}', { baseHash: read })
+    expect(() => doc.setBibliography(null, { baseHash: read })).toThrow(
+      expect.objectContaining({
+        diagnostics: [
+          expect.objectContaining({
+            code: 'edit::stale_base',
+            path: 'document.bibliography',
+            args: { current: doc.bibliographyHash() },
+          }),
+        ],
+      }),
+    )
+    expect(Document.fromStored(doc.toStored()).bibliography).toBe('@book{b, title={B}}')
+    expect(() => doc.setBibliography(undefined)).toThrow(/string or null/)
+
+    doc.setBibliography(null)
+    expect(doc.bibliography).toBeUndefined()
+  })
+
   it('seedCard commits a $seed overlay, and no field without one', () => {
     const yaml = `quill:
   name: seed_core

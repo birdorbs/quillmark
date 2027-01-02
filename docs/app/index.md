@@ -18,7 +18,7 @@ You host it yourself, and what a visitor types stays in their browser. To try it
 | You have | Start from |
 |---|---|
 | The document as a PDF, a picture, or a Word file saved as PDF | [Build a quill with Claude Code](../quills/claude-code.md), Anthropic's coding assistant, which compares its page with yours until they match |
-| A PDF form with fillable fields | [Fill a PDF form](../quills/acroform-backend.md), which gives PDF only |
+| A PDF form with fillable fields | [Fill a PDF form](../quills/acroform-backend.md), which gives PDF and PNG |
 | A Typst project or template | [Wrap a Typst template](../quills/wrapping-typst-templates.md) |
 | Nothing yet | [Create a quill](../quills/creating-quills.md), a tutorial from the starter letter |
 

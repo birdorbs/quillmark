@@ -20,7 +20,6 @@ import type {
 	importMarkdown,
 	exportMarkdown,
 	normalize,
-	invert,
 	diff,
 	diffRange,
 	inheritedMarks,
@@ -49,7 +48,6 @@ export interface CoreSurface {
 	importMarkdown: typeof importMarkdown;
 	exportMarkdown: typeof exportMarkdown;
 	normalize: typeof normalize;
-	invert: typeof invert;
 	diff: typeof diff;
 	diffRange: typeof diffRange;
 	inheritedMarks: typeof inheritedMarks;
@@ -135,6 +133,8 @@ export type {
 	QuillFieldSchema,
 	QuillFieldType,
 	QuillCardSchema,
+	QuillDocumentSchema,
+	QuillBibliography,
 	QuillCardTitle,
 	QuillCardBody,
 	QuillFieldUi,

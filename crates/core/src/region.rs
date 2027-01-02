@@ -167,9 +167,10 @@ pub fn field_boxes(regions: &[RenderedRegion], field: &str) -> Vec<RenderedRegio
 
 use std::collections::HashSet;
 
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, TITLE_FIELD};
 use crate::path::{DocPath, DocSeg};
-use crate::quill::{CardSchema, FieldSchema, QuillConfig, TITLE_KEY, VARIANT_DISCRIMINANT_KEY};
+use crate::plate::{Field, Plate, PlateCard, Value};
+use crate::quill::{CardSchema, QuillConfig, TITLE_KEY, VARIANT_DISCRIMINANT_KEY};
 
 /// The absolute document-array index of the `ord`-th (0-based) card of `kind`.
 /// `card_kinds` is the current compile's ordered card kinds.
@@ -252,13 +253,15 @@ fn plate_tail_to_segs(base: DocPath, tail: &str) -> Option<DocPath> {
 
 /// Translate a backend plate-space geometry address into a canonical
 /// [`DocPath`], resolving the per-kind ordinal to the absolute card index via
-/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `<tail>` (document card),
+/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `$bibliography`, `<tail>`
+/// (document card),
 /// and `$cards.<kind>.<ord>.<tail>`. `None` for an address outside it, or one
 /// naming a card the kind list cannot place.
 pub fn plate_addr_to_doc_path(addr: &str, card_kinds: &[Option<&str>]) -> Option<DocPath> {
     match addr {
         "$body" => return Some(DocPath::document_body()),
         TITLE_KEY => return Some(DocPath::document().title()),
+        BIBLIOGRAPHY_KEY => return Some(DocPath::bibliography()),
         _ => {}
     }
     if let Some(rest) = addr.strip_prefix("$cards.") {
@@ -305,6 +308,7 @@ fn plate_tail(schema: Option<&CardSchema>, tail: &[DocSeg]) -> Option<String> {
                 let key = schema.map_or(TITLE_FIELD, |s| s.plate_key(TITLE_FIELD));
                 out.push_str(key);
             }
+            DocSeg::Bibliography => out.push_str(BIBLIOGRAPHY_FIELD),
             DocSeg::Field { name } => {
                 if name.is_empty()
                     || name.bytes().all(|b| b.is_ascii_digit())
@@ -326,7 +330,8 @@ fn plate_tail(schema: Option<&CardSchema>, tail: &[DocSeg]) -> Option<String> {
 /// `references.0`, `cards.<kind>[<abs>].<tail>` → `$cards.<kind>.<ord>.<tail>`),
 /// resolving the absolute card index to its per-kind ordinal via `card_kinds`.
 /// The inverse of [`plate_addr_to_doc_path`], for the `field`-taking queries;
-/// `config` says whether a card's title is its plate's `$title` or its `title`.
+/// `config` says whether a card's title is its plate's `$title` or its `title`,
+/// and the bibliography its `$bibliography` or a field of that name.
 /// `None` when the path is not a geometry address, names a card the kind list
 /// cannot place, or is one plate space cannot spell.
 pub fn doc_path_to_plate_addr(
@@ -336,6 +341,9 @@ pub fn doc_path_to_plate_addr(
 ) -> Option<String> {
     match path.segs() {
         [DocSeg::Document, DocSeg::Body] => Some("$body".to_string()),
+        [DocSeg::Document, DocSeg::Bibliography] if config.bibliography.is_some() => {
+            Some(BIBLIOGRAPHY_KEY.to_string())
+        }
         [DocSeg::Document, tail @ ..] if !tail.is_empty() => {
             plate_tail(Some(&config.document), tail)
         }
@@ -373,9 +381,8 @@ pub struct FieldCoverage {
     pub covered_by: Option<String>,
 }
 
-/// Each address of the plate JSON `data` (as [`QuillConfig::compile_data`]
-/// builds it under `config`) that a reader could want to click, with what
-/// `regions` (the same compile's) reaches it through: every declared leaf
+/// Each address of `plate` that a reader could want to click, with what
+/// `regions` (the same compile's) reaches it through: every leaf
 /// holding a non-blank value — scalars, dates, content and bodies, array
 /// elements, container properties, a variant's discriminant — every roster
 /// member of a matrix, held or not, and each added item's cells. In walk order:
@@ -385,24 +392,11 @@ pub struct FieldCoverage {
 /// The `field` values of `regions` are what `field_at` can answer, since every
 /// key with a box accrues its first one, so a `None` here is an address no
 /// click resolves to.
-pub fn coverage(
-    config: &QuillConfig,
-    data: &serde_json::Value,
-    regions: &[RenderedRegion],
-) -> Vec<FieldCoverage> {
+pub fn coverage(plate: &Plate<'_>, regions: &[RenderedRegion]) -> Vec<FieldCoverage> {
     let attributed: HashSet<&str> = regions.iter().map(|r| r.field.as_str()).collect();
-    let card_kinds: Vec<Option<&str>> = data
-        .get("$cards")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
-        .collect();
-    let mut required = Vec::new();
-    required_paths(config, data, &mut required);
-    required
-        .iter()
-        .filter_map(|path| doc_path_to_plate_addr(config, path, &card_kinds))
+    plate
+        .every_card()
+        .flat_map(required_in_card)
         .map(|field| {
             let covered_by = enclosing(&field)
                 .find(|addr| attributed.contains(addr))
@@ -423,86 +417,60 @@ fn enclosing(addr: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn required_paths(config: &QuillConfig, data: &serde_json::Value, out: &mut Vec<DocPath>) {
-    let Some(document_card) = data.as_object() else {
-        return;
+fn required_in_card(card: &PlateCard<'_>) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in card.schema.fields.keys() {
+        if let Some(field) = card.fields.iter().find(|field| field.name == *name) {
+            required_in_field(field, &mut out);
+        }
+    }
+    for slot in card.title.iter().chain(&card.body) {
+        if !slot.content.is_blank() {
+            out.push(slot.address.clone());
+        }
+    }
+    out
+}
+
+fn required_in_field(field: &Field<'_>, out: &mut Vec<String>) {
+    // The plate prints the whole vocabulary, so an unheld member is a field
+    // too, and so is each one of a matrix left unanswered.
+    for id in field.schema.r#type.matrix_roster().keys() {
+        out.push(format!("{}.{id}", field.address));
+    }
+    let printed = match &field.value {
+        Value::None => false,
+        Value::Text(content) | Value::RichText(content) => !content.is_blank(),
+        // A `0` or `false` prints, so it is not blank here, where validation's
+        // `quill::blank` counts it unanswered.
+        Value::Integer(_) | Value::Number(_) | Value::Boolean(_) => true,
+        Value::Enum(member) => !member.is_empty(),
+        Value::Date(date) => date.is_some(),
+        Value::DateTime(at) => at.is_some(),
+        Value::Image(image) => image.is_some(),
+        Value::Variant { chosen, fields } => {
+            if !chosen.is_empty() {
+                out.push(format!("{}.{VARIANT_DISCRIMINANT_KEY}", field.address));
+            }
+            return required_in_fields(fields, out);
+        }
+        Value::Array(fields) | Value::Object(fields) => return required_in_fields(fields, out),
+        Value::Matrix(members) => {
+            for member in members {
+                required_in_fields(&member.fields, out);
+            }
+            return;
+        }
     };
-    required_in_card(&config.document, document_card, DocPath::document(), out);
-    let cards = document_card.get("$cards").and_then(|c| c.as_array());
-    for (index, card) in cards.into_iter().flatten().enumerate() {
-        let Some(card) = card.as_object() else {
-            continue;
-        };
-        let Some(kind) = card.get("$kind").and_then(|k| k.as_str()) else {
-            continue;
-        };
-        if let Some(schema) = config.card_kind(kind) {
-            required_in_card(schema, card, DocPath::card(Some(kind), index), out);
-        }
+    if printed {
+        out.push(field.address.clone());
     }
 }
 
-fn required_in_card(
-    schema: &CardSchema,
-    card: &serde_json::Map<String, serde_json::Value>,
-    path: DocPath,
-    out: &mut Vec<DocPath>,
-) {
-    for (name, field) in schema.cells() {
-        if let Some(value) = card.get(schema.plate_key(name)) {
-            required_in_cell(field, value, &path.field(name), out);
-        }
+fn required_in_fields(fields: &[Field<'_>], out: &mut Vec<String>) {
+    for field in fields {
+        required_in_field(field, out);
     }
-    if card
-        .get("$body")
-        .is_some_and(|body| !content_is_blank(body))
-    {
-        out.push(path.body());
-    }
-}
-
-/// The depth-invariant walk a render's values follow ([`FieldSchema::each_child`]).
-fn required_in_cell(
-    field: &FieldSchema,
-    value: &serde_json::Value,
-    path: &DocPath,
-    out: &mut Vec<DocPath>,
-) {
-    if field.is_variant_bearing() {
-        let member = value.get(VARIANT_DISCRIMINANT_KEY);
-        if member.is_some_and(|m| m.as_str().is_some_and(|m| !m.is_empty())) {
-            out.push(path.field(VARIANT_DISCRIMINANT_KEY));
-        }
-    } else if field.r#type.is_leaf() {
-        if !is_blank(field, value) {
-            out.push(path.clone());
-        }
-        return;
-    }
-    // The plate prints the whole vocabulary, so an unheld member is a field too.
-    for id in field.r#type.matrix_roster().keys() {
-        out.push(path.field(id));
-    }
-    field.each_child(value, path, &mut |child, value, at| {
-        required_in_cell(child, value, at, out)
-    });
-}
-
-/// `null`, an empty string, or content holding nothing: a value that puts no
-/// ink on the page. A `0` or `false` prints, so it is not blank here, where
-/// validation's [`blank`](crate::quill::blank) counts it unanswered.
-fn is_blank(field: &FieldSchema, value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Null => true,
-        serde_json::Value::String(s) => s.is_empty(),
-        serde_json::Value::Object(_) if field.r#type.codec().is_some() => content_is_blank(value),
-        _ => false,
-    }
-}
-
-fn content_is_blank(value: &serde_json::Value) -> bool {
-    quillmark_content::model::Content::from_value_lenient(value)
-        .map_or(true, |read| read.content.is_blank())
 }
 
 /// How precisely a [`ContentHit::pos`] resolved. Never sub-cluster.
@@ -636,10 +604,11 @@ mod tests {
     fn to_doc(addr: &str) -> Option<String> {
         plate_addr_to_doc_path(addr, KINDS).map(|p| p.to_string())
     }
-    /// `document` and `note` describe a title; `annotation` does not.
+    /// `document` declares a title and a bibliography, `note` a title;
+    /// `annotation` neither.
     fn titled() -> QuillConfig {
         QuillConfig::from_yaml(
-            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  document: { title:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
+            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  document: { title:, bibliography:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
         )
         .unwrap()
     }
@@ -665,6 +634,7 @@ mod tests {
             ("$cards.note.1.refs.0", "cards.note[2].refs[0]"),
             ("$cards.note.0.addr.city", "cards.note[0].addr.city"),
             ("$title", "document.title"),
+            ("$bibliography", "document.bibliography"),
             ("$cards.note.1.$title", "cards.note[2].title"),
             ("$cards.annotation.0.title", "cards.annotation[1].title"),
         ] {
@@ -703,6 +673,7 @@ quill:
   description: coverage probe
 schema:
   document:
+    body:
     fields:
       name: { type: text }
       count: { type: integer }
@@ -726,6 +697,7 @@ schema:
           HIGH:
             poc: { type: text }
   note:
+    body:
     fields:
       on: { type: date }
 "#;
@@ -740,24 +712,16 @@ schema:
     #[test]
     fn coverage_reaches_each_filled_address_through_its_nearest_region() {
         let config = QuillConfig::from_yaml(YAML).expect("config");
-        let empty = quillmark_content::model::Content::empty().to_value();
-        let body = quillmark_content::markdown::from_markdown("A body.")
-            .expect("import")
-            .content
-            .to_value();
-        let data = serde_json::json!({
-            "name": "Pam",
-            "count": 0,
-            "strata": [{ "year": 2026, "rank": "" }, { "year": 2027, "rank": "Maj" }],
-            "quals": { "a": { "detail": "" } },
-            "level": { "value": "HIGH", "poc": "Capt Kim" },
-            "$body": body,
-            "$cards": [
-                { "$kind": "note", "on": "2026-01-02", "$body": empty },
-                { "$kind": "other", "on": "2026-01-02" },
-                { "$kind": "note", "on": "" },
-            ],
-        });
+        let md = "~~~yaml\n$quill: coverage\nstrata:\n  - { year: 2026 }\n  - { year: 2027, rank: Maj }\n\
+                  quals: { a: true }\nlevel: { value: HIGH, poc: Capt Kim }\ncount: 0\nname: Pam\n~~~\n\n\
+                  A body.\n\n# note ::\n\n~~~yaml\non: 2026-01-02\n~~~\n\n\
+                  # other ::\n\n~~~yaml\non: 2026-01-02\n~~~\n\n# note ::\n";
+        let doc = crate::document::Document::parse(md)
+            .expect("parse")
+            .document;
+        let plate = config
+            .plate(&doc, crate::quill::test_date())
+            .expect("plate");
         let regions = [
             region("name"),
             region("strata.0"),
@@ -765,7 +729,7 @@ schema:
             region("quals.a"),
             region("$cards.note.0.on"),
         ];
-        let got: Vec<(String, Option<String>)> = coverage(&config, &data, &regions)
+        let got: Vec<(String, Option<String>)> = coverage(&plate, &regions)
             .into_iter()
             .map(|c| (c.field, c.covered_by))
             .collect();

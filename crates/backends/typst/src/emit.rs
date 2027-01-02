@@ -45,17 +45,18 @@ pub(crate) struct Draw<'a> {
     pub images: &'a Resolution,
     pub field: &'a str,
     pub index: &'a DocIndex,
-    pub at: Option<&'a DocPath>,
+    pub at: &'a DocPath,
     pub labels: &'a RefCell<HashSet<String>>,
 }
 
 impl Draw<'_> {
-    /// `label`, where this is the one thing in the document it goes on: the
-    /// first in document order, since a second would fail every reference to
-    /// it.
+    /// The Typst label `label` is written as here, where this is the one thing
+    /// it goes on: the first in its card, since a second would fail every
+    /// reference to it.
     fn claim(&self, label: &str) -> Option<String> {
-        let here = self.index.label(label) == self.at;
-        (here && self.labels.borrow_mut().insert(label.to_string())).then(|| label.to_string())
+        let held = self.index.held(label, self.at)?;
+        (held.at == self.at && self.labels.borrow_mut().insert(label.to_string()))
+            .then_some(held.name)
     }
 }
 
@@ -385,24 +386,19 @@ impl Emission {
 }
 
 /// What stops codegen mid-walk. Each carries the diagnostic code the render
-/// error reports, so folding a check into the walk does not relabel it.
+/// error reports.
 #[derive(Debug, thiserror::Error)]
 pub enum EmitError {
     /// Import already caps nesting at [`MAX_NESTING_DEPTH`], so this fires only
     /// on a hand-built content that skipped that guard.
     #[error("Nesting too deep: {depth} levels (max: {max} levels)")]
     NestingTooDeep { depth: usize, max: usize },
-    /// A non-blank date the shared parsers reject. Only a direct `update` can
-    /// deliver one: coercion parses the same way.
-    #[error("invalid date in field {field:?}: {value:?} is not a recognized date")]
-    InvalidDate { field: String, value: String },
 }
 
 impl EmitError {
     pub fn code(&self) -> &'static str {
         match self {
             EmitError::NestingTooDeep { .. } => "typst::emit",
-            EmitError::InvalidDate { .. } => "backend::invalid_date",
         }
     }
 }
@@ -439,24 +435,28 @@ pub(crate) fn emit_content(
     Ok(Emission::new(e.out, e.segments))
 }
 
-/// Lower an [`is_inline`] content to pure inline markup, omitting the block
-/// terminator (`\n\n`, a `parbreak()`) so the field composes in an inline slot
-/// without Typst's "parbreak may not occur inside of a paragraph" warning.
-/// Anything not [`is_inline`] falls back to [`emit_content`].
+/// Lower an [`is_lines`] content with no break after its last line, neither a
+/// `linebreak()` a closing newline left nor the block terminator (`\n\n`, a
+/// `parbreak()`). One paragraph is then pure inline markup, which composes in
+/// an inline slot without Typst's "parbreak may not occur inside of a
+/// paragraph" warning. Anything not [`is_lines`] falls back to
+/// [`emit_content`].
 ///
-/// [`is_inline`]: quillmark_content::model::Content::is_inline
-pub(crate) fn emit_content_inline(
+/// [`is_lines`]: quillmark_content::model::Content::is_lines
+pub(crate) fn emit_content_lines(
     c: &Content,
     scope: &str,
     draw: Option<Draw<'_>>,
 ) -> Result<Emission, EmitError> {
-    if !c.is_inline() {
+    if !c.is_lines() {
         return emit_content(c, scope, draw);
     }
     let rt = &View::of(c);
-    // `is_inline` guarantees depth 0, so `emit_content`'s nesting guard is moot.
+    // `is_lines` guarantees depth 0, so `emit_content`'s nesting guard is moot.
     let mut e = Emit::new(rt, scope, draw);
-    e.emit_segment(0..rt.lines.len());
+    let inked = e.line_usv.iter().rposition(|(start, end)| start < end);
+    e.emit_block_level(0..inked.map_or(1, |last| last + 1), 0);
+    e.out.truncate(e.out.trim_end_matches('\n').len());
     Ok(Emission::new(e.out, e.segments))
 }
 
@@ -1599,8 +1599,8 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
             continue;
         }
         let key = escape_string(&item.key);
-        if name == Named::Label {
-            let entry = draw.is_some_and(|d| d.index.entry(&item.key).is_some());
+        if let Some((draw, held)) = draw.and_then(|d| Some((d, d.index.held(&item.key, d.at)?))) {
+            let entry = draw.index.is_entry(&item.key);
             let typed = typed(std::slice::from_ref(item));
             // What is typed holds its own suffix, so a call prints this only
             // beside what it resolves.
@@ -1608,8 +1608,16 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
                 Some(suffix) => format!("after: [, {}], ", escape_markup(suffix)),
                 None => String::new(),
             };
+            // Read with nothing to draw from, a reference in the title is as
+            // typed, so titles that refer to each other end.
+            let title = held
+                .title
+                .and_then(|t| emit_content_lines(t, "", None).ok());
+            let title = title.map_or(String::new(), |t| format!("title: [{}], ", t.markup));
             out.push_str(&format!(
-                "#_qm-xref(\"{key}\", shared: {entry}, {after}{typed})"
+                "#_qm-xref(\"{}\", (field: \"{}\", key: \"{key}\"), shared: {entry}, {after}{title}{typed})",
+                escape_string(&held.name),
+                escape_string(draw.field),
             ));
             continue;
         }
@@ -1629,9 +1637,8 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
                 .unwrap_or(whole.items.len());
             typed(&whole.items[i..end])
         };
-        let bib = draw.and_then(|d| d.index.entry(&item.key)).unwrap_or(0);
         out.push_str(&format!(
-            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {typed})"
+            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {typed})"
         ));
     }
     if apart {
@@ -2002,14 +2009,14 @@ mod tests {
     }
 
     #[test]
-    fn inline_falls_back_to_block_for_non_inline_content() {
-        for md in ["# Heading", "one\n\ntwo", "- item"] {
+    fn lines_fall_back_to_block_for_content_of_other_blocks() {
+        for md in ["# Heading", "- item"] {
             let rt = from_markdown(md).expect("import").content;
-            assert!(!rt.is_inline(), "{md:?} is not inline");
+            assert!(!rt.is_lines(), "{md:?} is not lines");
             assert_eq!(
-                emit_content_inline(&rt, "t", None).expect("emit").markup,
+                emit_content_lines(&rt, "t", None).expect("emit").markup,
                 emit_content(&rt, "t", None).expect("emit").markup,
-                "non-inline {md:?} must fall back to block lowering"
+                "{md:?} must fall back to block lowering"
             );
         }
     }

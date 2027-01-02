@@ -112,6 +112,13 @@ pub enum EditError {
     #[error("card id '{0}' is already held by another card")]
     DuplicateCardId(String),
 
+    /// A card's label outside the label grammar
+    /// ([`is_label`](quillmark_content::attrs::is_label)).
+    #[error(
+        "invalid label '{0}': must be 1 to 64 letters and digits, with a single ':', '-', '_' or '.' between them"
+    )]
+    InvalidLabel(String),
+
     /// A write naming a card by a `$id` no composable card of the document
     /// holds.
     #[error("no card holds the id '{0}'")]
@@ -307,6 +314,7 @@ impl EditError {
             EditError::IndexOutOfRange { .. } => "edit::index_out_of_range",
             EditError::InvalidCardId(_) => "edit::invalid_card_id",
             EditError::DuplicateCardId(_) => "edit::duplicate_card_id",
+            EditError::InvalidLabel(_) => "edit::invalid_label",
             EditError::UnknownCardId(_) => "edit::unknown_card_id",
             EditError::TooManyCards { .. } => "edit::too_many_cards",
             EditError::ValueTooDeep { .. } => "edit::value_too_deep",
@@ -349,6 +357,7 @@ impl EditError {
             | EditError::UnknownCardId(id) => {
                 diag_args! { "id" => id }
             }
+            EditError::InvalidLabel(label) => diag_args! { "label" => label },
             EditError::TooManyCards { max } => diag_args! { "max" => max },
             EditError::ValueTooDeep { max } => diag_args! { "max" => max },
             EditError::Import(_) => diag_args! {},
@@ -614,6 +623,14 @@ fn check_kind(kind: &str) -> Result<(), EditError> {
         CardKindError::InvalidName => EditError::InvalidKindName(kind.to_string()),
         CardKindError::Reserved => EditError::ReservedKind,
     })
+}
+
+/// `label`, where it is one.
+pub(crate) fn checked_label(label: String) -> Result<String, EditError> {
+    match quillmark_content::attrs::is_label(&label) {
+        true => Ok(label),
+        false => Err(EditError::InvalidLabel(label)),
+    }
 }
 
 /// A decode failure at an address, under the codec that ran. The one
@@ -1052,6 +1069,16 @@ impl Document {
         self.cards_vec_mut().get_mut(index).map(CardMut::new)
     }
 
+    /// Set the label of the composable card at `index`, or clear it.
+    pub fn set_card_label(&mut self, index: usize, label: Option<&str>) -> Result<(), EditError> {
+        let label = label.map(|l| checked_label(l.to_string())).transpose()?;
+        let len = self.cards().len();
+        let card = self.cards_vec_mut().get_mut(index);
+        let card = card.ok_or(EditError::IndexOutOfRange { index, len })?;
+        card.payload_mut().set_label(label);
+        Ok(())
+    }
+
     /// The writes no quill schema checks: [`Unchecked`].
     pub fn unchecked(&mut self) -> Unchecked<'_> {
         Unchecked(self)
@@ -1446,9 +1473,9 @@ impl Card {
     }
 
     /// [`revise`](Self::revise) of the body with no base: the one revise at
-    /// [`Target::Body`](super::Target::Body), its receipt's `applied` counted
-    /// in scalars on the body it read, which
-    /// [`Receipt::in_units`](super::Receipt::in_units) converts.
+    /// [`Target::Body`](super::Target::Body), its receipt's changes counted
+    /// in scalars, which [`Receipt::in_units`](super::Receipt::in_units)
+    /// converts.
     pub(crate) fn revise_body(
         &mut self,
         body: impl Into<String>,
@@ -1493,7 +1520,10 @@ impl Card {
     /// codec `schema` declares, then the conform
     /// [`commit_field`](Self::commit_field) runs. Returns the
     /// [`Receipt`](super::Receipt), and leaves the field unchanged on any error. A
-    /// `text` field imports no markdown, so its receipt holds no warning.
+    /// `text` field imports no markdown, so its receipt holds no warning. A
+    /// title under a `text` field is revised in its plain words, which the
+    /// receipt's `applied` counts over; its `inverse` restores the title as
+    /// stored, formatting included.
     ///
     /// **Hidden** on the same terms as [`commit_field`](Self::commit_field): its
     /// door is
@@ -1522,15 +1552,20 @@ impl Card {
             // The title's own words leave its formatting be.
             if titled && revised.content == before {
                 let hash = self.hash_now(target, &self.read(target)?);
-                return super::write::receipt(before.clone(), &before, hash, Vec::new());
+                return super::write::receipt(before.clone(), before, hash, Vec::new());
             }
+            let title = titled.then(|| self.read(target)).transpose()?;
             let stored = QuillValue::from_json(revised.content.to_value());
-            return self.revising(target, before, Vec::new(), |card| {
+            let receipt = self.revising(target, before, Vec::new(), |card| {
                 card.payload_mut()
                     .insert(name.to_string(), stored)
                     .map(|_| ())
                     .map_err(EditError::InvalidPayload)
-            });
+            })?;
+            return match title {
+                Some(title) => receipt.restoring(&self.read(target)?, &title),
+                None => Ok(receipt),
+            };
         }
         let FieldType::RichText { shape } = schema.r#type else {
             return Err(EditError::FieldNotContent {

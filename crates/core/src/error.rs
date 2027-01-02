@@ -733,6 +733,7 @@ mod args_reference {
             EditError::InvalidCardId("-x".into()),
             EditError::DuplicateCardId("intro".into()),
             EditError::UnknownCardId("gone".into()),
+            EditError::InvalidLabel("a b".into()),
             EditError::TooManyCards { max: 1 },
             EditError::ValueTooDeep { max: 8 },
             EditError::Import(quillmark_content::markdown::ImportError::NestingTooDeep {
@@ -853,6 +854,10 @@ mod args_reference {
             crate::quill::compose::unknown_card_warning(&card, "ghost", &["sig"]).args,
         );
         add(
+            "validation::bibliography_disabled",
+            crate::quill::compose::bibliography_disabled_warning().args,
+        );
+        add(
             "validation::body_disabled",
             crate::quill::compose::body_disabled_warning(&path.body(), "sig").args,
         );
@@ -932,7 +937,7 @@ schema:
             .expect("no `parse::dropped_construct` sample from the drop probe");
         add(crate::document::DROPPED_CONSTRUCT, sample.args.clone());
         let headings = crate::document::Document::parse(
-            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x y :: z\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {#y}\n\n<!--\n# note ::\n-->\n",
+            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x y :: z\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {.unnumbered}\n\n<!--\n# note ::\n-->\n",
         )
         .expect("heading probe parses");
         for sample in &headings.warnings {
@@ -966,6 +971,14 @@ schema:
             )
             .args,
         );
+        let refused = crate::quill::QuillConfig::from_yaml_with_warnings(
+            "quill: { name: q, version: 1.0.0, backend: acroform, description: q }\n\
+             schema: { document: { fields: { f: { type: image } } } }\n",
+        )
+        .expect_err("an acroform quill declares no image");
+        for sample in refused {
+            add(sample.code.as_deref().expect("coded"), sample.args);
+        }
         let mut files =
             crate::attachment::Attachments::new().with_limits(crate::attachment::ImageLimits {
                 image_bytes: 16,
