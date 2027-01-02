@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{xcolor}
+\usepackage{quillmark}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.65em}
+
+% A stored enum value is an id. The words it prints are the plate's.
+\newcommand{\banner}[1]{\qmregion{state}{\colorbox{black!10}{\textbf{\MakeUppercase{#1}}}}\par}
+
+\begin{document}
+
+\qmifeq{state}{on_track}{\banner{On track}}{}
+\qmifeq{state}{at_risk}{\banner{At risk}}{}
+\qmifeq{state}{blocked}{\banner{Blocked}}{}
+
+\qmifblank{project}{}{\section*{\qm{project}}}
+
+\qmifblank{issued}{}{Issued \qmdate{issued}\par}
+
+\qmifblank{lead}{}{Lead: \qm{lead}\par}
+
+\qm{$body}
+
+\qmeachcard{milestone}{%
+  \qmifblank{\qmthis.title}{}{\subsection*{\qm{\qmthis.title}}}
+  \qmifblank{\qmthis.due}{}{Due \qm{\qmthis.due}\par}
+  \qm{\qmthis.$body}
+}
+
+\end{document}

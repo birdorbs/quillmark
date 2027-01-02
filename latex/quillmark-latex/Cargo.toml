@@ -1,0 +1,15 @@
+[package]
+name = "quillmark-latex"
+description = "Prototype: a Quillmark backend that typesets a LaTeX plate with a TeX engine its host supplies"
+license = "Apache-2.0"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+quillmark-core.workspace = true
+quillmark-content.workspace = true
+serde_json.workspace = true
+hayro = "0.7.1"
+# Decodes an attachment before TeX sees it, for which a damaged one is fatal.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

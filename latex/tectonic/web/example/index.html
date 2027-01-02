@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>LaTeX quill</title>
+<style>
+	body { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem; font: 14px system-ui; }
+	textarea { height: 85vh; font: 13px ui-monospace, monospace; }
+	canvas { width: 100%; border: 1px solid #ccc; }
+	pre { white-space: pre-wrap; }
+</style>
+<textarea aria-label="Document" spellcheck="false"></textarea>
+<main>
+	<button disabled>Download PDF</button>
+	<pre role="status">Loading…</pre>
+	<div></div>
+</main>
+<script type="module" src="./main.js"></script>

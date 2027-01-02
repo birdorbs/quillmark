@@ -1,0 +1,19 @@
+{
+	"name": "quillmark-latex",
+	"version": "0.0.0",
+	"description": "Prototype: a LaTeX backend for @quillmark/wasm",
+	"private": true,
+	"type": "module",
+	"license": "GPL-3.0-or-later",
+	"exports": "./index.js",
+	"files": ["index.js", "worker.js", "tectonic.js", "pkg/*.js", "pkg/*.wasm"],
+	"scripts": {
+		"build": "cd .. && cargo build --profile web --target wasm32-unknown-unknown && wasm-bindgen --target web --weak-refs --out-dir web/pkg \"${CARGO_TARGET_DIR:-../target}/wasm32-unknown-unknown/web/quillmark_latex_tectonic.wasm\""
+	},
+	"dependencies": {
+		"@bjorn3/browser_wasi_shim": "0.4.2"
+	},
+	"peerDependencies": {
+		"@quillmark/wasm": "~0.154.0"
+	}
+}
