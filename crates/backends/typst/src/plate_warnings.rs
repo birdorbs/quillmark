@@ -21,6 +21,14 @@ pub(crate) fn field_markers(
     plate: &Plate<'_>,
     kind: &str,
 ) -> Vec<(String, Dict)> {
+    markers(doc, plate, kind)
+        .into_iter()
+        .filter_map(|(path, dict)| Some((path?, dict)))
+        .collect()
+}
+
+/// [`field_markers`], and with no path each marker whose `field` is `none`.
+fn markers(doc: &PagedDocument, plate: &Plate<'_>, kind: &str) -> Vec<(Option<String>, Dict)> {
     let Some(label) = Label::new(PicoStr::intern(kind)) else {
         return Vec::new();
     };
@@ -30,11 +38,14 @@ pub(crate) fn field_markers(
         .iter()
         .filter_map(|elem| {
             let dict = marker(elem, kind)?;
-            let Ok(Value::Str(field)) = dict.get("field") else {
-                return None;
+            let path = match dict.get("field") {
+                Ok(Value::Str(field)) => {
+                    Some(plate_addr_to_doc_path(field.as_str(), &kinds)?.to_string())
+                }
+                Ok(Value::None) => None,
+                _ => return None,
             };
-            let path = plate_addr_to_doc_path(field.as_str(), &kinds)?;
-            Some((path.to_string(), dict))
+            Some((path, dict))
         })
         .collect()
 }
@@ -64,16 +75,17 @@ pub(crate) fn unprinted(doc: &PagedDocument, plate: &Plate<'_>) -> Vec<Diagnosti
     out
 }
 
-/// The warnings the plate raised with `qm.warn`, one for each field and message.
+/// The warnings the plate raised with `qm.warn`, one for each field, or the
+/// document, and message.
 pub(crate) fn raised(doc: &PagedDocument, plate: &Plate<'_>) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = Vec::new();
-    for (path, dict) in field_markers(doc, plate, WARN) {
+    for (path, dict) in markers(doc, plate, WARN) {
         let Ok(Value::Str(message)) = dict.get("message") else {
             continue;
         };
-        let warning = Diagnostic::new(Severity::Warning, message.to_string())
-            .with_code("typst::plate_warning".to_string())
-            .with_path(path);
+        let mut warning = Diagnostic::new(Severity::Warning, message.to_string())
+            .with_code("typst::plate_warning".to_string());
+        warning.path = path;
         if !out.contains(&warning) {
             out.push(warning);
         }

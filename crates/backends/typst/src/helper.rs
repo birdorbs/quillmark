@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::emit::{
-    Emission, EmitError, SegmentMap, emit_content, emit_content_inline, escape_string,
+    Emission, EmitError, SegmentMap, emit_content, emit_content_lines, escape_string,
 };
 use crate::families::Families;
 use crate::index::DocIndex;
@@ -230,7 +230,7 @@ impl<'m> Codegen<'m> {
             return Ok((EMPTY.to_string(), None));
         }
         let emit = if inline {
-            emit_content_inline
+            emit_content_lines
         } else {
             emit_content
         };
@@ -243,7 +243,7 @@ impl<'m> Codegen<'m> {
             labels: &Default::default(),
         };
         let emission = emit(content, &scope, Some(draw))?;
-        let mut id = self.content_block(address, emission, inline && content.is_inline());
+        let mut id = self.content_block(address, emission, inline && content.is_lines());
         if let Some(label) = self.index.title_name(at) {
             let label = escape_string(&label);
             self.blocks
@@ -343,7 +343,7 @@ impl<'m> Codegen<'m> {
                 (NONE.to_string(), None)
             }
             Value::Text(content) | Value::RichText(content) => {
-                self.content(address, &field.path, content, is_inline(field.schema))?
+                self.content(address, &field.path, content, holds_lines(field.schema))?
             }
             Value::Integer(number) | Value::Number(number) => {
                 self.printed(address, access, number_literal(number))
@@ -524,11 +524,16 @@ fn has_ink(schema: &FieldSchema) -> bool {
     }
 }
 
-/// Whether a content field holds one line, which lowers to inline markup.
-fn is_inline(schema: &FieldSchema) -> bool {
+/// Whether a content field holds lines alone, which lower with no break at the
+/// value's end.
+fn holds_lines(schema: &FieldSchema) -> bool {
     matches!(
         schema.r#type,
-        FieldType::Text { shape: Shape::Line } | FieldType::RichText { shape: Shape::Line }
+        FieldType::Text {
+            shape: Shape::Line | Shape::Lines
+        } | FieldType::RichText {
+            shape: Shape::Line | Shape::Lines
+        }
     )
 }
 

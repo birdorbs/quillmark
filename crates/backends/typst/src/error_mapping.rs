@@ -35,7 +35,11 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     };
 
     let hint = excluded_hint(&error.message, error.span, world)
-        .or_else(|| error.hints.first().map(|h| h.v.to_string()))
+        .or_else(|| artifact_link_hint(&error.message))
+        .or_else(|| {
+            let hints: Vec<&str> = error.hints.iter().map(|h| h.v.as_str()).collect();
+            (!hints.is_empty()).then(|| hints.join("; "))
+        })
         .or_else(|| rooted_path_hint(&error.message, error.span, world))
         .or_else(|| path_key_hint(&error.message))
         .or_else(|| font_family_hint(&error.message, world))
@@ -146,8 +150,15 @@ fn path_key_hint(message: &str) -> Option<String> {
 /// The families the plate can name, beside Typst's warning naming one it
 /// cannot.
 fn font_family_hint(message: &str, world: &QuillWorld) -> Option<String> {
+    let asked = message.strip_prefix("unknown font family: ")?;
+    if let Some(call) = world.font_named(asked) {
+        return Some(format!(
+            "the quill holds this font, and Typst names it `{call}`: a width or a weight is no \
+             part of a family's name"
+        ));
+    }
     let held = &world.families().held;
-    (message.starts_with("unknown font family: ") && !held.is_empty()).then(|| {
+    (!held.is_empty()).then(|| {
         let named: Vec<String> = held.iter().map(|f| format!("`{f}`")).collect();
         format!(
             "the families this quill's plate can name are {}: name one of those, or add a \
@@ -155,6 +166,18 @@ fn font_family_hint(message: &str, world: &QuillWorld) -> Option<String> {
             named.join(", ")
         )
     })
+}
+
+/// A bare URL in markup becomes a link, which Typst's own hint leaves out.
+fn artifact_link_hint(message: &str) -> Option<String> {
+    message
+        .ends_with("PDF artifacts may not contain links")
+        .then(|| {
+            "a header, a footer and a `pdf.artifact` hold no link, reference, citation or \
+             footnote; a bare URL in markup is a link, so print it as a string: \
+             `#\"https://example.com\"`"
+                .to_string()
+        })
 }
 
 /// Typst drops a block set inside a paragraph, and warns on the block rather
@@ -451,6 +474,34 @@ mod tests {
         for family in &fixture_world().families().held {
             assert!(hint.contains(&format!("`{family}`")), "{hint}");
         }
+    }
+
+    /// Typst files `Figtree SemiBold` under `Figtree`, so the file is there and
+    /// the name is not.
+    #[test]
+    fn a_family_named_for_its_weight_answers_with_the_name_typst_gives_it() {
+        let font = std::fs::read(
+            quillmark_fixtures::quills_path("invoice").join("assets/fonts/Figtree-SemiBold.ttf"),
+        )
+        .expect("read Figtree");
+        let quill = crate::test_support::quill(
+            crate::test_support::PROSE,
+            "#text(font: \"Figtree SemiBold\")[x]\n",
+            &[("assets/fonts/Figtree-SemiBold.ttf", &font)],
+        );
+        let session = LiveSession::open(
+            &TypstBackend::default(),
+            &quill,
+            &quill.empty_document(),
+            test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("the plate compiles");
+        let hint = session.warnings()[0].hint.as_deref().unwrap_or_default();
+        assert!(
+            hint.contains("`text(font: \"Figtree\", weight: 600)`"),
+            "{hint}"
+        );
     }
 
     /// The parser's message has the shape of a cast's.

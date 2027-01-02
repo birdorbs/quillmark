@@ -1632,7 +1632,7 @@ impl<'a> Lower<'a> {
                             });
                         let shaped = |s: &str| {
                             if nobreak {
-                                s.replace(' ', "\u{a0}").replace('-', "\u{2011}")
+                                s.replace(' ', "\u{a0}")
                             } else {
                                 s.to_string()
                             }
