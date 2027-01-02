@@ -26,6 +26,15 @@ const SIZE_STEP: f32 = 0.5;
 /// Inset, in points, of value text from the field box's left edge.
 const TEXT_INSET: f32 = 2.0;
 
+/// The clear space, in points, a value leaves at each side of its box, and a
+/// paragraph under its last line, for Preview to show all of it.
+const PREVIEW_INSET: f32 = 4.0;
+
+/// The smallest size, in points, a paragraph shrinks to for a long word to stay
+/// whole in Preview. Past it the word is one, such as a web address, that only
+/// breaks.
+const PREVIEW_WORD_SIZE: f32 = 6.0;
+
 /// Inset, in points, between the box's top edge and the first baseline.
 const TEXT_TOP_INSET: f32 = 1.0;
 
@@ -113,6 +122,54 @@ pub(crate) fn fitted(spec: &FieldSpec) -> Option<f32> {
     let [_, y0, _, y1] = spec.rect;
     let layout = layout(spec, spec.value.as_deref()?)?;
     Some(layout.size).filter(|size| *size < text_size(spec, y1 - y0))
+}
+
+/// The size a text value's `/DA` names where the value nearly fills its box.
+/// Preview on a Mac draws a box itself, whatever its appearance, and at an
+/// auto-size it sets too large and drops the words past the edge. It rounds a
+/// size to a whole number, so the size is one. `None` where the value leaves
+/// [`PREVIEW_INSET`] clear: a one-line value at the size it is drawn at, a
+/// paragraph at the size it shrinks from.
+pub(crate) fn tight_size(spec: &FieldSpec) -> Option<f32> {
+    let FieldType::Text { multiline } = spec.field_type else {
+        return None;
+    };
+    let value = composed(spec.value.as_deref()?);
+    let layout = layout(spec, &value)?;
+    let [x0, y0, x1, y1] = spec.rect;
+    let room = (x1 - x0 - 2.0 * PREVIEW_INSET).max(0.0);
+    let widest = |texts: &mut dyn Iterator<Item = &str>| {
+        texts
+            .map(|text| layout.face.width(text, 1.0))
+            .fold(0.0, f32::max)
+    };
+    let line = widest(&mut layout.lines.iter().map(|(_, line)| line.as_str()));
+    let word = widest(&mut value.split_whitespace().flat_map(hyphen_pieces));
+    let held = if word * PREVIEW_WORD_SIZE <= room {
+        word
+    } else {
+        0.0
+    };
+    let fits = |size: f32| {
+        if !multiline {
+            return line * size <= room;
+        }
+        let lines = wrap(layout.face, &value, room, size).len();
+        held * size <= room && (lines == 1 || lines_height(size, lines) + PREVIEW_INSET <= y1 - y0)
+    };
+    let auto = if multiline {
+        text_size(spec, y1 - y0)
+    } else {
+        layout.size
+    };
+    if fits(auto.ceil()) {
+        return None;
+    }
+    let mut size = layout.size.floor();
+    while size > MIN_SIZE && !fits(size) {
+        size -= 1.0;
+    }
+    Some(size.max(MIN_SIZE))
 }
 
 /// How the baked appearance would set `text` in `spec`'s box, whatever value
@@ -551,6 +608,32 @@ mod tests {
         assert_eq!(fit.leading, size * LINE_SPACING);
         assert!(!fit.overflows);
         assert!(super::fit(&checkbox(), "x").is_none());
+    }
+
+    #[test]
+    fn only_a_value_tight_in_its_box_has_a_size_of_its_own() {
+        let mut spec = text(Some("r1 WRITTEN"));
+        spec.rect = [0.0, 0.0, 200.0, 14.0];
+        assert_eq!(tight_size(&spec), None, "room to spare");
+        spec.rect[2] = 44.9;
+        let size = tight_size(&spec).expect("a tight box");
+        assert!(HELVETICA.width("r1 WRITTEN", size) <= 44.9 - 2.0 * PREVIEW_INSET);
+        assert!(size < shown(&spec).0);
+
+        let address = format!("https://example.org/{}", "a".repeat(80));
+        for (value, [w, h], tight) in [
+            ("INSPECTION REQUIREMENT", [54.5, 21.9], true),
+            ("6. ORGN WC ASSIGNED", [112.2, 25.8], true),
+            ("CORRECTIVE ACTION", [112.8, 21.9], true),
+            ("2. REGISTRATION/SERIAL NO.", [177.6, 23.4], true),
+            ("Block 8", [120.0, 23.4], false),
+            ("Block 8", [120.0, 14.0], false),
+            ("Two short\nlines", [285.8, 70.6], false),
+            (address.as_str(), [285.8, 70.6], false),
+        ] {
+            paragraph(&mut spec, value, [0.0, 0.0, w, h]);
+            assert_eq!(tight_size(&spec).is_some(), tight, "{value}");
+        }
     }
 
     #[test]
