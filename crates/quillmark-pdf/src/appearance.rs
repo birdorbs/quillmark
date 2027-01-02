@@ -335,7 +335,7 @@ pub(crate) fn of(spec: &FieldSpec, subsets: &mut Subsets) -> Option<Normal> {
     let appearance = Appearance {
         resource: Some(resource),
         bbox: [w, h],
-        content: show_lines(resource, layout.size, layout.y, &lines),
+        content: marked(&show_lines(resource, layout.size, layout.y, &lines)),
     };
     Some(Normal::Value(appearance, layout.face))
 }
@@ -386,6 +386,13 @@ impl Appearance {
         }
         Ok(UpdatedObject::new(id, chunk.as_bytes().to_vec()))
     }
+}
+
+/// `content` as a field's variable text: the `/Tx` marked content a viewer
+/// replaces when the value changes (ISO 32000-1 §12.7.3.3). Acrobat does not
+/// show a text box whose stream leaves it out.
+fn marked(content: &[u8]) -> Vec<u8> {
+    [b"/Tx BMC\nq\n", content, b"Q\nEMC\n"].concat()
 }
 
 /// `lines` shown downward from the baseline `y` in `resource` at `size`, each a

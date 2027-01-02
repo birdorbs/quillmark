@@ -564,6 +564,10 @@ fn a_value_is_baked_into_the_widgets_own_appearance_stream() {
     assert_eq!(bbox(full), [0.0, 0.0, 340.0, 20.0]);
     let drawn = String::from_utf8_lossy(&full.content).into_owned();
     assert!(drawn.contains("(Dwight Space) Tj"), "{drawn}");
+    assert!(
+        drawn.starts_with("/Tx BMC\n") && drawn.ends_with("EMC\n"),
+        "Acrobat shows the box blank without the marks: {drawn}"
+    );
 
     // The face the stream selects resolves in the appearance's own
     // `/Resources`, not the page's, and is the same object `/DR` registers.
