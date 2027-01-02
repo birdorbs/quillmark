@@ -155,7 +155,7 @@ fn compile_plate(
     compile_warnings.extend(unclosed.iter().map(|(_, field)| unclosed_warning(field)));
     compile_warnings.extend(unsupported_tex);
     compile_warnings.extend(unknown_families);
-    compile_warnings.extend(glyphs::missing(&document));
+    compile_warnings.extend(glyphs::missing(&document, world));
     compile_warnings.extend(value_warnings);
     Ok(CompiledPlate {
         document,

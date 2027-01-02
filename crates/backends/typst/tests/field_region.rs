@@ -266,19 +266,21 @@ fn a_plate_warns_at_the_field_it_names_once_for_each_message() {
 #check("classification") #check("classification")
 #qm.warn("classification", "all capitals")
 #let unplaced = qm.warn("subject", "never placed")
+#qm.warn(none, "two pages") #qm.warn(none, "two pages")
 "#,
     );
     let raised: Vec<_> = session
         .warnings()
         .iter()
         .filter(|d| d.code.as_deref() == Some("typst::plate_warning"))
-        .map(|d| (d.path.as_deref().unwrap_or_default(), d.message.as_str()))
+        .map(|d| (d.path.as_deref(), d.message.as_str()))
         .collect();
     assert_eq!(
         raised,
         [
-            ("document.classification", "too wide"),
-            ("document.classification", "all capitals"),
+            (Some("document.classification"), "too wide"),
+            (Some("document.classification"), "all capitals"),
+            (None, "two pages"),
         ]
     );
 }
@@ -338,4 +340,32 @@ fn a_described_title_prints_and_routes_as_the_body_does() {
         covered.iter().all(|c| c.covered_by.is_some()),
         "{covered:?}"
     );
+}
+
+/// A `lines` value written as a YAML block ends in a newline, which is no line
+/// of it: what the plate prints next stands on the value's last line.
+#[test]
+fn a_lines_value_ends_with_its_last_line() {
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  document:\n    fields:\n      where: { type: text, shape: lines }\n",
+        ),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+         #set page(width: 200pt, height: 200pt)\n\
+         #let last(value) = repr(value).trim(\"]\").trim(\")\").ends-with(\"break(\")\n\
+         #assert(not last(qm.ink(qm.data, \"where\")), message: repr(qm.data.where))\n\
+         #par[*At.* #qm.ink(qm.data, \"where\")]\n",
+    );
+    for (value, in_par) in [
+        ("At cost", true),
+        ("214 Wharf Street\nPortland, ME\n", true),
+        ("One\n\nTwo\n", false),
+    ] {
+        let session = common::open(&quill, &serde_json::json!({ "where": value }));
+        let clean = !session
+            .warnings()
+            .iter()
+            .any(|d| d.message.contains("parbreak"));
+        assert_eq!(clean, in_par, "{value:?}: {:?}", session.warnings());
+    }
 }
