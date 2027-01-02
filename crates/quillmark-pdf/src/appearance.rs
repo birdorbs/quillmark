@@ -28,7 +28,7 @@ const TEXT_INSET: f32 = 2.0;
 
 /// The clear space, in points, a value leaves at each side of its box, and a
 /// paragraph under its last line, for Preview to show all of it.
-const PREVIEW_INSET: f32 = 5.0;
+const PREVIEW_INSET: f32 = 4.0;
 
 /// The smallest size, in points, a paragraph shrinks to for a long word to stay
 /// whole in Preview. Past it the word is one, such as a web address, that only
@@ -126,9 +126,10 @@ pub(crate) fn fitted(spec: &FieldSpec) -> Option<f32> {
 
 /// The size a text value's `/DA` names where the value nearly fills its box.
 /// Preview on a Mac draws a box itself, whatever its appearance, and at an
-/// auto-size it sets too large and drops the words past the edge. `None` where
-/// the value leaves [`PREVIEW_INSET`] clear: a one-line value at the size it is
-/// drawn at, a paragraph at the size it shrinks from.
+/// auto-size it sets too large and drops the words past the edge. It rounds a
+/// size to a whole number, so the size is one. `None` where the value leaves
+/// [`PREVIEW_INSET`] clear: a one-line value at the size it is drawn at, a
+/// paragraph at the size it shrinks from.
 pub(crate) fn tight_size(spec: &FieldSpec) -> Option<f32> {
     let FieldType::Text { multiline } = spec.field_type else {
         return None;
@@ -142,12 +143,7 @@ pub(crate) fn tight_size(spec: &FieldSpec) -> Option<f32> {
             .map(|text| layout.face.width(text, 1.0))
             .fold(0.0, f32::max)
     };
-    if !multiline {
-        let line = widest(&mut layout.lines.iter().map(|(_, line)| line.as_str()));
-        return (line * layout.size > room)
-            .then(|| ((room / line * 100.0).floor() / 100.0).max(MIN_SIZE))
-            .filter(|size| *size < layout.size);
-    }
+    let line = widest(&mut layout.lines.iter().map(|(_, line)| line.as_str()));
     let word = widest(&mut value.split_whitespace().flat_map(hyphen_pieces));
     let held = if word * PREVIEW_WORD_SIZE <= room {
         word
@@ -155,17 +151,25 @@ pub(crate) fn tight_size(spec: &FieldSpec) -> Option<f32> {
         0.0
     };
     let fits = |size: f32| {
+        if !multiline {
+            return line * size <= room;
+        }
         let lines = wrap(layout.face, &value, room, size).len();
         held * size <= room && (lines == 1 || lines_height(size, lines) + PREVIEW_INSET <= y1 - y0)
     };
-    if fits(text_size(spec, y1 - y0)) {
+    let auto = if multiline {
+        text_size(spec, y1 - y0)
+    } else {
+        layout.size
+    };
+    if fits(auto.ceil()) {
         return None;
     }
-    let mut size = layout.size;
+    let mut size = layout.size.floor();
     while size > MIN_SIZE && !fits(size) {
-        size = (size - SIZE_STEP).max(MIN_SIZE);
+        size -= 1.0;
     }
-    Some(size)
+    Some(size.max(MIN_SIZE))
 }
 
 /// How the baked appearance would set `text` in `spec`'s box, whatever value
