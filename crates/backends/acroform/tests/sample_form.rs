@@ -54,7 +54,6 @@ use quillmark_fixtures::acroform::widget;
 fn fixture_renders_structurally_valid_filled_pdf() {
     let (doc, af) = render(FILLED);
     let af = &af;
-    assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
     assert_eq!(af.get(b"SigFlags").unwrap().as_i64().unwrap(), 1);
     assert_eq!(af.get(b"Fields").unwrap().as_array().unwrap().len(), 10);
 
@@ -214,7 +213,7 @@ fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
             .collect()
     };
 
-    let mut session = open_session(&md("Łukasz Nguyễn", "Arrow → here"));
+    let mut session = open_session(&md("李小龙", "Smile 😀 here"));
     let warned = unencodable(&session);
     assert_eq!(
         warned
@@ -223,15 +222,15 @@ fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
             .collect::<Vec<_>>(),
         ["document.full_name", "document.comments"]
     );
-    assert!(warned[0].1.starts_with("2 character(s)"), "{}", warned[0].1);
+    assert!(warned[0].1.starts_with("3 character(s)"), "{}", warned[0].1);
 
-    let doc = Document::parse(&md("Café Señor", "Second comment line."))
+    let doc = Document::parse(&md("Łukasz Nguyễn", "Arrow → here"))
         .expect("parse markdown")
         .document;
     session.update(&doc).expect("update");
     assert!(
         unencodable(&session).is_empty(),
-        "WinAnsi draws every character"
+        "the embedded face draws every character"
     );
 }
 

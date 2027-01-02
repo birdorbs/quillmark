@@ -25,6 +25,12 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 - fix(docx): text in a placed grid shows in the Word file, where its text box could cut it off (#3072)
 - fix(docx): a line break in letter-spaced text no longer raises `docx::probes_disabled`, which cost the whole Word file its structure (#3071). Nor does a rounding error in the check behind it
 
+**PDF forms**
+
+- fix(pdf): a filled box prints every Latin, Greek and Cyrillic letter, where "Łukasz Nguyễn" printed as "?ukasz Nguy?n". A value with a letter outside Windows-1252 embeds the glyphs it uses, and one with a CJK character or an emoji still prints `?` and warns
+- fix(pdf): a PDF viewer shows each box as Quillmark drew it until someone edits it, where many redrew every box on opening, at a size of their own. The file no longer sets `/NeedAppearances`, unless a value holds a character that prints as `?`: a tool that writes `/V` into a rendered form has to draw the box's appearance too, or set the flag
+- fix(pdf): a `qm.form-field` with `align: "center"` or `"right"` is drawn so, where only a viewer that redrew it justified it
+
 **JavaScript, Python and Rust**
 
 - feat(core)!: a Rust `Backend` answers `refuses` for each field, slot and card kind it cannot render, and a quill that declares one fails when a session opens

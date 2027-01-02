@@ -5,8 +5,7 @@ set -o pipefail
 # Writes THIRD_PARTY_LICENSES.md: the license text of every crate the
 # workspace links (cargo-about, policy in scripts/about.toml), the NOTICE files
 # those crates carry, which Apache-2.0 §4(d) passes on, and the license of the
-# Roboto and Noto Sans Math faces the Typst backend embeds. Needs cargo-about
-# and jq.
+# faces the Typst backend and quillmark-pdf embed. Needs cargo-about and jq.
 
 cd "$(dirname "$0")/.."
 
@@ -34,6 +33,10 @@ printf '# Fonts\n\n## Roboto (embedded by quillmark-typst)\n\n~~~~text\n%s\n~~~~
     "$(cat crates/backends/typst/src/fonts/OFL.txt)" >> "$OUT"
 printf '\n## Noto Sans Math (embedded by quillmark-typst)\n\n~~~~text\n%s\n~~~~\n' \
     "$(cat crates/backends/typst/src/fonts/NotoSansMath-OFL.txt)" >> "$OUT"
+for face in Arimo Tinos Cousine; do
+    printf '\n## %s (embedded by quillmark-pdf)\n\n~~~~text\n%s\n~~~~\n' \
+        "$face" "$(cat "crates/quillmark-pdf/src/fonts/$face-OFL.txt")" >> "$OUT"
+done
 
 # Some upstream license files carry CRLF; the tree is LF (.gitattributes).
 tr -d '\r' < "$OUT" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"

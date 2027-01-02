@@ -285,7 +285,7 @@ Opening a Typst quill and compiling its plate.
 - `typst::text_overflow`: a `form-field` value its box cuts off, or shrinks too small to read.
 - `typst::type_error`
 - `typst::unclosed_region`
-- `typst::unencodable_text`: characters of a `form-field` value outside the field's font, drawn as `?`.
+- `typst::unencodable_text`: characters of a `form-field` value outside the form's fonts, printed as `?`.
 - `typst::unknown_font_family`
 - `typst::unknown_variable`
 - `typst::unsupported_tex`
@@ -357,7 +357,7 @@ Opening an `acroform` quill and binding `Form.yaml`.
 - `acroform::stamped_parse_failed`
 - `acroform::text_overflow`: a value its box on the form cuts off, or shrinks too small to read.
 - `acroform::unbindable_field`
-- `acroform::unencodable_text`: characters outside the form's font, drawn as `?`.
+- `acroform::unencodable_text`: characters outside the form's fonts, printed as `?`.
 - `acroform::unknown_key`: a `Form.yaml` key Quillmark does not know, a warning `Engine::check` draws.
 
 ## `pdf::`

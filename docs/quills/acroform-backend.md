@@ -130,4 +130,6 @@ The output has only the pages `form.pdf` has. Quillmark adds no continuation pag
 
 A PDF form quill renders PDF, always as a fillable form and always whole, and PNG, one picture per page of the filled form. A PNG render takes a page selection and a `ppi`, as a Typst quill does. SVG and Word are refused. A live preview draws the filled form.
 
-A long value shrinks to fit its box, and warns when it would print below 6 pt. Each field also carries a drawn image of its value, for viewers that do not draw fields themselves. In that image, characters outside Windows-1252 (CJK, emoji, many symbols) draw as `?`, with a warning.
+A long value shrinks to fit its box, and warns when it would print below 6 pt. A PDF viewer shows each value as Quillmark drew it, until someone edits the box. The viewer then draws that box itself, at a size of its own and in its own fonts, so a letter such as "ễ" can drop out of a box edited in Chrome.
+
+Latin, Greek and Cyrillic letters all print, Vietnamese and Polish names included. Any other character, such as CJK or emoji, prints as `?`, with a warning.
