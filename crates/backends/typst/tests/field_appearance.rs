@@ -100,7 +100,7 @@ fn a_value_the_stamped_form_cannot_show_warns_at_its_field() {
 #let long = "Sample name " * 20
 #box("subject", long, field: "subject")
 #for (i, card) in qm.data.at("$cards").enumerate() {
-  box("card" + str(i), "→ here", field: card.at("$path") + "subject")
+  box("card" + str(i), "日本 here", field: card.at("$path") + "subject")
 }
 #box("loose", long, size: 10pt)
 #box("short", "Pam")

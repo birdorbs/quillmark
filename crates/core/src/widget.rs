@@ -94,14 +94,15 @@ pub struct VacantSlot {
 pub struct TextFit {
     /// The size the text is drawn at, once any shrink to fit has run.
     pub size: f32,
-    /// The left edge of every line.
+    /// The left edge of the line that starts furthest left: of every line, where
+    /// the box justifies left.
     pub x: f32,
     /// The first line's baseline.
     pub baseline: f32,
     /// The step from one baseline down to the next.
     pub leading: f32,
     /// The lines as drawn: where the appearance breaks the string, a character
-    /// outside the face's encoding as `?`, and a space a break falls on left
+    /// no form font draws as `?`, and a space a break falls on left
     /// out.
     pub lines: Vec<String>,
     /// Whether the box cuts some of the text off.

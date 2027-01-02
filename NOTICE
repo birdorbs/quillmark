@@ -3,8 +3,9 @@ Copyright 2025-2026 Nibs
 
 The Typst backend embeds the Roboto typeface, Copyright 2011 The Roboto
 Project Authors, and the Noto Sans Math typeface, Copyright 2022 The Noto
-Project Authors, under the SIL Open Font License 1.1. Their license texts ship
-as crates/backends/typst/src/fonts/OFL.txt and NotoSansMath-OFL.txt in source,
-and in THIRD_PARTY_LICENSES.md beside this file in the npm package and the
+Project Authors. quillmark-pdf embeds the Arimo, Tinos and Cousine typefaces,
+Copyright 2026 The Arimo, Tinos and Cousine Project Authors. All are under the
+SIL Open Font License 1.1. Their license texts ship in
+crates/backends/typst/src/fonts and crates/quillmark-pdf/src/fonts in source, and in THIRD_PARTY_LICENSES.md beside this file in the npm package and the
 Python wheels, with the licenses and notices of the third-party crates they
 link.
