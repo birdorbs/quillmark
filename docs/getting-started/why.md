@@ -48,4 +48,6 @@ Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can chan
 
 [TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ real-world documents exported for 65K+ enterprise users.
 
+Quillmark is also used in production inside a DoD Impact Level 5 (IL5) environment. The authorization is the environment's, not Quillmark's.
+
 Quillmark is open source under Apache-2.0, maintained by [birdorbs](https://birdorbs.com/). The [Quickstart](quickstart.mdx) has the editor on screen in two commands.
