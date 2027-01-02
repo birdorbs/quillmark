@@ -26,6 +26,9 @@ const SIZE_STEP: f32 = 0.5;
 /// Inset, in points, of value text from the field box's left edge.
 const TEXT_INSET: f32 = 2.0;
 
+/// The clear space, in points, Preview keeps at each side of a one-line value.
+const PREVIEW_INSET: f32 = 4.0;
+
 /// Inset, in points, between the box's top edge and the first baseline.
 const TEXT_TOP_INSET: f32 = 1.0;
 
@@ -113,6 +116,26 @@ pub(crate) fn fitted(spec: &FieldSpec) -> Option<f32> {
     let [_, y0, _, y1] = spec.rect;
     let layout = layout(spec, spec.value.as_deref()?)?;
     Some(layout.size).filter(|size| *size < text_size(spec, y1 - y0))
+}
+
+/// The size a one-line value's `/DA` names where the value nearly fills its box.
+/// Preview on a Mac draws a box itself, whatever its appearance, and at an
+/// auto-size it sets too large and drops the words past the edge. `None` where
+/// the value leaves [`PREVIEW_INSET`] clear at the size it is drawn at.
+pub(crate) fn tight_size(spec: &FieldSpec) -> Option<f32> {
+    if spec.field_type != (FieldType::Text { multiline: false }) {
+        return None;
+    }
+    let layout = layout(spec, spec.value.as_deref()?)?;
+    let [x0, _, x1, _] = spec.rect;
+    let room = (x1 - x0 - 2.0 * PREVIEW_INSET).max(0.0);
+    let widest = layout
+        .lines
+        .iter()
+        .map(|(_, line)| layout.face.width(line, 1.0))
+        .fold(0.0, f32::max);
+    (widest * layout.size > room)
+        .then(|| ((room / widest * 100.0).floor() / 100.0).clamp(MIN_SIZE, layout.size))
 }
 
 /// How the baked appearance would set `text` in `spec`'s box, whatever value
@@ -551,6 +574,19 @@ mod tests {
         assert_eq!(fit.leading, size * LINE_SPACING);
         assert!(!fit.overflows);
         assert!(super::fit(&checkbox(), "x").is_none());
+    }
+
+    #[test]
+    fn only_a_value_tight_in_its_box_has_a_size_of_its_own() {
+        let mut spec = text(Some("r1 WRITTEN"));
+        spec.rect = [0.0, 0.0, 200.0, 14.0];
+        assert_eq!(tight_size(&spec), None, "room to spare");
+        spec.rect[2] = 44.9;
+        let size = tight_size(&spec).expect("a tight box");
+        assert!(HELVETICA.width("r1 WRITTEN", size) <= 44.9 - 2.0 * PREVIEW_INSET);
+        assert!(size < shown(&spec).0);
+        spec.field_type = FieldType::Text { multiline: true };
+        assert_eq!(tight_size(&spec), None, "a paragraph wraps");
     }
 
     #[test]

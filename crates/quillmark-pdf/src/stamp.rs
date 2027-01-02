@@ -74,11 +74,17 @@ fn da(resource: &str, size: f32) -> Vec<u8> {
 
 /// A variable-text widget's `/DA`: its own face and size. An absent size — or
 /// one not positive and finite, `font_size` being public and `NaN`/`inf` being
-/// tokens no PDF number grammar admits — defers to the viewer's auto-size.
-fn field_da(spec: &FieldSpec) -> Vec<u8> {
+/// tokens no PDF number grammar admits — defers to the viewer's auto-size, but
+/// for a value tight in one of the field's boxes ([`appearance::tight_size`]).
+fn field_da(widgets: &[&FieldSpec]) -> Vec<u8> {
+    let spec = widgets[0];
     let size = spec
         .font_size
         .filter(|s| s.is_finite() && *s > 0.0)
+        .or_else(|| {
+            let tight = widgets.iter().filter_map(|w| appearance::tight_size(w));
+            tight.reduce(f32::min)
+        })
         .unwrap_or(0.0);
     da(spec.font.resource_name(), size)
 }
@@ -657,7 +663,7 @@ fn write_parent_field(kids: &[&FieldSpec], id: Ref, kid_refs: &[Ref]) -> Vec<u8>
 fn write_field_entries(field: &mut Field<'_>, widgets: &[&FieldSpec]) {
     let spec = widgets[0];
     field.partial_name(TextStr(&spec.name));
-    let text_da = field_da(spec);
+    let text_da = field_da(widgets);
     match &spec.field_type {
         FieldType::Text { multiline } => {
             field.field_type(PwFieldType::Text);
