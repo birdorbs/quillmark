@@ -11,6 +11,8 @@ Upgrade path: [0.157 → 0.158](docs/migrations/0.157-to-0.158.md).
 - feat(typst)!: a label on a card of an undeclared kind names nothing: a reference to it warns `ref::unresolved`, where it warned `ref::unprinted`, and a declared card with the same label takes the reference with no `label::duplicate`
 - fix(core)!: an `image` field under an enum's `variants:` draws, has a region and is named by `quill.references`, where it was skipped silently. A host supplies its attachment, and one it leaves out warns `image::missing`
 - fix(core)!: a card kind's `seed:` that names an image under `variants:` fails the load as `quill::image_literal`, as any other image in a `seed:` does. An `example:` that names one fails under that code, where it failed as `quill::example_type_mismatch`
+- fix(docx): text in a placed grid shows in the Word file, where its text box could cut it off (#3072)
+- fix(docx): a line break in letter-spaced text no longer raises `docx::probes_disabled`, which cost the whole Word file its structure (#3071). Nor does a rounding error in the check behind it
 
 **JavaScript, Python and Rust**
 

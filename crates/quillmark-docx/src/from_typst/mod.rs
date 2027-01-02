@@ -3,11 +3,10 @@
 //! [`export`] takes the [`World`] a document was compiled from and the
 //! compiled [`PagedDocument`], and returns an [`Export`]: the
 //! `.docx` bytes with a [`Notice`] for each thing the Word file carries less
-//! of. It compiles the
-//! world's sources a second time with probes in the library, show and set
-//! rules that record what Typst lays out without tagging it. Their ink must
-//! equal the live compile's; when it does not, the world is compiled again
-//! with fewer of them, down to none, under `docx::probes_disabled`.
+//! of. It compiles the world's sources a second time with probes in the
+//! library, show and set rules that record what Typst lays out without tagging
+//! it. Their ink must be the live compile's, but for up to two points across
+//! the page; when it is not, the world is compiled again with fewer of them, down to none, under `docx::probes_disabled`.
 //!
 //! [`HINTS_TYP`] is the Typst module a document imports to hint at Word
 //! structure Typst does not tag: lists, labels, roles and chrome.
@@ -35,6 +34,7 @@ use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst_layout::PagedDocument;
 
+use ink::{PageInk, page_inks};
 use probes::Probes;
 
 use crate::layout::LayoutDoc;
@@ -95,17 +95,17 @@ fn compile_with(world: &dyn World, probes: Probes) -> Option<Warned<SourceResult
     Some(typst::compile::<PagedDocument>(&world))
 }
 
-/// The probed compile of `world` when its ink equals `live`'s, else `None`.
+/// The probed compile of `world` when it draws as `live` does, else `None`.
 #[doc(hidden)]
 pub fn probed(live: &PagedDocument, world: &dyn World) -> Option<PagedDocument> {
-    probed_with(&ink_hashes(live), world, Probes::All)
+    probed_with(&page_inks(live), world, Probes::All)
 }
 
-fn probed_with(live: &[u128], world: &dyn World, probes: Probes) -> Option<PagedDocument> {
-    compile_with(world, probes)?
-        .output
-        .ok()
-        .filter(|doc| ink_hashes(doc) == live)
+fn probed_with(live: &[PageInk], world: &dyn World, probes: Probes) -> Option<PagedDocument> {
+    compile_with(world, probes)?.output.ok().filter(|doc| {
+        let probed = page_inks(doc);
+        probed.len() == live.len() && probed.iter().zip(live).all(|(a, b)| a.matches(b))
+    })
 }
 
 /// The notice that the probes moved the document's ink and were dropped.
@@ -128,7 +128,7 @@ fn layout(
     world: &dyn World,
     options: &Options,
 ) -> (LayoutDoc, Option<Notice>) {
-    let ink = ink_hashes(live);
+    let ink = page_inks(live);
     for probes in [Probes::All, Probes::Unwrapped, Probes::Page] {
         if let Some(doc) = probed_with(&ink, world, probes) {
             let dropped = (probes != Probes::All).then(probes_disabled);
